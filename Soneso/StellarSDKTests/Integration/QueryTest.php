@@ -269,6 +269,9 @@ class QueryTest extends TestCase
         $r = round($offerPrice * $offerAmount);
         $this->assertTrue($r == intval($amountBuying));
         $this->assertTrue($offer->getSeller() == $buyerAccountId);
+        $this->assertSame($submitResponse->getLedger(), $offer->getLastModifiedLedger());
+        $this->assertIsString($offer->getLastModifiedTime());
+        $this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/', $offer->getLastModifiedTime());
 
         $offers = $this->sdk->offers()->forBuyingAsset($astroDollar)->execute()->getOffers();
         $this->assertTrue($offers->count() == 1);
@@ -290,6 +293,9 @@ class QueryTest extends TestCase
         $response = $this->sdk->root();
         $this->assertGreaterThan(17, $response->getCurrentProtocolVersion());
         $this->assertGreaterThan(17, $response->getCoreSupportedProtocolVersion());
+        $this->assertIsInt($response->getSupportedProtocolVersion());
+        $this->assertGreaterThan(0, $response->getSupportedProtocolVersion());
+        $this->assertSame($response->getCurrentProtocolVersion(), $response->getProtocolVersion());
         $this->assertMatchesRegularExpression('/^\d+\.\d+\.\d+/', $response->getHorizonVersion());
         $this->asserttrue(str_starts_with($response->getCoreVersion(), "stellar-core"));
         $this->assertGreaterThan(0, $response->getIngestLatestLedger());

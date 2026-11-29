@@ -118,6 +118,10 @@ class SACClientTest extends TestCase
         $this->assertNotNull($createdContractId);
         $this->assertSame($asset->getContractId(Network::testnet()), StrKey::encodeContractIdHex($createdContractId));
         $this->awaitRpcLedger($this->ledgerOf($deployResponse));
+        $this->awaitHorizonLedger($this->ledgerOf($deployResponse));
+        $assets = $this->sdk->assets()->forAssetCode(self::ASSET_CODE)->forAssetIssuer($issuerId)->execute()->getAssets();
+        $this->assertSame(1, $assets->count());
+        $this->assertSame($sacId, $assets->toArray()[0]->getContractId());
 
         // 3. Classic payment of 1000 TEST from the issuer to A.
         $issuerAccount = $this->server->getAccount($issuerId);
@@ -301,6 +305,27 @@ class SACClientTest extends TestCase
             }
             if (microtime(true) - $start >= $timeoutSeconds) {
                 throw new RuntimeException("The RPC did not serve ledger {$ledger} within {$timeoutSeconds} s");
+            }
+            sleep(1);
+        }
+    }
+
+    /**
+     * Waits until Horizon serves the given ledger in consecutive rounds, so that the next
+     * asset query sees the state a transaction of that ledger wrote.
+     */
+    private function awaitHorizonLedger(int $ledger, int $timeoutSeconds = 60): void
+    {
+        $streak = 0;
+        $start = microtime(true);
+        while (true) {
+            $latest = $this->sdk->root()->getHistoryLatestLedger();
+            $streak = $latest >= $ledger ? $streak + 1 : 0;
+            if ($streak >= 3) {
+                return;
+            }
+            if (microtime(true) - $start >= $timeoutSeconds) {
+                $this->fail("Horizon did not serve ledger {$ledger} within {$timeoutSeconds} s");
             }
             sleep(1);
         }

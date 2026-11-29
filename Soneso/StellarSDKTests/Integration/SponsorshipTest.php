@@ -104,4 +104,37 @@ class SponsorshipTest extends TestCase
         $this->assertTrue($response->isSuccessful());
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
     }
+
+    public function testSponsoredDataEntryReportsSponsor(): void
+    {
+        $sponsorKeyPair = KeyPair::random();
+        $sponsorId = $sponsorKeyPair->getAccountId();
+        TestUtils::fundTestAccountAndAwaitVisibility($sponsorId, horizon: $this->sdk, useFuturenet: $this->testOn !== 'testnet');
+
+        $accountKeyPair = KeyPair::random();
+        $accountId = $accountKeyPair->getAccountId();
+        TestUtils::fundTestAccountAndAwaitVisibility($accountId, horizon: $this->sdk, useFuturenet: $this->testOn !== 'testnet');
+
+        $dataKey = "sponsoredKey";
+        $dataValue = "sponsoredValue";
+        $beginSponsoringBuilder = new BeginSponsoringFutureReservesOperationBuilder($accountId);
+        $manageDataBuilder = (new ManageDataOperationBuilder($dataKey, $dataValue))->setSourceAccount($accountId);
+        $endSponsorshipBuilder = (new EndSponsoringFutureReservesOperationBuilder())->setSourceAccount($accountId);
+
+        $sponsorAccount = $this->sdk->requestAccount($sponsorId);
+        $transaction = (new TransactionBuilder($sponsorAccount))
+            ->addOperation($beginSponsoringBuilder->build())
+            ->addOperation($manageDataBuilder->build())
+            ->addOperation($endSponsorshipBuilder->build())
+            ->build();
+        $transaction->sign($sponsorKeyPair, $this->network);
+        $transaction->sign($accountKeyPair, $this->network);
+
+        $response = $this->sdk->submitTransaction($transaction);
+        $this->assertTrue($response->isSuccessful());
+
+        $dataResponse = $this->sdk->accounts()->accountData($accountId, $dataKey);
+        $this->assertSame($sponsorId, $dataResponse->getSponsor());
+        $this->assertSame($dataValue, $dataResponse->getDecodedValue());
+    }
 }

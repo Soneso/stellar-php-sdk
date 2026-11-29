@@ -49,6 +49,7 @@ class AssetResponse extends Response
     private int $numLiquidityPools;
     private ?int $numContracts = null;
     private ?string $contractsAmount = null;
+    private ?string $contractId = null;
     private AssetFlagsResponse $flags;
     private AssetLinksResponse $links;
 
@@ -214,6 +215,27 @@ class AssetResponse extends Response
         $this->contractsAmount = $contractsAmount;
     }
 
+    /**
+     * Gets the contract ID of the Stellar Asset Contract of this asset
+     *
+     * @return string|null The contract ID (C-address), or null if not available
+     */
+    public function getContractId(): ?string
+    {
+        return $this->contractId;
+    }
+
+    /**
+     * Sets the contract ID of the Stellar Asset Contract of this asset
+     *
+     * @param string|null $contractId The contract ID (C-address)
+     * @return void
+     */
+    public function setContractId(?string $contractId): void
+    {
+        $this->contractId = $contractId;
+    }
+
     protected function loadFromJson(array $json) : void {
 
         if (isset($json['asset_type'])) $this->assetType = $json['asset_type'];
@@ -225,6 +247,7 @@ class AssetResponse extends Response
         if (isset($json['claimable_balances_amount'])) $this->claimableBalancesAmount = $json['claimable_balances_amount'];
         if (isset($json['liquidity_pools_amount'])) $this->liquidityPoolsAmount = $json['liquidity_pools_amount'];
         if (isset($json['contracts_amount'])) $this->contractsAmount = $json['contracts_amount'];
+        if (isset($json['contract_id'])) $this->contractId = $json['contract_id'];
         if (isset($json['num_claimable_balances'])) $this->numClaimableBalances = $json['num_claimable_balances'];
         if (isset($json['num_liquidity_pools'])) $this->numLiquidityPools = $json['num_liquidity_pools'];
         if (isset($json['num_contracts'])) $this->numContracts = $json['num_contracts'];

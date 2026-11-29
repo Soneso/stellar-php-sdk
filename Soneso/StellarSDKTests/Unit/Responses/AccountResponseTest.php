@@ -579,6 +579,21 @@ class AccountResponseTest extends TestCase
 
         $this->assertEquals('dGVzdCBkYXRh', $dataValue->getValue());
         $this->assertEquals('test data', $dataValue->getDecodedValue());
+        $this->assertNull($dataValue->getSponsor());
+
+        $constructed = new AccountDataValueResponse('dGVzdCBkYXRh');
+        $this->assertSame('dGVzdCBkYXRh', $constructed->getValue());
+        $this->assertNull($constructed->getSponsor());
+    }
+
+    public function testAccountDataValueResponseWithSponsor(): void
+    {
+        $dataValue = AccountDataValueResponse::fromJson([
+            'value' => 'dGVzdCBkYXRh',
+            'sponsor' => 'GBVKI23OQZCANDUZ2YYHMJJH2PPJZZWHE4PCOQJ7UFGMYPBPZVXCYPW6'
+        ]);
+
+        $this->assertSame('GBVKI23OQZCANDUZ2YYHMJJH2PPJZZWHE4PCOQJ7UFGMYPBPZVXCYPW6', $dataValue->getSponsor());
     }
 
     public function testAccountDataValueResponseEmptyValue(): void
