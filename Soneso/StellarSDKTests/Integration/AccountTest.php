@@ -472,6 +472,7 @@ final class AccountTest extends TestCase
 
         // Test fetching the data entry using the accountData endpoint
         $dataResponse = $this->sdk->accounts()->accountData($accountId, $dataKey);
+        $this->assertNull($dataResponse->getSponsor());
 
         // Verify base64-encoded value
         $encodedValue = $dataResponse->getValue();

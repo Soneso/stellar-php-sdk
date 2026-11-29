@@ -43,8 +43,9 @@ class RootResponse extends Response
     private int $historyElderLedger;
     private int $coreLatestLedger;
     private string $networkPassphrase;
-    private int $protocolVersion;
+    private ?int $protocolVersion = null;
     private int $currentProtocolVersion;
+    private ?int $supportedProtocolVersion = null;
     private int $coreSupportedProtocolVersion;
     
 
@@ -121,12 +122,17 @@ class RootResponse extends Response
     }
 
     /**
-     * Gets the protocol version supported by the network
+     * Gets the current protocol version of the network
      *
+     * Returns Horizon's `protocol_version` when the response carries it, otherwise the
+     * value of `current_protocol_version`.
+     *
+     * @deprecated Use getCurrentProtocolVersion(). Horizon's root response carries
+     *             `current_protocol_version` in place of `protocol_version`.
      * @return int The protocol version number
      */
     public function getProtocolVersion() : int {
-        return $this->protocolVersion;
+        return $this->protocolVersion ?? $this->currentProtocolVersion;
     }
 
     /**
@@ -136,6 +142,15 @@ class RootResponse extends Response
      */
     public function getCurrentProtocolVersion() : int {
         return $this->currentProtocolVersion;
+    }
+
+    /**
+     * Gets the maximum protocol version this Horizon instance supports
+     *
+     * @return int|null The supported protocol version, or null if Horizon does not report it
+     */
+    public function getSupportedProtocolVersion() : ?int {
+        return $this->supportedProtocolVersion;
     }
 
     /**
@@ -158,6 +173,7 @@ class RootResponse extends Response
         if (isset($json['network_passphrase']))$this->networkPassphrase = $json['network_passphrase'];
         if (isset($json['protocol_version'])) $this->protocolVersion = $json['protocol_version'];
         if (isset($json['current_protocol_version'])) $this->currentProtocolVersion = $json['current_protocol_version'];
+        if (isset($json['supported_protocol_version'])) $this->supportedProtocolVersion = $json['supported_protocol_version'];
         if (isset($json['core_supported_protocol_version'])) $this->coreSupportedProtocolVersion = $json['core_supported_protocol_version'];
         
         parent::loadFromJson($json);

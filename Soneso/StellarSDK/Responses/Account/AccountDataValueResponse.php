@@ -29,9 +29,11 @@ class AccountDataValueResponse extends Response
      * Creates a new account data value response
      *
      * @param string $value The base64-encoded data value
+     * @param string|null $sponsor The sponsor account ID, or null if the entry is not sponsored
      */
     public function __construct(
         private string $value,
+        private ?string $sponsor = null,
     ) {
     }
 
@@ -60,6 +62,16 @@ class AccountDataValueResponse extends Response
     }
 
     /**
+     * Gets the account that sponsors the reserve of this data entry
+     *
+     * @return string|null The sponsor account ID, or null if the entry is not sponsored
+     */
+    public function getSponsor(): ?string
+    {
+        return $this->sponsor;
+    }
+
+    /**
      * Creates an AccountDataValueResponse instance from JSON data
      *
      * @param array $json The JSON array containing data value from Horizon
@@ -68,6 +80,6 @@ class AccountDataValueResponse extends Response
     public static function fromJson(array $json): AccountDataValueResponse
     {
         $value = $json['value'] ?? '';
-        return new AccountDataValueResponse($value);
+        return new AccountDataValueResponse($value, $json['sponsor'] ?? null);
     }
 }

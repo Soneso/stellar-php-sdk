@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - A security policy (`SECURITY.md`): vulnerabilities are reported through GitHub's private vulnerability reporting, and only the latest stable release receives security fixes.
+- `AssetResponse::getContractId()` returns Horizon's `contract_id`, or null when absent, and `setContractId()` accepts a contract ID or null.
+- `OfferResponse::getLastModifiedLedger()` and `getLastModifiedTime()` return Horizon's `last_modified_ledger` and `last_modified_time`, or null when absent or null.
+- `AccountDataValueResponse::getSponsor()` returns Horizon's `sponsor`, or null when absent, and the constructor takes an optional sponsor account ID.
+- `RootResponse::getSupportedProtocolVersion()` returns Horizon's `supported_protocol_version`, or null when absent.
+
+### Deprecated
+- `RootResponse::getProtocolVersion()`: use `getCurrentProtocolVersion()`.
+
+### Fixed
+- `RootResponse::getProtocolVersion()` returns Horizon's `current_protocol_version` when the root response has no `protocol_version`, where it threw an uninitialized property error.
 
 ## [1.19.0] - 2026-11-26
 

@@ -241,5 +241,41 @@ class SimpleResponsesTest extends TestCase
         $this->assertEquals('Public Global Stellar Network ; September 2015', $root->getNetworkPassphrase());
         $this->assertEquals(20, $root->getCurrentProtocolVersion());
         $this->assertEquals(20, $root->getCoreSupportedProtocolVersion());
+        $this->assertNull($root->getSupportedProtocolVersion());
+    }
+
+    public function testRootResponseWithoutProtocolVersion(): void
+    {
+        $root = RootResponse::fromJson([
+            'current_protocol_version' => 25,
+            'supported_protocol_version' => 26,
+            'core_supported_protocol_version' => 27
+        ]);
+
+        $this->assertSame(25, $root->getProtocolVersion());
+    }
+
+    public function testRootResponseWithProtocolVersion(): void
+    {
+        $response = RootResponse::fromJson([
+            'protocol_version' => 24,
+            'current_protocol_version' => 25,
+            'supported_protocol_version' => 26,
+            'core_supported_protocol_version' => 27
+        ]);
+
+        $this->assertSame(24, $response->getProtocolVersion());
+        $this->assertSame(25, $response->getCurrentProtocolVersion());
+    }
+
+    public function testRootResponseWithDistinctSupportedProtocolVersions(): void
+    {
+        $root = RootResponse::fromJson([
+            'supported_protocol_version' => 24,
+            'core_supported_protocol_version' => 25
+        ]);
+
+        $this->assertSame(24, $root->getSupportedProtocolVersion());
+        $this->assertSame(25, $root->getCoreSupportedProtocolVersion());
     }
 }

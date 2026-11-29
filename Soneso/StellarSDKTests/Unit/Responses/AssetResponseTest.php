@@ -145,6 +145,7 @@ class AssetResponseTest extends TestCase
     public function testAssetResponseFromJsonAlphanum4(): void
     {
         $json = $this->getCompleteAssetAlphanum4Json();
+        $json['contract_id'] = 'CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM';
         $response = AssetResponse::fromJson($json);
 
         $this->assertEquals('credit_alphanum4', $response->getAssetType());
@@ -157,6 +158,7 @@ class AssetResponseTest extends TestCase
         $this->assertEquals(25, $response->getNumClaimableBalances());
         $this->assertEquals(10, $response->getNumLiquidityPools());
         $this->assertEquals(5, $response->getNumContracts());
+        $this->assertSame('CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM', $response->getContractId());
     }
 
     public function testAssetResponseFromJsonAlphanum12(): void
@@ -261,15 +263,19 @@ class AssetResponseTest extends TestCase
 
         $response->setNumContracts(15);
         $response->setContractsAmount('150000.0000000');
+        $response->setContractId('CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM');
 
         $this->assertEquals(15, $response->getNumContracts());
         $this->assertEquals('150000.0000000', $response->getContractsAmount());
+        $this->assertSame('CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM', $response->getContractId());
 
         $response->setNumContracts(null);
         $response->setContractsAmount(null);
+        $response->setContractId(null);
 
         $this->assertNull($response->getNumContracts());
         $this->assertNull($response->getContractsAmount());
+        $this->assertNull($response->getContractId());
     }
 
     public function testAssetResponseOptionalFields(): void
@@ -310,6 +316,7 @@ class AssetResponseTest extends TestCase
 
         $this->assertNull($response->getNumContracts());
         $this->assertNull($response->getContractsAmount());
+        $this->assertNull($response->getContractId());
     }
 
     public function testAssetResponseNativeOptionalFields(): void

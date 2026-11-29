@@ -152,6 +152,8 @@ class OfferResponseTest extends TestCase
         $this->assertEquals(1, $response->getPriceR()->getN());
         $this->assertEquals(2, $response->getPriceR()->getD());
         $this->assertNull($response->getSponsor());
+        $this->assertNull($response->getLastModifiedLedger());
+        $this->assertNull($response->getLastModifiedTime());
     }
 
     public function testOfferResponseWithCreditAlphanum4Assets(): void
@@ -169,6 +171,8 @@ class OfferResponseTest extends TestCase
                 'asset_type' => 'native'
             ],
             'amount' => '500.0000000',
+            'last_modified_ledger' => 54321987,
+            'last_modified_time' => '2026-11-20T10:15:30Z',
             'price' => '1.2500000',
             'price_r' => [
                 'n' => 5,
@@ -192,6 +196,19 @@ class OfferResponseTest extends TestCase
         $this->assertEquals('1.2500000', $response->getPrice());
         $this->assertEquals(5, $response->getPriceR()->getN());
         $this->assertEquals(4, $response->getPriceR()->getD());
+        $this->assertSame(54321987, $response->getLastModifiedLedger());
+        $this->assertSame('2026-11-20T10:15:30Z', $response->getLastModifiedTime());
+    }
+
+    public function testOfferResponseWithUnknownLastModifiedTime(): void
+    {
+        $response = OfferResponse::fromJson([
+            'last_modified_ledger' => 54321987,
+            'last_modified_time' => null
+        ]);
+
+        $this->assertSame(54321987, $response->getLastModifiedLedger());
+        $this->assertNull($response->getLastModifiedTime());
     }
 
     public function testOfferResponseWithCreditAlphanum12Assets(): void
