@@ -93,6 +93,9 @@ class StellarSDKTest extends TestCase
     {
         return json_encode([
             '_links' => [
+                'payments' => ['href' => 'https://example.test/accounts/account/payments'],
+                'trades' => ['href' => 'https://example.test/accounts/account/trades'],
+                'data' => ['href' => 'https://example.test/accounts/account/data'],
                 'self' => ['href' => 'https://horizon-testnet.stellar.org/accounts/' . self::TEST_ACCOUNT_ID]
             ],
             'id' => self::TEST_ACCOUNT_ID,
@@ -138,6 +141,32 @@ class StellarSDKTest extends TestCase
     private function getSampleRootJson(): string
     {
         return json_encode([
+            'supported_protocol_version' => 21,
+            '_links' => [
+                'account' => ['href' => 'https://example.test/account'],
+                'accounts' => ['href' => 'https://example.test/accounts'],
+                'account_transactions' => ['href' => 'https://example.test/account_transactions'],
+                'claimable_balances' => ['href' => 'https://example.test/claimable_balances'],
+                'assets' => ['href' => 'https://example.test/assets'],
+                'effects' => ['href' => 'https://example.test/effects'],
+                'fee_stats' => ['href' => 'https://example.test/fee_stats'],
+                'ledger' => ['href' => 'https://example.test/ledger'],
+                'ledgers' => ['href' => 'https://example.test/ledgers'],
+                'liquidity_pools' => ['href' => 'https://example.test/liquidity_pools'],
+                'offer' => ['href' => 'https://example.test/offer'],
+                'offers' => ['href' => 'https://example.test/offers'],
+                'operation' => ['href' => 'https://example.test/operation'],
+                'operations' => ['href' => 'https://example.test/operations'],
+                'order_book' => ['href' => 'https://example.test/order_book'],
+                'payments' => ['href' => 'https://example.test/payments'],
+                'self' => ['href' => 'https://example.test/self'],
+                'strict_receive_paths' => ['href' => 'https://example.test/strict_receive_paths'],
+                'strict_send_paths' => ['href' => 'https://example.test/strict_send_paths'],
+                'trade_aggregations' => ['href' => 'https://example.test/trade_aggregations'],
+                'trades' => ['href' => 'https://example.test/trades'],
+                'transaction' => ['href' => 'https://example.test/transaction'],
+                'transactions' => ['href' => 'https://example.test/transactions'],
+            ],
             'horizon_version' => '2.30.0',
             'core_version' => 'v21.0.0',
             'history_latest_ledger' => 123456,
@@ -243,6 +272,13 @@ class StellarSDKTest extends TestCase
     {
         return json_encode([
             '_links' => [
+                'account' => ['href' => 'https://example.test/transactions/transaction/account'],
+                'ledger' => ['href' => 'https://example.test/transactions/transaction/ledger'],
+                'operations' => ['href' => 'https://example.test/transactions/transaction/operations'],
+                'effects' => ['href' => 'https://example.test/transactions/transaction/effects'],
+                'precedes' => ['href' => 'https://example.test/transactions/transaction/precedes'],
+                'succeeds' => ['href' => 'https://example.test/transactions/transaction/succeeds'],
+                'transaction' => ['href' => 'https://example.test/transactions/transaction/transaction'],
                 'self' => ['href' => 'https://horizon-testnet.stellar.org/transactions/' . self::TEST_TRANSACTION_HASH]
             ],
             'id' => self::TEST_TRANSACTION_HASH,
@@ -275,6 +311,9 @@ class StellarSDKTest extends TestCase
     private function getSampleSubmitTransactionJson(): string
     {
         return json_encode([
+            'fee_charged' => '100',
+            'max_fee' => '100',
+            'fee_meta_xdr' => 'AAAAAA==',
             'hash' => self::TEST_TRANSACTION_HASH,
             'ledger' => 123456,
             'envelope_xdr' => 'AAAAAgAAAAAaZHhEv9fdQe8/WK1IeSdsMkpO1w6GVO7pRIMqFlLAXgAAAGQDHvLTAAABIwAAAAEAAAAAAAAAAAAAAABmh4pDAAAAAQAAABgwLDA3NSUgRGFpbHkgZm9yIEhvbGRlcnMAAAABAAAAAQAAAABDkt3qvAkFIBzwQNUTIuVYO6lakWIP/qYVmqhwqWJiJwAAAAEAAAAALKh2/uxMx/7OQG16N5OsdpWPl0ZGSeDIVpWQqsOV2wIAAAABSFVOAAAAAABiq8tUUivvOui45p7YvZkJysGWP0Yf8WEC8im2+3vr5AAAAABaG1GYAAAAAAAAAAKpYmInAAAAQLmth39Fjo8TC05wn5ZOAw4lou2rkxAaK6k16lHYXlEcsYHZ/d+ga5bCgO9KV/sbKaZAUCC9KvFIplXkXffBxQ0WUsBeAAAAQC2w45T3S24shkJ7uyRl/P5xD86Xfi7qTYxmb8uh8PEcwlb5oqbnJcTlUV2uJs2+gzMlijNtAbrCm6wO+1YsJQ4=',
@@ -302,6 +341,8 @@ class StellarSDKTest extends TestCase
     {
         return json_encode([
             '_links' => [
+                'transactions' => ['href' => 'https://example.test/claimable_balances/balance/transactions'],
+                'operations' => ['href' => 'https://example.test/claimable_balances/balance/operations'],
                 'self' => ['href' => 'https://horizon-testnet.stellar.org/claimable_balances/' . self::TEST_CLAIMABLE_BALANCE_ID]
             ],
             'id' => self::TEST_CLAIMABLE_BALANCE_ID,
@@ -967,7 +1008,12 @@ class StellarSDKTest extends TestCase
             $encodedData[$k] = base64_encode($v);
         }
         return json_encode([
-            '_links' => ['self' => ['href' => 'https://horizon-testnet.stellar.org/accounts/' . $accountId]],
+            '_links' => [
+                'self' => ['href' => 'https://horizon-testnet.stellar.org/accounts/' . $accountId],
+                'payments' => ['href' => 'https://horizon-testnet.stellar.org/accounts/' . $accountId . '/payments'],
+                'trades' => ['href' => 'https://horizon-testnet.stellar.org/accounts/' . $accountId . '/trades'],
+                'data' => ['href' => 'https://horizon-testnet.stellar.org/accounts/' . $accountId . '/data/{key}', 'templated' => true],
+            ],
             'id' => $accountId,
             'account_id' => $accountId,
             'sequence' => '123456789012',

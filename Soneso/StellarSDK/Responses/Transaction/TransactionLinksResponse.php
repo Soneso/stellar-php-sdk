@@ -36,21 +36,21 @@ use Soneso\StellarSDK\Responses\Link\LinkResponse;
 class TransactionLinksResponse
 {
 
-    private ?LinkResponse $account = null;
-    private ?LinkResponse $ledger = null;
-    private ?LinkResponse $operations = null;
-    private ?LinkResponse $self = null;
-    private ?LinkResponse $effects = null;
-    private ?LinkResponse $precedes = null;
-    private ?LinkResponse $succeeds = null;
-    private ?LinkResponse $transaction = null;
+    private LinkResponse $account;
+    private LinkResponse $ledger;
+    private LinkResponse $operations;
+    private LinkResponse $self;
+    private LinkResponse $effects;
+    private LinkResponse $precedes;
+    private LinkResponse $succeeds;
+    private LinkResponse $transaction;
 
     /**
      * Gets the account link Horizon sends with transaction resources
      *
-     * @return LinkResponse|null The value reported by Horizon, or null when absent
+     * @return LinkResponse The value reported by Horizon
      */
-    public function getAccount(): ?LinkResponse
+    public function getAccount(): LinkResponse
     {
         return $this->account;
     }
@@ -58,9 +58,9 @@ class TransactionLinksResponse
     /**
      * Gets the ledger link Horizon sends with transaction resources
      *
-     * @return LinkResponse|null The value reported by Horizon, or null when absent
+     * @return LinkResponse The value reported by Horizon
      */
-    public function getLedger(): ?LinkResponse
+    public function getLedger(): LinkResponse
     {
         return $this->ledger;
     }
@@ -68,9 +68,9 @@ class TransactionLinksResponse
     /**
      * Gets the operations link Horizon sends with transaction resources
      *
-     * @return LinkResponse|null The value reported by Horizon, or null when absent
+     * @return LinkResponse The value reported by Horizon
      */
-    public function getOperations(): ?LinkResponse
+    public function getOperations(): LinkResponse
     {
         return $this->operations;
     }
@@ -78,9 +78,9 @@ class TransactionLinksResponse
     /**
      * Gets the self link Horizon sends with transaction resources
      *
-     * @return LinkResponse|null The value reported by Horizon, or null when absent
+     * @return LinkResponse The value reported by Horizon
      */
-    public function getSelf(): ?LinkResponse
+    public function getSelf(): LinkResponse
     {
         return $this->self;
     }
@@ -88,9 +88,9 @@ class TransactionLinksResponse
     /**
      * Gets the effects link Horizon sends with transaction resources
      *
-     * @return LinkResponse|null The value reported by Horizon, or null when absent
+     * @return LinkResponse The value reported by Horizon
      */
-    public function getEffects(): ?LinkResponse
+    public function getEffects(): LinkResponse
     {
         return $this->effects;
     }
@@ -98,9 +98,9 @@ class TransactionLinksResponse
     /**
      * Gets the precedes link Horizon sends with transaction resources
      *
-     * @return LinkResponse|null The value reported by Horizon, or null when absent
+     * @return LinkResponse The value reported by Horizon
      */
-    public function getPrecedes(): ?LinkResponse
+    public function getPrecedes(): LinkResponse
     {
         return $this->precedes;
     }
@@ -108,9 +108,9 @@ class TransactionLinksResponse
     /**
      * Gets the succeeds link Horizon sends with transaction resources
      *
-     * @return LinkResponse|null The value reported by Horizon, or null when absent
+     * @return LinkResponse The value reported by Horizon
      */
-    public function getSucceeds(): ?LinkResponse
+    public function getSucceeds(): LinkResponse
     {
         return $this->succeeds;
     }
@@ -118,9 +118,9 @@ class TransactionLinksResponse
     /**
      * Gets the transaction link Horizon sends with transaction resources
      *
-     * @return LinkResponse|null The value reported by Horizon, or null when absent
+     * @return LinkResponse The value reported by Horizon
      */
-    public function getTransaction(): ?LinkResponse
+    public function getTransaction(): LinkResponse
     {
         return $this->transaction;
     }

@@ -2713,18 +2713,6 @@ parameters:
 			path: Soneso/StellarSDK/Responses/Page/PagingLinksResponse.php
 
 		-
-			message: '#^Property Soneso\\StellarSDK\\Responses\\Page\\PagingLinksResponse\:\:\$next \(Soneso\\StellarSDK\\Responses\\Link\\LinkResponse\|null\) is never assigned null so it can be removed from the property type\.$#'
-			identifier: property.unusedType
-			count: 1
-			path: Soneso/StellarSDK/Responses/Page/PagingLinksResponse.php
-
-		-
-			message: '#^Property Soneso\\StellarSDK\\Responses\\Page\\PagingLinksResponse\:\:\$prev \(Soneso\\StellarSDK\\Responses\\Link\\LinkResponse\|null\) is never assigned null so it can be removed from the property type\.$#'
-			identifier: property.unusedType
-			count: 1
-			path: Soneso/StellarSDK/Responses/Page/PagingLinksResponse.php
-
-		-
 			message: '#^Call to an undefined method Iterator\<mixed, mixed\>\:\:append\(\)\.$#'
 			identifier: method.notFound
 			count: 1

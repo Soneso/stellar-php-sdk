@@ -61,8 +61,8 @@ class TransactionResponse extends Response
     private string $feeAccount;
     private ?string $feeAccountMuxed = null;
     private ?string $feeAccountMuxedId = null;
-    private ?string $feeCharged = null;
-    private ?string $maxFee = null;
+    private string $feeCharged;
+    private string $maxFee;
     private int $operationCount;
     private Memo $memo;
     private string $envelopeXdrBase64;
@@ -71,7 +71,7 @@ class TransactionResponse extends Response
     private XdrTransactionResult $resultXdr;
     private ?string $resultMetaXdrBase64 = null;
     private ?XdrTransactionMeta $resultMetaXdr = null;
-    private ?string $feeMetaXdrBase64 = null; // todo resolve
+    private string $feeMetaXdrBase64;
     private ?array $feeMetaXdr = null;
     private TransactionSignaturesResponse $signatures;
     private ?FeeBumpTransactionResponse $feeBumpTransactionResponse = null;
@@ -214,9 +214,9 @@ class TransactionResponse extends Response
     /**
      * Gets the actual fee charged for this transaction in stroops
      *
-     * @return string|null The fee charged as a string, or null if not available
+     * @return string The fee charged as a string
      */
-    public function getFeeCharged(): ?string
+    public function getFeeCharged(): string
     {
         return $this->feeCharged;
     }
@@ -224,9 +224,9 @@ class TransactionResponse extends Response
     /**
      * Gets the maximum fee the submitter was willing to pay in stroops
      *
-     * @return string|null The max fee as a string, or null if not available
+     * @return string The max fee as a string
      */
-    public function getMaxFee(): ?string
+    public function getMaxFee(): string
     {
         return $this->maxFee;
     }
@@ -316,9 +316,9 @@ class TransactionResponse extends Response
     /**
      * Gets the base64-encoded fee metadata XDR
      *
-     * @return string|null The fee metadata XDR, or null if not available
+     * @return string The fee metadata XDR
      */
-    public function getFeeMetaXdrBase64(): ?string
+    public function getFeeMetaXdrBase64(): string
     {
         return $this->feeMetaXdrBase64;
     }
@@ -329,11 +329,11 @@ class TransactionResponse extends Response
      * Decodes on first use and caches the value only after validation succeeds.
      *
      * @throws InvalidArgumentException If the XDR cannot be decoded or contains trailing bytes
-     * @return array|null Array of XdrLedgerEntryChange objects, or null
+     * @return array Array of XdrLedgerEntryChange objects
      */
-    public function getFeeMetaXdr(): ?array
+    public function getFeeMetaXdr(): array
     {
-        if ($this->feeMetaXdr === null && $this->feeMetaXdrBase64 !== null) {
+        if ($this->feeMetaXdr === null) {
             $xdr = base64_decode($this->feeMetaXdrBase64, true);
             if ($xdr === false) {
                 throw new InvalidArgumentException('Invalid base64-encoded fee meta XDR');

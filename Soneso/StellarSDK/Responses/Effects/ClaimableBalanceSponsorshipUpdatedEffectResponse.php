@@ -21,7 +21,7 @@ class ClaimableBalanceSponsorshipUpdatedEffectResponse extends EffectResponse
 {
     private string $newSponsor;
     private string $formerSponsor;
-    private ?string $balanceId = null;
+    private string $balanceId;
 
     /**
      * Gets the account ID of the new sponsor
@@ -46,9 +46,9 @@ class ClaimableBalanceSponsorshipUpdatedEffectResponse extends EffectResponse
     /**
      * Gets the balance ID Horizon sends for claimable balance sponsorship changes
      *
-     * @return string|null The value reported by Horizon, or null when absent
+     * @return string The value reported by Horizon
      */
-    public function getBalanceId(): ?string
+    public function getBalanceId(): string
     {
         return $this->balanceId;
     }

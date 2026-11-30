@@ -23,7 +23,7 @@ class SignerEffectResponse extends EffectResponse
 {
     private string $publicKey;
     private int $weight;
-    private ?string $key = null;
+    private string $key;
 
     /**
      * Gets the public key of the signer
@@ -46,11 +46,13 @@ class SignerEffectResponse extends EffectResponse
     }
 
     /**
-     * Gets the key value if available
+     * Gets the key value
      *
-     * @return string|null The key value, or null if not set
+     * Horizon sends an empty string for key; getPublicKey() holds the signer's key.
+     *
+     * @return string The key value
      */
-    public function getKey(): ?string
+    public function getKey(): string
     {
         return $this->key;
     }

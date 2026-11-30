@@ -283,6 +283,7 @@ class EffectResponseTest extends TestCase
     {
         $json = $this->getBaseEffectJson(10, 'signer_created');
 
+        $json['key'] = '';
         $response = EffectResponse::fromJson($json);
 
         $this->assertInstanceOf(SignerCreatedEffectResponse::class, $response);
@@ -310,6 +311,7 @@ class EffectResponseTest extends TestCase
     {
         $json = $this->getBaseEffectJson(11, 'signer_removed');
 
+        $json['key'] = '';
         $response = EffectResponse::fromJson($json);
 
         $this->assertInstanceOf(SignerRemovedEffectResponse::class, $response);
@@ -332,13 +334,16 @@ class EffectResponseTest extends TestCase
         $this->assertInstanceOf(SignerRemovedEffectResponse::class, $response);
         $this->assertEquals('GDUKMGUGDZQK6YHYA5Z6AY2G4XDSZPSZ3SW5UN3ARVMO6QSRDWP5YLEX', $response->getPublicKey());
         $this->assertEquals(0, $response->getWeight());
-        $this->assertEquals('', $response->getKey());
+        $this->assertSame('', $response->getKey());
+
+        $this->assertFalse((new \ReflectionMethod($response, 'getKey'))->getReturnType()->allowsNull());
     }
 
     public function testSignerUpdatedEffectFromJson(): void
     {
         $json = $this->getBaseEffectJson(12, 'signer_updated');
 
+        $json['key'] = '';
         $response = EffectResponse::fromJson($json);
 
         $this->assertInstanceOf(SignerUpdatedEffectResponse::class, $response);
@@ -353,6 +358,7 @@ class EffectResponseTest extends TestCase
         $json['public_key'] = 'GDUKMGUGDZQK6YHYA5Z6AY2G4XDSZPSZ3SW5UN3ARVMO6QSRDWP5YLEX';
         $json['weight'] = 5;
 
+        $json['key'] = '';
         $response = EffectResponse::fromJson($json);
 
         $this->assertInstanceOf(SignerUpdatedEffectResponse::class, $response);
@@ -518,6 +524,8 @@ class EffectResponseTest extends TestCase
         $this->assertTrue($response->getAuthorizedFlag());
         $this->assertFalse($response->getAuthorizedToMaintainLiabilitiesFlag());
         $this->assertTrue($response->getClawbackEnabledFlag());
+
+        $this->assertFalse((new \ReflectionMethod($response, 'getTrustor'))->getReturnType()->allowsNull());
     }
 
     // Trustline Sponsorship Effects Tests
@@ -536,6 +544,8 @@ class EffectResponseTest extends TestCase
         $this->assertEquals('credit_alphanum4', $response->getAssetType());
         $this->assertEquals('GBVFLWXYCIGPO3455XVFIKHS66FCT5AI64ZARKS7QJN4NF7K5FOXTJNL', $response->getSponsor());
         $this->assertNull($response->getLiquidityPoolId());
+
+        $this->assertFalse((new \ReflectionMethod($response, 'getAssetType'))->getReturnType()->allowsNull());
     }
 
     public function testTrustlineSponsorshipCreatedEffectWithLiquidityPoolId(): void
@@ -568,6 +578,8 @@ class EffectResponseTest extends TestCase
         $this->assertEquals('credit_alphanum4', $response->getAssetType());
         $this->assertEquals('GBVFLWXYCIGPO3455XVFIKHS66FCT5AI64ZARKS7QJN4NF7K5FOXTJNL', $response->getFormerSponsor());
         $this->assertEquals('GC23QF2HUE52AMXUFUH3AYJAXXGXXV2VHXYYR6EYXETPKDXZSAW67XO4', $response->getNewSponsor());
+
+        $this->assertFalse((new \ReflectionMethod($response, 'getAssetType'))->getReturnType()->allowsNull());
     }
 
     public function testTrustlineSponsorshipRemovedEffectFromJson(): void
@@ -583,6 +595,8 @@ class EffectResponseTest extends TestCase
         $this->assertEquals('USD:GDUKMGUGDZQK6YHYA5Z6AY2G4XDSZPSZ3SW5UN3ARVMO6QSRDWP5YLEX', $response->getAsset());
         $this->assertEquals('credit_alphanum4', $response->getAssetType());
         $this->assertEquals('GBVFLWXYCIGPO3455XVFIKHS66FCT5AI64ZARKS7QJN4NF7K5FOXTJNL', $response->getFormerSponsor());
+
+        $this->assertFalse((new \ReflectionMethod($response, 'getAssetType'))->getReturnType()->allowsNull());
     }
 
     // Offer Effects Tests
@@ -835,9 +849,8 @@ class EffectResponseTest extends TestCase
         $this->assertInstanceOf(ClaimableBalanceSponsorshipCreatedEffectResponse::class, $response);
         $this->assertEquals('GDUKMGUGDZQK6YHYA5Z6AY2G4XDSZPSZ3SW5UN3ARVMO6QSRDWP5YLEX', $response->getSponsor());
         $this->assertSame($json['balance_id'], $response->getBalanceId());
-        unset($json['balance_id']);
-        $this->assertNull(EffectResponse::fromJson($json)->getBalanceId());
 
+        $this->assertFalse((new \ReflectionMethod($response, 'getBalanceId'))->getReturnType()->allowsNull());
     }
 
     public function testClaimableBalanceSponsorshipUpdatedEffectFromJson(): void
@@ -853,9 +866,8 @@ class EffectResponseTest extends TestCase
         $this->assertEquals('GBVFLWXYCIGPO3455XVFIKHS66FCT5AI64ZARKS7QJN4NF7K5FOXTJNL', $response->getFormerSponsor());
         $this->assertEquals('GDUKMGUGDZQK6YHYA5Z6AY2G4XDSZPSZ3SW5UN3ARVMO6QSRDWP5YLEX', $response->getNewSponsor());
         $this->assertSame($json['balance_id'], $response->getBalanceId());
-        unset($json['balance_id']);
-        $this->assertNull(EffectResponse::fromJson($json)->getBalanceId());
 
+        $this->assertFalse((new \ReflectionMethod($response, 'getBalanceId'))->getReturnType()->allowsNull());
     }
 
     public function testClaimableBalanceSponsorshipRemovedEffectFromJson(): void
@@ -869,9 +881,8 @@ class EffectResponseTest extends TestCase
         $this->assertInstanceOf(ClaimableBalanceSponsorshipRemovedEffectResponse::class, $response);
         $this->assertEquals('GDUKMGUGDZQK6YHYA5Z6AY2G4XDSZPSZ3SW5UN3ARVMO6QSRDWP5YLEX', $response->getFormerSponsor());
         $this->assertSame($json['balance_id'], $response->getBalanceId());
-        unset($json['balance_id']);
-        $this->assertNull(EffectResponse::fromJson($json)->getBalanceId());
 
+        $this->assertFalse((new \ReflectionMethod($response, 'getBalanceId'))->getReturnType()->allowsNull());
     }
 
     // Liquidity Pool Effects Tests
@@ -1089,11 +1100,8 @@ class EffectResponseTest extends TestCase
         ]);
         $response->getReservesRevoked()->add($ordinary);
         $this->assertSame($ordinary, $response->getReservesRevoked()->toArray()[2]);
-        $missing = RevokedReserveResponse::fromJson([
-            'asset' => 'native', 'amount' => '1.0000000',
-        ]);
-        $this->assertNull($missing->getClaimableBalanceId());
 
+        $this->assertFalse((new \ReflectionMethod($reserve, 'getClaimableBalanceId'))->getReturnType()->allowsNull());
     }
 
     // Contract Effects Tests
@@ -1343,6 +1351,8 @@ class EffectResponseTest extends TestCase
         $this->assertTrue($page->hasPrevPage());
         $this->assertEquals('https://horizon.stellar.org/effects?order=desc&limit=10&cursor=123', $page->getLinks()->getNext()->getHref());
         $this->assertEquals('https://horizon.stellar.org/effects?order=asc&limit=10&cursor=100', $page->getLinks()->getPrev()->getHref());
+        $this->assertFalse((new \ReflectionMethod($page->getLinks(), 'getNext'))->getReturnType()->allowsNull());
+        $this->assertFalse((new \ReflectionMethod($page->getLinks(), 'getPrev'))->getReturnType()->allowsNull());
     }
 
     public function testEffectsPageResponseWithEmptyRecords(): void
@@ -1434,6 +1444,7 @@ class EffectResponseTest extends TestCase
         foreach ([true, false] as $value) {
             $response = TrustlineFlagsUpdatedEffectResponse::fromJson([
                 'authorized_to_maintain_liabilities_flag' => $value,
+                'trustor' => 'GDUKMGUGDZQK6YHYA5Z6AY2G4XDSZPSZ3SW5UN3ARVMO6QSRDWP5YLEX',
             ]);
             $this->assertSame($value, $response->getAuthorizedToMaintainLiabilitiesFlag());
         }

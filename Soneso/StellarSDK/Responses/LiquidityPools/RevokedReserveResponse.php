@@ -13,14 +13,14 @@ namespace Soneso\StellarSDK\Responses\LiquidityPools;
  */
 class RevokedReserveResponse extends ReserveResponse
 {
-    private ?string $claimableBalanceId = null;
+    private string $claimableBalanceId;
 
     /**
      * Gets the claimable balance ID Horizon sends for each revoked reserve
      *
-     * @return string|null The claimable balance ID, or null when absent
+     * @return string The claimable balance ID
      */
-    public function getClaimableBalanceId(): ?string
+    public function getClaimableBalanceId(): string
     {
         return $this->claimableBalanceId;
     }

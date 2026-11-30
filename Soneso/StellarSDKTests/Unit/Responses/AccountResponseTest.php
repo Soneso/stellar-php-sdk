@@ -104,6 +104,9 @@ class AccountResponseTest extends TestCase
             'sponsor' => 'GBVOL67TMUQBGL4TZYNMY3ZQ5WGQYFPFD5VJRWXR72VA33VFNL225PL5',
             'paging_token' => '123456789012',
             '_links' => [
+                'payments' => ['href' => 'https://example.test/accounts/account/payments'],
+                'trades' => ['href' => 'https://example.test/accounts/account/trades'],
+                'data' => ['href' => 'https://example.test/accounts/account/data'],
                 'self' => ['href' => 'https://horizon.stellar.org/accounts/GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7'],
                 'transactions' => ['href' => 'https://horizon.stellar.org/accounts/GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7/transactions'],
                 'operations' => ['href' => 'https://horizon.stellar.org/accounts/GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7/operations'],
@@ -636,15 +639,9 @@ class AccountResponseTest extends TestCase
         $this->assertSame('https://example.test/payments', $links->getPayments()->getHref());
         $this->assertSame('https://example.test/trades', $links->getTrades()->getHref());
         $this->assertSame('https://example.test/data', $links->getData()->getHref());
-    }
 
-    public function testAdditionalResourceLinksAbsent(): void
-    {
-        $json = $this->getCompleteAccountJson();
-        $json['_links'] = ['self' => ['href' => 'https://example.test/']];
-        $links = AccountResponse::fromJson($json)->getLinks();
-        $this->assertNull($links->getPayments());
-        $this->assertNull($links->getTrades());
-        $this->assertNull($links->getData());
+        $this->assertFalse((new \ReflectionMethod($links, 'getPayments'))->getReturnType()->allowsNull());
+        $this->assertFalse((new \ReflectionMethod($links, 'getTrades'))->getReturnType()->allowsNull());
+        $this->assertFalse((new \ReflectionMethod($links, 'getData'))->getReturnType()->allowsNull());
     }
 }

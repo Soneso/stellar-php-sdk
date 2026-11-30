@@ -21,7 +21,7 @@ class TrustlineSponsorshipRemovedEffectResponse extends EffectResponse
 {
     private string $formerSponsor;
     private ?string $asset = null;
-    private ?string $assetType = null;
+    private string $assetType;
     private ?string $liquidityPoolId = null;
 
     /**
@@ -47,9 +47,9 @@ class TrustlineSponsorshipRemovedEffectResponse extends EffectResponse
     /**
      * Gets the asset type
      *
-     * @return string|null The asset type, or null if not set
+     * @return string The asset type
      */
-    public function getAssetType(): ?string
+    public function getAssetType(): string
     {
         return $this->assetType;
     }

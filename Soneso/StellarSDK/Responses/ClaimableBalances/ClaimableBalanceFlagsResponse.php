@@ -13,14 +13,14 @@ namespace Soneso\StellarSDK\Responses\ClaimableBalances;
  */
 class ClaimableBalanceFlagsResponse
 {
-    private ?bool $clawbackEnabled = null;
+    private bool $clawbackEnabled;
 
     /**
      * Gets the clawback flag Horizon includes for every claimable balance
      *
-     * @return bool|null Whether clawback is enabled, or null when absent
+     * @return bool Whether clawback is enabled
      */
-    public function isClawbackEnabled(): ?bool
+    public function isClawbackEnabled(): bool
     {
         return $this->clawbackEnabled;
     }

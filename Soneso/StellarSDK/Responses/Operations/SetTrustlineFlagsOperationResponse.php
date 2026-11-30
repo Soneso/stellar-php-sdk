@@ -6,8 +6,6 @@
 
 namespace Soneso\StellarSDK\Responses\Operations;
 
-use Soneso\StellarSDK\Asset;
-
 /**
  * Represents a set trustline flags operation response from Horizon API
  *
@@ -24,8 +22,8 @@ class SetTrustlineFlagsOperationResponse extends OperationResponse
 {
     private string $trustor;
     private string $assetType;
-    private ?string $assetCode = null;
-    private ?string $assetIssuer = null;
+    private string $assetCode;
+    private string $assetIssuer;
     private ?array $setFlags = null; // [int]
     private ?array $setFlagsS = null; // [string]
     private ?array $clearFlags = null; // [int]
@@ -44,7 +42,7 @@ class SetTrustlineFlagsOperationResponse extends OperationResponse
     /**
      * Gets the asset type
      *
-     * @return string The asset type (native, credit_alphanum4, or credit_alphanum12)
+     * @return string The asset type (credit_alphanum4 or credit_alphanum12)
      */
     public function getAssetType(): string
     {
@@ -54,9 +52,9 @@ class SetTrustlineFlagsOperationResponse extends OperationResponse
     /**
      * Gets the asset code
      *
-     * @return string|null The asset code or null for native assets
+     * @return string The asset code
      */
-    public function getAssetCode(): ?string
+    public function getAssetCode(): string
     {
         return $this->assetCode;
     }
@@ -64,9 +62,9 @@ class SetTrustlineFlagsOperationResponse extends OperationResponse
     /**
      * Gets the asset issuer
      *
-     * @return string|null The asset issuer account ID or null for native assets
+     * @return string The asset issuer account ID
      */
-    public function getAssetIssuer(): ?string
+    public function getAssetIssuer(): string
     {
         return $this->assetIssuer;
     }

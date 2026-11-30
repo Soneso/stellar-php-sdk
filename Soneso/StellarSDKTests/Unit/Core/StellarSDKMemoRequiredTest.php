@@ -94,7 +94,12 @@ class StellarSDKMemoRequiredTest extends TestCase
             $encodedData[$k] = base64_encode($v);
         }
         return json_encode([
-            '_links' => ['self' => ['href' => 'https://horizon-testnet.stellar.org/accounts/' . $accountId]],
+            '_links' => [
+                'self' => ['href' => 'https://horizon-testnet.stellar.org/accounts/' . $accountId],
+                'payments' => ['href' => 'https://horizon-testnet.stellar.org/accounts/' . $accountId . '/payments'],
+                'trades' => ['href' => 'https://horizon-testnet.stellar.org/accounts/' . $accountId . '/trades'],
+                'data' => ['href' => 'https://horizon-testnet.stellar.org/accounts/' . $accountId . '/data/{key}', 'templated' => true],
+            ],
             'id' => $accountId,
             'account_id' => $accountId,
             'sequence' => '123456789012',
@@ -136,6 +141,9 @@ class StellarSDKMemoRequiredTest extends TestCase
     private function getSampleSubmitTransactionJson(): string
     {
         return json_encode([
+            'fee_charged' => '100',
+            'max_fee' => '100',
+            'fee_meta_xdr' => 'AAAAAA==',
             'hash' => self::TEST_TRANSACTION_HASH,
             'ledger' => 123456,
             'envelope_xdr' => 'AAAAAgAAAAAaZHhEv9fdQe8/WK1IeSdsMkpO1w6GVO7pRIMqFlLAXgAAAGQDHvLTAAABIwAAAAEAAAAAAAAAAAAAAABmh4pDAAAAAQAAABgwLDA3NSUgRGFpbHkgZm9yIEhvbGRlcnMAAAABAAAAAQAAAABDkt3qvAkFIBzwQNUTIuVYO6lakWIP/qYVmqhwqWJiJwAAAAEAAAAALKh2/uxMx/7OQG16N5OsdpWPl0ZGSeDIVpWQqsOV2wIAAAABSFVOAAAAAABiq8tUUivvOui45p7YvZkJysGWP0Yf8WEC8im2+3vr5AAAAABaG1GYAAAAAAAAAAKpYmInAAAAQLmth39Fjo8TC05wn5ZOAw4lou2rkxAaK6k16lHYXlEcsYHZ/d+ga5bCgO9KV/sbKaZAUCC9KvFIplXkXffBxQ0WUsBeAAAAQC2w45T3S24shkJ7uyRl/P5xD86Xfi7qTYxmb8uh8PEcwlb5oqbnJcTlUV2uJs2+gzMlijNtAbrCm6wO+1YsJQ4=',

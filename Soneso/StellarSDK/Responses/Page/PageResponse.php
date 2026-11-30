@@ -53,11 +53,11 @@ abstract class PageResponse extends Response
     /**
      * Checks if a next page exists
      *
-     * @return bool True if there is a next page link; false when Horizon omits links
+     * @return bool True if there is a next page link; false when Horizon omits links or the link's href is empty
      */
     public function hasNextPage() : bool {
 
-        if ($this->links?->getNext()?->getHref()) {
+        if ($this->links?->getNext()->getHref()) {
             return true;
         }
         return false;
@@ -66,11 +66,11 @@ abstract class PageResponse extends Response
     /**
      * Checks if a previous page exists
      *
-     * @return bool True if there is a previous page link; false when Horizon omits links
+     * @return bool True if there is a previous page link; false when Horizon omits links or the link's href is empty
      */
     public function hasPrevPage() : bool {
 
-        if ($this->links?->getPrev()?->getHref()) {
+        if ($this->links?->getPrev()->getHref()) {
             return true;
         }
         return false;
@@ -91,10 +91,10 @@ abstract class PageResponse extends Response
     public abstract function getPreviousPage() : PageResponse | null;
 
     protected function getNextPageUrl() : string | null {
-        return $this->links?->getNext()?->getHref();
+        return $this->links?->getNext()->getHref();
     }
     protected function getPrevPageUrl() : string | null {
-        return $this->links?->getPrev()?->getHref();
+        return $this->links?->getPrev()->getHref();
     }
 
     /**

@@ -29,7 +29,7 @@ class ChangeTrustOperationResponse extends OperationResponse
     private string $assetType;
     private ?string $assetCode = null;
     private ?string $assetIssuer = null;
-    private ?string $limit = null;
+    private string $limit;
     private ?string $liquidityPoolId = null;
 
     /**
@@ -105,9 +105,9 @@ class ChangeTrustOperationResponse extends OperationResponse
     /**
      * Gets the trust limit
      *
-     * @return string|null The maximum amount that can be held, or null for unlimited
+     * @return string The maximum amount that can be held
      */
-    public function getLimit(): ?string
+    public function getLimit(): string
     {
         return $this->limit;
     }

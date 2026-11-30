@@ -50,7 +50,7 @@ class ClaimableBalanceResponse extends Response
     private string $pagingToken;
     private ClaimantsResponse $claimants;
     private ClaimableBalanceLinksResponse $links;
-    private ?ClaimableBalanceFlagsResponse $flags = null;
+    private ClaimableBalanceFlagsResponse $flags;
 
     /**
      * Gets the unique identifier for this claimable balance
@@ -145,9 +145,9 @@ class ClaimableBalanceResponse extends Response
     /**
      * Gets the flags Horizon includes for every claimable balance
      *
-     * @return ClaimableBalanceFlagsResponse|null The value reported by Horizon, or null when absent
+     * @return ClaimableBalanceFlagsResponse The value reported by Horizon
      */
-    public function getFlags(): ?ClaimableBalanceFlagsResponse
+    public function getFlags(): ClaimableBalanceFlagsResponse
     {
         return $this->flags;
     }
