@@ -15,37 +15,37 @@ use Soneso\StellarSDK\Responses\Link\LinkResponse;
  */
 class RootLinksResponse
 {
-    private ?LinkResponse $account = null;
-    private ?LinkResponse $accounts = null;
-    private ?LinkResponse $accountTransactions = null;
-    private ?LinkResponse $claimableBalances = null;
-    private ?LinkResponse $assets = null;
-    private ?LinkResponse $effects = null;
-    private ?LinkResponse $feeStats = null;
+    private LinkResponse $account;
+    private LinkResponse $accounts;
+    private LinkResponse $accountTransactions;
+    private LinkResponse $claimableBalances;
+    private LinkResponse $assets;
+    private LinkResponse $effects;
+    private LinkResponse $feeStats;
     private ?LinkResponse $friendbot = null;
-    private ?LinkResponse $ledger = null;
-    private ?LinkResponse $ledgers = null;
-    private ?LinkResponse $liquidityPools = null;
-    private ?LinkResponse $offer = null;
-    private ?LinkResponse $offers = null;
-    private ?LinkResponse $operation = null;
-    private ?LinkResponse $operations = null;
-    private ?LinkResponse $orderBook = null;
-    private ?LinkResponse $payments = null;
-    private ?LinkResponse $self = null;
-    private ?LinkResponse $strictReceivePaths = null;
-    private ?LinkResponse $strictSendPaths = null;
-    private ?LinkResponse $tradeAggregations = null;
-    private ?LinkResponse $trades = null;
-    private ?LinkResponse $transaction = null;
-    private ?LinkResponse $transactions = null;
+    private LinkResponse $ledger;
+    private LinkResponse $ledgers;
+    private LinkResponse $liquidityPools;
+    private LinkResponse $offer;
+    private LinkResponse $offers;
+    private LinkResponse $operation;
+    private LinkResponse $operations;
+    private LinkResponse $orderBook;
+    private LinkResponse $payments;
+    private LinkResponse $self;
+    private LinkResponse $strictReceivePaths;
+    private LinkResponse $strictSendPaths;
+    private LinkResponse $tradeAggregations;
+    private LinkResponse $trades;
+    private LinkResponse $transaction;
+    private LinkResponse $transactions;
 
     /**
      * Gets the account link Horizon sends with the root resource
      *
-     * @return LinkResponse|null The value reported by Horizon, or null when absent
+     * @return LinkResponse The value reported by Horizon
      */
-    public function getAccount(): ?LinkResponse
+    public function getAccount(): LinkResponse
     {
         return $this->account;
     }
@@ -53,9 +53,9 @@ class RootLinksResponse
     /**
      * Gets the accounts link Horizon sends with the root resource
      *
-     * @return LinkResponse|null The value reported by Horizon, or null when absent
+     * @return LinkResponse The value reported by Horizon
      */
-    public function getAccounts(): ?LinkResponse
+    public function getAccounts(): LinkResponse
     {
         return $this->accounts;
     }
@@ -63,9 +63,9 @@ class RootLinksResponse
     /**
      * Gets the account_transactions link Horizon sends with the root resource
      *
-     * @return LinkResponse|null The value reported by Horizon, or null when absent
+     * @return LinkResponse The value reported by Horizon
      */
-    public function getAccountTransactions(): ?LinkResponse
+    public function getAccountTransactions(): LinkResponse
     {
         return $this->accountTransactions;
     }
@@ -73,9 +73,9 @@ class RootLinksResponse
     /**
      * Gets the claimable_balances link Horizon sends with the root resource
      *
-     * @return LinkResponse|null The value reported by Horizon, or null when absent
+     * @return LinkResponse The value reported by Horizon
      */
-    public function getClaimableBalances(): ?LinkResponse
+    public function getClaimableBalances(): LinkResponse
     {
         return $this->claimableBalances;
     }
@@ -83,9 +83,9 @@ class RootLinksResponse
     /**
      * Gets the assets link Horizon sends with the root resource
      *
-     * @return LinkResponse|null The value reported by Horizon, or null when absent
+     * @return LinkResponse The value reported by Horizon
      */
-    public function getAssets(): ?LinkResponse
+    public function getAssets(): LinkResponse
     {
         return $this->assets;
     }
@@ -93,9 +93,9 @@ class RootLinksResponse
     /**
      * Gets the effects link Horizon sends with the root resource
      *
-     * @return LinkResponse|null The value reported by Horizon, or null when absent
+     * @return LinkResponse The value reported by Horizon
      */
-    public function getEffects(): ?LinkResponse
+    public function getEffects(): LinkResponse
     {
         return $this->effects;
     }
@@ -103,9 +103,9 @@ class RootLinksResponse
     /**
      * Gets the fee_stats link Horizon sends with the root resource
      *
-     * @return LinkResponse|null The value reported by Horizon, or null when absent
+     * @return LinkResponse The value reported by Horizon
      */
-    public function getFeeStats(): ?LinkResponse
+    public function getFeeStats(): LinkResponse
     {
         return $this->feeStats;
     }
@@ -123,9 +123,9 @@ class RootLinksResponse
     /**
      * Gets the ledger link Horizon sends with the root resource
      *
-     * @return LinkResponse|null The value reported by Horizon, or null when absent
+     * @return LinkResponse The value reported by Horizon
      */
-    public function getLedger(): ?LinkResponse
+    public function getLedger(): LinkResponse
     {
         return $this->ledger;
     }
@@ -133,9 +133,9 @@ class RootLinksResponse
     /**
      * Gets the ledgers link Horizon sends with the root resource
      *
-     * @return LinkResponse|null The value reported by Horizon, or null when absent
+     * @return LinkResponse The value reported by Horizon
      */
-    public function getLedgers(): ?LinkResponse
+    public function getLedgers(): LinkResponse
     {
         return $this->ledgers;
     }
@@ -143,9 +143,9 @@ class RootLinksResponse
     /**
      * Gets the liquidity_pools link Horizon sends with the root resource
      *
-     * @return LinkResponse|null The value reported by Horizon, or null when absent
+     * @return LinkResponse The value reported by Horizon
      */
-    public function getLiquidityPools(): ?LinkResponse
+    public function getLiquidityPools(): LinkResponse
     {
         return $this->liquidityPools;
     }
@@ -153,9 +153,9 @@ class RootLinksResponse
     /**
      * Gets the offer link Horizon sends with the root resource
      *
-     * @return LinkResponse|null The value reported by Horizon, or null when absent
+     * @return LinkResponse The value reported by Horizon
      */
-    public function getOffer(): ?LinkResponse
+    public function getOffer(): LinkResponse
     {
         return $this->offer;
     }
@@ -163,9 +163,9 @@ class RootLinksResponse
     /**
      * Gets the offers link Horizon sends with the root resource
      *
-     * @return LinkResponse|null The value reported by Horizon, or null when absent
+     * @return LinkResponse The value reported by Horizon
      */
-    public function getOffers(): ?LinkResponse
+    public function getOffers(): LinkResponse
     {
         return $this->offers;
     }
@@ -173,9 +173,9 @@ class RootLinksResponse
     /**
      * Gets the operation link Horizon sends with the root resource
      *
-     * @return LinkResponse|null The value reported by Horizon, or null when absent
+     * @return LinkResponse The value reported by Horizon
      */
-    public function getOperation(): ?LinkResponse
+    public function getOperation(): LinkResponse
     {
         return $this->operation;
     }
@@ -183,9 +183,9 @@ class RootLinksResponse
     /**
      * Gets the operations link Horizon sends with the root resource
      *
-     * @return LinkResponse|null The value reported by Horizon, or null when absent
+     * @return LinkResponse The value reported by Horizon
      */
-    public function getOperations(): ?LinkResponse
+    public function getOperations(): LinkResponse
     {
         return $this->operations;
     }
@@ -193,9 +193,9 @@ class RootLinksResponse
     /**
      * Gets the order_book link Horizon sends with the root resource
      *
-     * @return LinkResponse|null The value reported by Horizon, or null when absent
+     * @return LinkResponse The value reported by Horizon
      */
-    public function getOrderBook(): ?LinkResponse
+    public function getOrderBook(): LinkResponse
     {
         return $this->orderBook;
     }
@@ -203,9 +203,9 @@ class RootLinksResponse
     /**
      * Gets the payments link Horizon sends with the root resource
      *
-     * @return LinkResponse|null The value reported by Horizon, or null when absent
+     * @return LinkResponse The value reported by Horizon
      */
-    public function getPayments(): ?LinkResponse
+    public function getPayments(): LinkResponse
     {
         return $this->payments;
     }
@@ -213,9 +213,9 @@ class RootLinksResponse
     /**
      * Gets the self link Horizon sends with the root resource
      *
-     * @return LinkResponse|null The value reported by Horizon, or null when absent
+     * @return LinkResponse The value reported by Horizon
      */
-    public function getSelf(): ?LinkResponse
+    public function getSelf(): LinkResponse
     {
         return $this->self;
     }
@@ -223,9 +223,9 @@ class RootLinksResponse
     /**
      * Gets the strict_receive_paths link Horizon sends with the root resource
      *
-     * @return LinkResponse|null The value reported by Horizon, or null when absent
+     * @return LinkResponse The value reported by Horizon
      */
-    public function getStrictReceivePaths(): ?LinkResponse
+    public function getStrictReceivePaths(): LinkResponse
     {
         return $this->strictReceivePaths;
     }
@@ -233,9 +233,9 @@ class RootLinksResponse
     /**
      * Gets the strict_send_paths link Horizon sends with the root resource
      *
-     * @return LinkResponse|null The value reported by Horizon, or null when absent
+     * @return LinkResponse The value reported by Horizon
      */
-    public function getStrictSendPaths(): ?LinkResponse
+    public function getStrictSendPaths(): LinkResponse
     {
         return $this->strictSendPaths;
     }
@@ -243,9 +243,9 @@ class RootLinksResponse
     /**
      * Gets the trade_aggregations link Horizon sends with the root resource
      *
-     * @return LinkResponse|null The value reported by Horizon, or null when absent
+     * @return LinkResponse The value reported by Horizon
      */
-    public function getTradeAggregations(): ?LinkResponse
+    public function getTradeAggregations(): LinkResponse
     {
         return $this->tradeAggregations;
     }
@@ -253,9 +253,9 @@ class RootLinksResponse
     /**
      * Gets the trades link Horizon sends with the root resource
      *
-     * @return LinkResponse|null The value reported by Horizon, or null when absent
+     * @return LinkResponse The value reported by Horizon
      */
-    public function getTrades(): ?LinkResponse
+    public function getTrades(): LinkResponse
     {
         return $this->trades;
     }
@@ -263,9 +263,9 @@ class RootLinksResponse
     /**
      * Gets the transaction link Horizon sends with the root resource
      *
-     * @return LinkResponse|null The value reported by Horizon, or null when absent
+     * @return LinkResponse The value reported by Horizon
      */
-    public function getTransaction(): ?LinkResponse
+    public function getTransaction(): LinkResponse
     {
         return $this->transaction;
     }
@@ -273,9 +273,9 @@ class RootLinksResponse
     /**
      * Gets the transactions link Horizon sends with the root resource
      *
-     * @return LinkResponse|null The value reported by Horizon, or null when absent
+     * @return LinkResponse The value reported by Horizon
      */
-    public function getTransactions(): ?LinkResponse
+    public function getTransactions(): LinkResponse
     {
         return $this->transactions;
     }

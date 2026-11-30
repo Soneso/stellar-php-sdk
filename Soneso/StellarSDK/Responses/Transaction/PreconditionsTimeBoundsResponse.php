@@ -15,7 +15,7 @@ namespace Soneso\StellarSDK\Responses\Transaction;
  *
  * Time bounds are the most common form of transaction precondition and help prevent
  * transaction replay attacks and ensure transactions execute within expected timeframes.
- * Null values indicate no constraint in that direction (no minimum or maximum).
+ * A minimum of "0" indicates no lower constraint; a null maximum indicates no upper constraint.
  *
  * Available since the early Stellar protocol versions.
  *
@@ -27,19 +27,18 @@ namespace Soneso\StellarSDK\Responses\Transaction;
  */
 class PreconditionsTimeBoundsResponse
 {
-    private ?string $minTime = null;
+    private string $minTime;
     private ?string $maxTime = null;
 
     /**
      * Gets the minimum time for transaction validity
      *
      * Returns the minimum Unix timestamp (in seconds) after which this transaction
-     * becomes valid. If null, the transaction has no minimum time constraint and
-     * is valid from creation.
+     * becomes valid. A value of "0" means there is no minimum time constraint.
      *
-     * @return string|null The minimum Unix timestamp as a string, or null for no constraint
+     * @return string The minimum Unix timestamp as a string
      */
-    public function getMinTime(): ?string
+    public function getMinTime(): string
     {
         return $this->minTime;
     }

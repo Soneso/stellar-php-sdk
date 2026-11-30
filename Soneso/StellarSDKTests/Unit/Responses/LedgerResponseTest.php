@@ -74,6 +74,7 @@ class LedgerResponseTest extends TestCase
     private function getMinimalLedgerJson(): array
     {
         return [
+            'successful_transaction_count' => 0,
             'id' => '4db1e4f145e9ee75162040d26284795e0697e2e84084624e7c6c723ebbf80118',
             'paging_token' => '12884905984',
             'hash' => '4db1e4f145e9ee75162040d26284795e0697e2e84084624e7c6c723ebbf80118',
@@ -141,7 +142,7 @@ class LedgerResponseTest extends TestCase
         $response = LedgerResponse::fromJson($json);
 
         $this->assertNull($response->getPreviousHash());
-        $this->assertNull($response->getSuccessfulTransactionCount());
+        $this->assertSame(0, $response->getSuccessfulTransactionCount());
         $this->assertNull($response->getFailedTransactionCount());
         $this->assertNull($response->getTxSetOperationCount());
     }
@@ -163,8 +164,10 @@ class LedgerResponseTest extends TestCase
         $json['failed_transaction_count'] = 0;
         $response = LedgerResponse::fromJson($json);
 
-        $this->assertEquals(0, $response->getSuccessfulTransactionCount());
+        $this->assertSame(0, $response->getSuccessfulTransactionCount());
         $this->assertEquals(0, $response->getFailedTransactionCount());
+
+        $this->assertFalse((new \ReflectionMethod($response, 'getSuccessfulTransactionCount'))->getReturnType()->allowsNull());
     }
 
     public function testLedgerResponseZeroOperationCount(): void

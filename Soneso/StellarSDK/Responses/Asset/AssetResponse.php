@@ -47,8 +47,8 @@ class AssetResponse extends Response
     private string $liquidityPoolsAmount;
     private int $numClaimableBalances;
     private int $numLiquidityPools;
-    private ?int $numContracts = null;
-    private ?string $contractsAmount = null;
+    private int $numContracts;
+    private string $contractsAmount;
     private ?string $contractId = null;
     private AssetFlagsResponse $flags;
     private AssetLinksResponse $links;
@@ -176,9 +176,9 @@ class AssetResponse extends Response
     /**
      * Gets the number of smart contracts holding this asset
      *
-     * @return int|null The count of contracts, or null if not available
+     * @return int The count of contracts
      */
-    public function getNumContracts(): ?int
+    public function getNumContracts(): int
     {
         return $this->numContracts;
     }
@@ -186,10 +186,10 @@ class AssetResponse extends Response
     /**
      * Sets the number of smart contracts holding this asset
      *
-     * @param int|null $numContracts The count of contracts
+     * @param int $numContracts The count of contracts
      * @return void
      */
-    public function setNumContracts(?int $numContracts): void
+    public function setNumContracts(int $numContracts): void
     {
         $this->numContracts = $numContracts;
     }
@@ -197,9 +197,9 @@ class AssetResponse extends Response
     /**
      * Gets the total amount of this asset held in smart contracts
      *
-     * @return string|null The contracts amount, or null if not available
+     * @return string The contracts amount
      */
-    public function getContractsAmount(): ?string
+    public function getContractsAmount(): string
     {
         return $this->contractsAmount;
     }
@@ -207,10 +207,10 @@ class AssetResponse extends Response
     /**
      * Sets the total amount of this asset held in smart contracts
      *
-     * @param string|null $contractsAmount The contracts amount
+     * @param string $contractsAmount The contracts amount
      * @return void
      */
-    public function setContractsAmount(?string $contractsAmount): void
+    public function setContractsAmount(string $contractsAmount): void
     {
         $this->contractsAmount = $contractsAmount;
     }

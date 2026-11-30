@@ -504,6 +504,8 @@ class OperationResponseTest extends TestCase
         $this->assertEquals('GDUKMGUGDZQK6YHYA5Z6AY2G4XDSZPSZ3SW5UN3ARVMO6QSRDWP5YLEX', $response->getAssetIssuer());
         $this->assertEquals('1000.0000000', $response->getLimit());
         $this->assertNull($response->getLiquidityPoolId());
+
+        $this->assertFalse((new \ReflectionMethod($response, 'getLimit'))->getReturnType()->allowsNull());
     }
 
     public function testChangeTrustOperationForLiquidityPool(): void
@@ -552,7 +554,8 @@ class OperationResponseTest extends TestCase
         $json['asset_code'] = 'USD';
         $json['asset_issuer'] = 'GDUKMGUGDZQK6YHYA5Z6AY2G4XDSZPSZ3SW5UN3ARVMO6QSRDWP5YLEX';
         $json['authorize'] = true;
-        $json['authorize_to_maintain_liabilities'] = false;
+        $json['authorize_to_maintain_liabilities'] = true;
+        $json['source_account'] = $json['asset_issuer'];
 
         $response = OperationResponse::fromJson($json);
 
@@ -563,7 +566,23 @@ class OperationResponseTest extends TestCase
         $this->assertEquals('USD', $response->getAssetCode());
         $this->assertEquals('GDUKMGUGDZQK6YHYA5Z6AY2G4XDSZPSZ3SW5UN3ARVMO6QSRDWP5YLEX', $response->getAssetIssuer());
         $this->assertTrue($response->isAuthorize());
-        $this->assertFalse($response->getAuthorizeToMaintainLiabilities());
+        $this->assertTrue($response->getAuthorizeToMaintainLiabilities());
+
+        $this->assertFalse((new \ReflectionMethod($response, 'getAuthorizeToMaintainLiabilities'))->getReturnType()->allowsNull());
+        $this->assertFalse((new \ReflectionMethod($response, 'getAssetCode'))->getReturnType()->allowsNull());
+        $this->assertFalse((new \ReflectionMethod($response, 'getAssetIssuer'))->getReturnType()->allowsNull());
+
+        $json['authorize'] = false;
+        $json['authorize_to_maintain_liabilities'] = false;
+        foreach (['credit_alphanum4' => 'USD', 'credit_alphanum12' => 'LONGASSET'] as $assetType => $assetCode) {
+            $json['asset_type'] = $assetType;
+            $json['transaction_successful'] = false;
+            $json['asset_code'] = $assetCode;
+            $failed = OperationResponse::fromJson($json);
+            $this->assertSame($json['asset_issuer'], $failed->getAssetIssuer());
+            $this->assertSame($assetCode, $failed->getAssetCode());
+            $this->assertFalse($failed->getAuthorizeToMaintainLiabilities());
+        }
     }
 
     public function testAllowTrustOperationWithMuxedAccounts(): void
@@ -577,7 +596,7 @@ class OperationResponseTest extends TestCase
         $json['asset_code'] = 'USD';
         $json['asset_issuer'] = 'GDUKMGUGDZQK6YHYA5Z6AY2G4XDSZPSZ3SW5UN3ARVMO6QSRDWP5YLEX';
         $json['authorize'] = true;
-        $json['authorize_to_maintain_liabilities'] = false;
+        $json['authorize_to_maintain_liabilities'] = true;
 
         $response = OperationResponse::fromJson($json);
 
@@ -914,6 +933,7 @@ class OperationResponseTest extends TestCase
         $json['set_flags_s'] = ['authorized'];
         $json['clear_flags'] = [2];
         $json['clear_flags_s'] = ['authorized_to_maintain_liabilities'];
+        $json['source_account'] = $json['asset_issuer'];
 
         $response = OperationResponse::fromJson($json);
 
@@ -926,6 +946,18 @@ class OperationResponseTest extends TestCase
         $this->assertCount(1, $response->getSetFlagsS());
         $this->assertCount(1, $response->getClearFlags());
         $this->assertCount(1, $response->getClearFlagsS());
+
+        $this->assertFalse((new \ReflectionMethod($response, 'getAssetCode'))->getReturnType()->allowsNull());
+        $this->assertFalse((new \ReflectionMethod($response, 'getAssetIssuer'))->getReturnType()->allowsNull());
+
+        foreach (['credit_alphanum4' => 'USD', 'credit_alphanum12' => 'LONGASSET'] as $assetType => $assetCode) {
+            $json['asset_type'] = $assetType;
+            $json['asset_code'] = $assetCode;
+            $json['transaction_successful'] = false;
+            $failed = OperationResponse::fromJson($json);
+            $this->assertSame($assetCode, $failed->getAssetCode());
+            $this->assertSame($json['asset_issuer'], $failed->getAssetIssuer());
+        }
     }
 
     // LiquidityPool Operations Tests
@@ -1286,7 +1318,8 @@ class OperationResponseTest extends TestCase
     public function testJoinedTransactionHorizonMuxedKeys(): void
     {
         $json = $this->getBaseOperationJson(OperationType::SET_OPTIONS, 'set_options');
-        $json['transaction'] = ['account_muxed' => 'MMUXED', 'account_muxed_id' => '123456789'];
+        $json['transaction'] = ['fee_charged' => '100', 'max_fee' => '100', 'fee_meta_xdr' => 'AAAAAA==',
+            'account_muxed' => 'MMUXED', 'account_muxed_id' => '123456789'];
         $response = OperationResponse::fromJson($json);
         $this->assertSame('MMUXED', $response->getTransaction()->getSourceAccountMuxed());
         $this->assertSame('123456789', $response->getTransaction()->getSourceAccountMuxedId());

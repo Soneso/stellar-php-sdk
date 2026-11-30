@@ -221,6 +221,7 @@ class SimpleResponsesTest extends TestCase
     public function testRootResponseFromJson(): void
     {
         $json = [
+            '_links' => $this->getRootLinksJson(),
             'horizon_version' => '2.29.0',
             'core_version' => 'v20.1.0',
             'history_latest_ledger' => 47578999,
@@ -228,6 +229,7 @@ class SimpleResponsesTest extends TestCase
             'core_latest_ledger' => 47579005,
             'network_passphrase' => 'Public Global Stellar Network ; September 2015',
             'current_protocol_version' => 20,
+            'supported_protocol_version' => 20,
             'core_supported_protocol_version' => 20
         ];
 
@@ -241,12 +243,13 @@ class SimpleResponsesTest extends TestCase
         $this->assertEquals('Public Global Stellar Network ; September 2015', $root->getNetworkPassphrase());
         $this->assertEquals(20, $root->getCurrentProtocolVersion());
         $this->assertEquals(20, $root->getCoreSupportedProtocolVersion());
-        $this->assertNull($root->getSupportedProtocolVersion());
+        $this->assertSame(20, $root->getSupportedProtocolVersion());
     }
 
     public function testRootResponseWithoutProtocolVersion(): void
     {
         $root = RootResponse::fromJson([
+            '_links' => $this->getRootLinksJson(),
             'current_protocol_version' => 25,
             'supported_protocol_version' => 26,
             'core_supported_protocol_version' => 27
@@ -258,6 +261,7 @@ class SimpleResponsesTest extends TestCase
     public function testRootResponseWithProtocolVersion(): void
     {
         $response = RootResponse::fromJson([
+            '_links' => $this->getRootLinksJson(),
             'protocol_version' => 24,
             'current_protocol_version' => 25,
             'supported_protocol_version' => 26,
@@ -271,12 +275,15 @@ class SimpleResponsesTest extends TestCase
     public function testRootResponseWithDistinctSupportedProtocolVersions(): void
     {
         $root = RootResponse::fromJson([
+            '_links' => $this->getRootLinksJson(),
             'supported_protocol_version' => 24,
             'core_supported_protocol_version' => 25
         ]);
 
         $this->assertSame(24, $root->getSupportedProtocolVersion());
         $this->assertSame(25, $root->getCoreSupportedProtocolVersion());
+
+        $this->assertFalse((new \ReflectionMethod($root, 'getSupportedProtocolVersion'))->getReturnType()->allowsNull());
     }
 
     public function testNonTemplatedLinkOmitsFlag(): void
@@ -286,9 +293,9 @@ class SimpleResponsesTest extends TestCase
         $this->assertFalse($link->isTemplated());
     }
 
-    public function testRootLinks(): void
+    private function getRootLinksJson(): array
     {
-        $json = ['_links' => [
+        return [
             'account' => ['href' => 'https://example.test/account'],
             'accounts' => ['href' => 'https://example.test/accounts'],
             'account_transactions' => ['href' => 'https://example.test/account_transactions'],
@@ -313,7 +320,12 @@ class SimpleResponsesTest extends TestCase
             'trades' => ['href' => 'https://example.test/trades'],
             'transaction' => ['href' => 'https://example.test/transaction'],
             'transactions' => ['href' => 'https://example.test/transactions'],
-        ]];
+        ];
+    }
+
+    public function testRootLinks(): void
+    {
+        $json = ['supported_protocol_version' => 20, '_links' => $this->getRootLinksJson()];
         $links = RootResponse::fromJson($json)->getLinks();
         $this->assertSame('https://example.test/account', $links->getAccount()->getHref());
         $this->assertSame('https://example.test/accounts', $links->getAccounts()->getHref());
@@ -342,31 +354,30 @@ class SimpleResponsesTest extends TestCase
 
         unset($json['_links']['friendbot']);
         $this->assertNull(RootResponse::fromJson($json)->getLinks()->getFriendbot());
-        $this->assertNull(RootResponse::fromJson([])->getLinks());
-        $empty = RootResponse::fromJson(['_links' => []])->getLinks();
-        $this->assertNull($empty->getAccount());
-        $this->assertNull($empty->getAccounts());
-        $this->assertNull($empty->getAccountTransactions());
-        $this->assertNull($empty->getClaimableBalances());
-        $this->assertNull($empty->getAssets());
-        $this->assertNull($empty->getEffects());
-        $this->assertNull($empty->getFeeStats());
-        $this->assertNull($empty->getFriendbot());
-        $this->assertNull($empty->getLedger());
-        $this->assertNull($empty->getLedgers());
-        $this->assertNull($empty->getLiquidityPools());
-        $this->assertNull($empty->getOffer());
-        $this->assertNull($empty->getOffers());
-        $this->assertNull($empty->getOperation());
-        $this->assertNull($empty->getOperations());
-        $this->assertNull($empty->getOrderBook());
-        $this->assertNull($empty->getPayments());
-        $this->assertNull($empty->getSelf());
-        $this->assertNull($empty->getStrictReceivePaths());
-        $this->assertNull($empty->getStrictSendPaths());
-        $this->assertNull($empty->getTradeAggregations());
-        $this->assertNull($empty->getTrades());
-        $this->assertNull($empty->getTransaction());
-        $this->assertNull($empty->getTransactions());
+
+        $this->assertFalse((new \ReflectionMethod($links, 'getAccount'))->getReturnType()->allowsNull());
+        $this->assertFalse((new \ReflectionMethod($links, 'getAccounts'))->getReturnType()->allowsNull());
+        $this->assertFalse((new \ReflectionMethod($links, 'getAccountTransactions'))->getReturnType()->allowsNull());
+        $this->assertFalse((new \ReflectionMethod($links, 'getClaimableBalances'))->getReturnType()->allowsNull());
+        $this->assertFalse((new \ReflectionMethod($links, 'getAssets'))->getReturnType()->allowsNull());
+        $this->assertFalse((new \ReflectionMethod($links, 'getEffects'))->getReturnType()->allowsNull());
+        $this->assertFalse((new \ReflectionMethod($links, 'getFeeStats'))->getReturnType()->allowsNull());
+        $this->assertFalse((new \ReflectionMethod($links, 'getLedger'))->getReturnType()->allowsNull());
+        $this->assertFalse((new \ReflectionMethod($links, 'getLedgers'))->getReturnType()->allowsNull());
+        $this->assertFalse((new \ReflectionMethod($links, 'getLiquidityPools'))->getReturnType()->allowsNull());
+        $this->assertFalse((new \ReflectionMethod($links, 'getOffer'))->getReturnType()->allowsNull());
+        $this->assertFalse((new \ReflectionMethod($links, 'getOffers'))->getReturnType()->allowsNull());
+        $this->assertFalse((new \ReflectionMethod($links, 'getOperation'))->getReturnType()->allowsNull());
+        $this->assertFalse((new \ReflectionMethod($links, 'getOperations'))->getReturnType()->allowsNull());
+        $this->assertFalse((new \ReflectionMethod($links, 'getOrderBook'))->getReturnType()->allowsNull());
+        $this->assertFalse((new \ReflectionMethod($links, 'getPayments'))->getReturnType()->allowsNull());
+        $this->assertFalse((new \ReflectionMethod($links, 'getSelf'))->getReturnType()->allowsNull());
+        $this->assertFalse((new \ReflectionMethod($links, 'getStrictReceivePaths'))->getReturnType()->allowsNull());
+        $this->assertFalse((new \ReflectionMethod($links, 'getStrictSendPaths'))->getReturnType()->allowsNull());
+        $this->assertFalse((new \ReflectionMethod($links, 'getTradeAggregations'))->getReturnType()->allowsNull());
+        $this->assertFalse((new \ReflectionMethod($links, 'getTrades'))->getReturnType()->allowsNull());
+        $this->assertFalse((new \ReflectionMethod($links, 'getTransaction'))->getReturnType()->allowsNull());
+        $this->assertFalse((new \ReflectionMethod($links, 'getTransactions'))->getReturnType()->allowsNull());
+        $this->assertFalse((new \ReflectionMethod(RootResponse::class, 'getLinks'))->getReturnType()->allowsNull());
     }
 }

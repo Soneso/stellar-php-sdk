@@ -47,7 +47,7 @@ class OfferResponse extends Response
     private string $amount;
     private string $price;
     private OfferPriceResponse $priceR;
-    private ?int $lastModifiedLedger = null;
+    private int $lastModifiedLedger;
     private ?string $lastModifiedTime = null;
     private ?string $sponsor = null;
 
@@ -144,9 +144,9 @@ class OfferResponse extends Response
     /**
      * Gets the sequence number of the ledger in which the offer was last modified
      *
-     * @return int|null The ledger sequence number, or null if Horizon does not report it
+     * @return int The ledger sequence number
      */
-    public function getLastModifiedLedger(): ?int
+    public function getLastModifiedLedger(): int
     {
         return $this->lastModifiedLedger;
     }

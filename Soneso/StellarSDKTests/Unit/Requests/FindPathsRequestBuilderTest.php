@@ -31,11 +31,6 @@ class FindPathsRequestBuilderTest extends TestCase
 
     private string $pathsPageResponse = <<<JSON
 {
-  "_links": {
-    "self": {
-      "href": "https://horizon-testnet.stellar.org/paths"
-    }
-  },
   "_embedded": {
     "records": [
       {

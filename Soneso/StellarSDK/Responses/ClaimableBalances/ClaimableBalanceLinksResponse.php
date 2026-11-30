@@ -20,8 +20,8 @@ class ClaimableBalanceLinksResponse
 {
 
     private LinkResponse $self;
-    private ?LinkResponse $transactions = null;
-    private ?LinkResponse $operations = null;
+    private LinkResponse $transactions;
+    private LinkResponse $operations;
 
     /**
      * Gets the self-referencing link to this claimable balance
@@ -35,9 +35,9 @@ class ClaimableBalanceLinksResponse
     /**
      * Gets the transactions link Horizon sends with this resource
      *
-     * @return LinkResponse|null The value reported by Horizon, or null when absent
+     * @return LinkResponse The value reported by Horizon
      */
-    public function getTransactions(): ?LinkResponse
+    public function getTransactions(): LinkResponse
     {
         return $this->transactions;
     }
@@ -45,9 +45,9 @@ class ClaimableBalanceLinksResponse
     /**
      * Gets the operations link Horizon sends with this resource
      *
-     * @return LinkResponse|null The value reported by Horizon, or null when absent
+     * @return LinkResponse The value reported by Horizon
      */
-    public function getOperations(): ?LinkResponse
+    public function getOperations(): LinkResponse
     {
         return $this->operations;
     }

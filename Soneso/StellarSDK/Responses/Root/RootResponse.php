@@ -46,9 +46,9 @@ class RootResponse extends Response
     private string $networkPassphrase;
     private ?int $protocolVersion = null;
     private int $currentProtocolVersion;
-    private ?int $supportedProtocolVersion = null;
+    private int $supportedProtocolVersion;
     private int $coreSupportedProtocolVersion;
-    private ?RootLinksResponse $links = null;
+    private RootLinksResponse $links;
     
 
     /**
@@ -149,9 +149,9 @@ class RootResponse extends Response
     /**
      * Gets the maximum protocol version this Horizon instance supports
      *
-     * @return int|null The supported protocol version, or null if Horizon does not report it
+     * @return int The supported protocol version
      */
-    public function getSupportedProtocolVersion() : ?int {
+    public function getSupportedProtocolVersion() : int {
         return $this->supportedProtocolVersion;
     }
 
@@ -167,9 +167,9 @@ class RootResponse extends Response
     /**
      * Gets the links Horizon sends with the root resource
      *
-     * @return RootLinksResponse|null The value reported by Horizon, or null when absent
+     * @return RootLinksResponse The value reported by Horizon
      */
-    public function getLinks(): ?RootLinksResponse
+    public function getLinks(): RootLinksResponse
     {
         return $this->links;
     }

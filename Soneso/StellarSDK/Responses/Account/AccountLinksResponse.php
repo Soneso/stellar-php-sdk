@@ -40,9 +40,9 @@ class AccountLinksResponse
     private LinkResponse $operations;
     private LinkResponse $self;
     private LinkResponse $transactions;
-    private ?LinkResponse $payments = null;
-    private ?LinkResponse $trades = null;
-    private ?LinkResponse $data = null;
+    private LinkResponse $payments;
+    private LinkResponse $trades;
+    private LinkResponse $data;
 
     /**
      * Gets the link to effects involving this account
@@ -92,9 +92,9 @@ class AccountLinksResponse
     /**
      * Gets the payments link Horizon sends with this resource
      *
-     * @return LinkResponse|null The value reported by Horizon, or null when absent
+     * @return LinkResponse The value reported by Horizon
      */
-    public function getPayments(): ?LinkResponse
+    public function getPayments(): LinkResponse
     {
         return $this->payments;
     }
@@ -102,9 +102,9 @@ class AccountLinksResponse
     /**
      * Gets the trades link Horizon sends with this resource
      *
-     * @return LinkResponse|null The value reported by Horizon, or null when absent
+     * @return LinkResponse The value reported by Horizon
      */
-    public function getTrades(): ?LinkResponse
+    public function getTrades(): LinkResponse
     {
         return $this->trades;
     }
@@ -112,9 +112,9 @@ class AccountLinksResponse
     /**
      * Gets the data link Horizon sends with this resource
      *
-     * @return LinkResponse|null The value reported by Horizon, or null when absent
+     * @return LinkResponse The value reported by Horizon
      */
-    public function getData(): ?LinkResponse
+    public function getData(): LinkResponse
     {
         return $this->data;
     }

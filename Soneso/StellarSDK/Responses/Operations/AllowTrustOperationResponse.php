@@ -7,8 +7,6 @@
 
 namespace Soneso\StellarSDK\Responses\Operations;
 
-use Soneso\StellarSDK\Asset;
-
 /**
  * Represents an allow trust operation response from Horizon API
  *
@@ -29,10 +27,10 @@ class AllowTrustOperationResponse extends OperationResponse
     private ?string $trusteeMuxed = null;
     private ?string $trusteeMuxedId = null;
     private string $assetType;
-    private ?string $assetCode = null;
-    private ?string $assetIssuer = null;
+    private string $assetCode;
+    private string $assetIssuer;
     private bool $authorize;
-    private ?bool $authorizeToMaintainLiabilities = null;
+    private bool $authorizeToMaintainLiabilities;
 
     /**
      * Gets the account holding the trustline
@@ -77,7 +75,7 @@ class AllowTrustOperationResponse extends OperationResponse
     /**
      * Gets the asset type
      *
-     * @return string The asset type (native, credit_alphanum4, or credit_alphanum12)
+     * @return string The asset type (credit_alphanum4 or credit_alphanum12)
      */
     public function getAssetType(): string
     {
@@ -87,9 +85,9 @@ class AllowTrustOperationResponse extends OperationResponse
     /**
      * Gets the asset code
      *
-     * @return string|null The asset code or null for native assets
+     * @return string The asset code
      */
-    public function getAssetCode(): ?string
+    public function getAssetCode(): string
     {
         return $this->assetCode;
     }
@@ -97,9 +95,9 @@ class AllowTrustOperationResponse extends OperationResponse
     /**
      * Gets the asset issuer
      *
-     * @return string|null The asset issuer account ID or null for native assets
+     * @return string The asset issuer account ID
      */
-    public function getAssetIssuer(): ?string
+    public function getAssetIssuer(): string
     {
         return $this->assetIssuer;
     }
@@ -115,11 +113,11 @@ class AllowTrustOperationResponse extends OperationResponse
     }
 
     /**
-     * Checks if the trustline is authorized to maintain liabilities only
+     * Checks if the trustline is authorized to maintain liabilities
      *
-     * @return bool|null True if authorized to maintain liabilities only, false if not, null if not set
+     * @return bool True if authorized to maintain liabilities, false if not
      */
-    public function getAuthorizeToMaintainLiabilities(): ?bool
+    public function getAuthorizeToMaintainLiabilities(): bool
     {
         return $this->authorizeToMaintainLiabilities;
     }

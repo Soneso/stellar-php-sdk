@@ -111,6 +111,32 @@ class MiscRequestBuildersTest extends TestCase
     private function getSampleRootJson(): string
     {
         return json_encode([
+            'supported_protocol_version' => 20,
+            '_links' => [
+                'account' => ['href' => 'https://example.test/account'],
+                'accounts' => ['href' => 'https://example.test/accounts'],
+                'account_transactions' => ['href' => 'https://example.test/account_transactions'],
+                'claimable_balances' => ['href' => 'https://example.test/claimable_balances'],
+                'assets' => ['href' => 'https://example.test/assets'],
+                'effects' => ['href' => 'https://example.test/effects'],
+                'fee_stats' => ['href' => 'https://example.test/fee_stats'],
+                'ledger' => ['href' => 'https://example.test/ledger'],
+                'ledgers' => ['href' => 'https://example.test/ledgers'],
+                'liquidity_pools' => ['href' => 'https://example.test/liquidity_pools'],
+                'offer' => ['href' => 'https://example.test/offer'],
+                'offers' => ['href' => 'https://example.test/offers'],
+                'operation' => ['href' => 'https://example.test/operation'],
+                'operations' => ['href' => 'https://example.test/operations'],
+                'order_book' => ['href' => 'https://example.test/order_book'],
+                'payments' => ['href' => 'https://example.test/payments'],
+                'self' => ['href' => 'https://example.test/self'],
+                'strict_receive_paths' => ['href' => 'https://example.test/strict_receive_paths'],
+                'strict_send_paths' => ['href' => 'https://example.test/strict_send_paths'],
+                'trade_aggregations' => ['href' => 'https://example.test/trade_aggregations'],
+                'trades' => ['href' => 'https://example.test/trades'],
+                'transaction' => ['href' => 'https://example.test/transaction'],
+                'transactions' => ['href' => 'https://example.test/transactions'],
+            ],
             'horizon_version' => '2.15.1',
             'core_version' => 'stellar-core 19.5.1 (c5f638652cc51c45f7dd1e1eb37791cd8d5c9a85)',
             'ingest_latest_ledger' => 1234567,
@@ -133,6 +159,13 @@ class MiscRequestBuildersTest extends TestCase
         // Using minimal response without full XDR to avoid parsing complexity in tests
         $baseResponse = [
             '_links' => [
+                'account' => ['href' => 'https://example.test/transactions/transaction/account'],
+                'ledger' => ['href' => 'https://example.test/transactions/transaction/ledger'],
+                'operations' => ['href' => 'https://example.test/transactions/transaction/operations'],
+                'self' => ['href' => 'https://example.test/transactions/transaction/self'],
+                'effects' => ['href' => 'https://example.test/transactions/transaction/effects'],
+                'precedes' => ['href' => 'https://example.test/transactions/transaction/precedes'],
+                'succeeds' => ['href' => 'https://example.test/transactions/transaction/succeeds'],
                 'transaction' => [
                     'href' => 'https://horizon.stellar.org/transactions/' . self::TEST_TX_HASH
                 ]

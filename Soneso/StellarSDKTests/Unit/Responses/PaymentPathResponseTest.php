@@ -379,20 +379,6 @@ class PaymentPathResponseTest extends TestCase
                         ]
                     ]
                 ]
-            ],
-            '_links' => [
-                'self' => [
-                    'href' => 'https://horizon.stellar.org/paths/strict-receive?destination_amount=95&destination_asset_type=credit_alphanum4&destination_asset_code=USD&destination_asset_issuer=GDUKMGUGDZQK6YHYA5Z6AY2G4XDSZPSZ3SW5UN3ARVMO6QSRDWP5YLEX',
-                    'templated' => false
-                ],
-                'next' => [
-                    'href' => 'https://horizon.stellar.org/paths/strict-receive?cursor=next&destination_amount=95',
-                    'templated' => false
-                ],
-                'prev' => [
-                    'href' => 'https://horizon.stellar.org/paths/strict-receive?cursor=prev&destination_amount=95',
-                    'templated' => false
-                ]
             ]
         ];
 
@@ -414,12 +400,6 @@ class PaymentPathResponseTest extends TestCase
         $json = [
             '_embedded' => [
                 'records' => []
-            ],
-            '_links' => [
-                'self' => [
-                    'href' => 'https://horizon.stellar.org/paths/strict-send',
-                    'templated' => false
-                ]
             ]
         ];
 
@@ -453,9 +433,6 @@ class PaymentPathResponseTest extends TestCase
                         ]
                     ]
                 ]
-            ],
-            '_links' => [
-                'self' => ['href' => 'https://horizon.stellar.org/paths', 'templated' => false]
             ]
         ];
 

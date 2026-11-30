@@ -22,7 +22,7 @@ class TrustlineFlagsUpdatedEffectResponse extends EffectResponse
 {
 
     private Asset $asset;
-    private ?string $trustor = null;
+    private string $trustor;
     private ?bool $authorizedFlag = null;
     private ?bool $authorizedToMaintainLiabilitiesFlag = null;
     private ?bool $clawbackEnabledFlag = null;
@@ -40,9 +40,9 @@ class TrustlineFlagsUpdatedEffectResponse extends EffectResponse
     /**
      * Gets the trustor account ID
      *
-     * @return string|null The trustor's account ID
+     * @return string The trustor's account ID
      */
-    public function getTrustor(): ?string
+    public function getTrustor(): string
     {
         return $this->trustor;
     }

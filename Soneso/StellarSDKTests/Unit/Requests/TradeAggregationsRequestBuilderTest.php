@@ -42,7 +42,7 @@ class TradeAggregationsRequestBuilderTest extends TestCase
             '_links' => [
                 'self' => ['href' => 'https://horizon.stellar.org/trade_aggregations'],
                 'next' => ['href' => 'https://horizon.stellar.org/trade_aggregations?cursor=next'],
-                'prev' => ['href' => 'https://horizon.stellar.org/trade_aggregations?cursor=prev']
+                'prev' => ['href' => '']
             ],
             '_embedded' => [
                 'records' => []
@@ -381,6 +381,9 @@ class TradeAggregationsRequestBuilderTest extends TestCase
         $this->assertInstanceOf(TradeAggregationsPageResponse::class, $response);
         $this->assertEquals(1, $response->getTradeAggregations()->count());
         $this->assertEquals('1705315200000', $response->getTradeAggregations()->toArray()[0]->getTimestamp());
+        $this->assertSame('', $response->getLinks()->getPrev()->getHref());
+        $this->assertFalse($response->hasPrevPage());
+        $this->assertNull($response->getPreviousPage());
     }
 
     public function testRequest(): void
