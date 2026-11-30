@@ -44,7 +44,7 @@ class ClaimableBalanceResponse extends Response
     private string $balanceId;
     private Asset $asset;
     private string $amount;
-    private ?string $sponsor = null;
+    private string $sponsor;
     private int $lastModifiedLedger;
     private ?string $lastModifiedTime = null;
     private string $pagingToken;
@@ -85,9 +85,9 @@ class ClaimableBalanceResponse extends Response
     /**
      * Gets the account sponsoring the reserves for this claimable balance
      *
-     * @return string|null The sponsor account ID, or null when Horizon omits it
+     * @return string The sponsor account ID
      */
-    public function getSponsor(): ?string
+    public function getSponsor(): string
     {
         return $this->sponsor;
     }

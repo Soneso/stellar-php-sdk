@@ -703,6 +703,7 @@ class OperationResponseTest extends TestCase
         $this->assertEquals('100.0000000', $response->getAmount());
         $this->assertEquals('GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7', $response->getSponsor());
         $this->assertCount(1, $response->getClaimants()->toArray());
+        $this->assertFalse((new \ReflectionMethod($response, 'getClaimants'))->getReturnType()->allowsNull());
     }
 
     // ClaimClaimableBalance Operation Tests
@@ -1220,20 +1221,26 @@ class OperationResponseTest extends TestCase
         $this->assertCount(0, $operations->toArray());
     }
 
-    public function testFailedCreateClaimableBalanceHasNoSponsorOrClaimants(): void
+    public function testFailedCreateClaimableBalanceHasNoSponsor(): void
     {
         $json = $this->getBaseOperationJson(OperationType::CREATE_CLAIMABLE_BALANCE, 'create_claimable_balance');
         $json['transaction_successful'] = false;
         $json['asset'] = 'native';
         $json['amount'] = '1.0000000';
-        $json['claimants'] = null;
+        $json['claimants'] = [
+            [
+                'destination' => 'GBVKI23OQZCANDUZ2YYHMJJH2PPJZZWHE4PCOQJ7UFGMYPBPZVXCYPW6',
+                'predicate' => ['unconditional' => true]
+            ]
+        ];
         $response = OperationResponse::fromJson($json);
         $this->assertNull($response->getSponsor());
-        $this->assertNull($response->getClaimants());
+        $claimants = $response->getClaimants()->toArray();
+        $this->assertCount(1, $claimants);
+        $this->assertSame($json['claimants'][0]['destination'], $claimants[0]->getDestination());
+        $this->assertTrue($claimants[0]->getPredicate()->getUnconditional());
         $this->assertSame('1.0000000', $response->getAmount());
         $this->assertSame('native', $response->getAsset()->getType());
-        unset($json['claimants']);
-        $this->assertNull(OperationResponse::fromJson($json)->getClaimants());
     }
 
     public function testFailedEndSponsoringHasNoBeginSponsor(): void
