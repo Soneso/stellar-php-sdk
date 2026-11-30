@@ -24,6 +24,7 @@ use Soneso\StellarSDK\Responses\Response;
  * - Sponsor account funding the reserve
  * - List of claimants with claiming predicates
  * - Ledger modification history
+ * - Flags indicating whether clawback is enabled
  *
  * Returned by Horizon endpoints:
  * - GET /claimable_balances - All claimable balances
@@ -43,12 +44,13 @@ class ClaimableBalanceResponse extends Response
     private string $balanceId;
     private Asset $asset;
     private string $amount;
-    private string $sponsor;
+    private ?string $sponsor = null;
     private int $lastModifiedLedger;
     private ?string $lastModifiedTime = null;
     private string $pagingToken;
     private ClaimantsResponse $claimants;
     private ClaimableBalanceLinksResponse $links;
+    private ?ClaimableBalanceFlagsResponse $flags = null;
 
     /**
      * Gets the unique identifier for this claimable balance
@@ -83,9 +85,9 @@ class ClaimableBalanceResponse extends Response
     /**
      * Gets the account sponsoring the reserves for this claimable balance
      *
-     * @return string The sponsor account ID
+     * @return string|null The sponsor account ID, or null when Horizon omits it
      */
-    public function getSponsor(): string
+    public function getSponsor(): ?string
     {
         return $this->sponsor;
     }
@@ -140,6 +142,16 @@ class ClaimableBalanceResponse extends Response
         return $this->links;
     }
 
+    /**
+     * Gets the flags Horizon includes for every claimable balance
+     *
+     * @return ClaimableBalanceFlagsResponse|null The value reported by Horizon, or null when absent
+     */
+    public function getFlags(): ?ClaimableBalanceFlagsResponse
+    {
+        return $this->flags;
+    }
+
     protected function loadFromJson(array $json) : void {
 
         if (isset($json['id'])) $this->balanceId = $json['id'];
@@ -166,6 +178,7 @@ class ClaimableBalanceResponse extends Response
         }
 
         if (isset($json['_links'])) $this->links = ClaimableBalanceLinksResponse::fromJson($json['_links']);
+        if (isset($json['flags'])) $this->flags = ClaimableBalanceFlagsResponse::fromJson($json['flags']);
     }
 
     public static function fromJson(array $json) : ClaimableBalanceResponse

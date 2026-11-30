@@ -104,6 +104,7 @@ class HorizonRequestException extends \ErrorException
      *
      * This factory method wraps other exceptions (particularly Guzzle exceptions)
      * into a HorizonRequestException with additional context about the request.
+     * The message uses the problem detail, then its title, then the original exception message.
      *
      * @param string $requestedUrl The URL that was requested
      * @param string $httpMethod The HTTP method used
@@ -131,7 +132,8 @@ class HorizonRequestException extends \ErrorException
                 $errorResponse = HorizonErrorResponse::fromJson($decoded);
                 $errorResponse->setHeaders($e->getResponse()->getHeaders());
                 $result->horizonErrorResponse = $errorResponse;
-                $result->message = $errorResponse->getDetail();
+                // Read title directly because ?? tolerates an uninitialized typed property, while getTitle() throws.
+                $result->message = $errorResponse->getDetail() ?? $errorResponse->title ?? $result->message;
             }
         }
         if ($httpResponse !== null && 429 === $httpResponse->getStatusCode()) {
@@ -152,7 +154,7 @@ class HorizonRequestException extends \ErrorException
      */
     public function __construct(string $title, ?Throwable $previous = null)
     {
-        parent::__construct($title, 0, 1, $previous->getFile(), $previous->getLine(), $previous);
+        parent::__construct($title, 0, 1, $previous?->getFile(), $previous?->getLine(), $previous);
     }
 
 }

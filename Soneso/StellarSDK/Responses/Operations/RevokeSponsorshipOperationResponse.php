@@ -27,6 +27,7 @@ class RevokeSponsorshipOperationResponse extends OperationResponse
     private ?string $offerId = null;
     private ?string $trustlineAccountId = null;
     private ?string $trustlineAsset = null;
+    private ?string $trustlineLiquidityPoolId = null;
     private ?string $signerAccountId = null;
     private ?string $signerKey = null;
 
@@ -101,6 +102,16 @@ class RevokeSponsorshipOperationResponse extends OperationResponse
     }
 
     /**
+     * Gets the pool ID Horizon sends when revoking sponsorship of a pool share trustline
+     *
+     * @return string|null The value reported by Horizon, or null when absent
+     */
+    public function getTrustlineLiquidityPoolId(): ?string
+    {
+        return $this->trustlineLiquidityPoolId;
+    }
+
+    /**
      * Gets the signer account ID if revoking signer sponsorship
      *
      * @return string|null The signer account ID or null if not a signer revocation
@@ -120,7 +131,6 @@ class RevokeSponsorshipOperationResponse extends OperationResponse
         return $this->signerKey;
     }
 
-
     protected function loadFromJson(array $json) : void {
 
         if (isset($json['account_id'])) $this->accountId = $json['account_id'];
@@ -130,6 +140,7 @@ class RevokeSponsorshipOperationResponse extends OperationResponse
         if (isset($json['offer_id'])) $this->offerId = $json['offer_id'];
         if (isset($json['trustline_account_id'])) $this->trustlineAccountId = $json['trustline_account_id'];
         if (isset($json['trustline_asset'])) $this->trustlineAsset = $json['trustline_asset'];
+        if (isset($json['trustline_liquidity_pool_id'])) $this->trustlineLiquidityPoolId = $json['trustline_liquidity_pool_id'];
         if (isset($json['signer_account_id'])) $this->signerAccountId = $json['signer_account_id'];
         if (isset($json['signer_key'])) $this->signerKey = $json['signer_key'];
 

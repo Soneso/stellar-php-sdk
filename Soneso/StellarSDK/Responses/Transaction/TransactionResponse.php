@@ -77,7 +77,7 @@ class TransactionResponse extends Response
     private ?FeeBumpTransactionResponse $feeBumpTransactionResponse = null;
     private ?InnerTransactionResponse $innerTransactionResponse = null;
     private TransactionLinksResponse $links;
-    private ?TransactionPreconditionsResponse $preconditions;
+    private ?TransactionPreconditionsResponse $preconditions = null;
 
     /**
      * Gets the unique identifier for this transaction
@@ -440,8 +440,10 @@ class TransactionResponse extends Response
         if (isset($json['ledger'])) $this->ledger = $json['ledger'];
         if (isset($json['created_at'])) $this->createdAt = $json['created_at'];
         if (isset($json['source_account'])) $this->sourceAccount = $json['source_account'];
-        if (isset($json['source_account_muxed'])) $this->sourceAccountMuxed = $json['source_account_muxed'];
-        if (isset($json['source_account_muxed_id'])) $this->sourceAccountMuxedId = $json['source_account_muxed_id'];
+        $this->sourceAccountMuxed = array_key_exists('account_muxed', $json)
+            ? $json['account_muxed'] : ($json['source_account_muxed'] ?? null);
+        $this->sourceAccountMuxedId = array_key_exists('account_muxed_id', $json)
+            ? $json['account_muxed_id'] : ($json['source_account_muxed_id'] ?? null);
         if (isset($json['source_account_sequence'])) $this->sourceAccountSequence = $json['source_account_sequence'];
         if (isset($json['fee_account'])) $this->feeAccount = $json['fee_account'];
         if (isset($json['fee_account_muxed'])) $this->feeAccountMuxed = $json['fee_account_muxed'];

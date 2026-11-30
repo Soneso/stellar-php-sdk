@@ -604,4 +604,47 @@ class AccountResponseTest extends TestCase
 
         $this->assertEquals('', $dataValue->getValue());
     }
+
+    public function testLastModifiedTimeUnavailable(): void
+    {
+        $json = $this->getCompleteAccountJson();
+        unset($json['last_modified_time']);
+        $this->assertNull(AccountResponse::fromJson($json)->getLastModifiedTime());
+        $json['last_modified_time'] = null;
+        $this->assertNull(AccountResponse::fromJson($json)->getLastModifiedTime());
+    }
+
+    public function testAllResourceLinks(): void
+    {
+        $json = $this->getCompleteAccountJson();
+        $json['_links'] = [
+            'effects' => ['href' => 'https://example.test/effects', 'templated' => true],
+            'offers' => ['href' => 'https://example.test/offers', 'templated' => true],
+            'operations' => ['href' => 'https://example.test/operations', 'templated' => true],
+            'self' => ['href' => 'https://example.test/self', 'templated' => true],
+            'transactions' => ['href' => 'https://example.test/transactions', 'templated' => true],
+            'payments' => ['href' => 'https://example.test/payments', 'templated' => true],
+            'trades' => ['href' => 'https://example.test/trades', 'templated' => true],
+            'data' => ['href' => 'https://example.test/data', 'templated' => true],
+        ];
+        $links = AccountResponse::fromJson($json)->getLinks();
+        $this->assertSame('https://example.test/effects', $links->getEffects()->getHref());
+        $this->assertSame('https://example.test/offers', $links->getOffers()->getHref());
+        $this->assertSame('https://example.test/operations', $links->getOperations()->getHref());
+        $this->assertSame('https://example.test/self', $links->getSelf()->getHref());
+        $this->assertSame('https://example.test/transactions', $links->getTransactions()->getHref());
+        $this->assertSame('https://example.test/payments', $links->getPayments()->getHref());
+        $this->assertSame('https://example.test/trades', $links->getTrades()->getHref());
+        $this->assertSame('https://example.test/data', $links->getData()->getHref());
+    }
+
+    public function testAdditionalResourceLinksAbsent(): void
+    {
+        $json = $this->getCompleteAccountJson();
+        $json['_links'] = ['self' => ['href' => 'https://example.test/']];
+        $links = AccountResponse::fromJson($json)->getLinks();
+        $this->assertNull($links->getPayments());
+        $this->assertNull($links->getTrades());
+        $this->assertNull($links->getData());
+    }
 }

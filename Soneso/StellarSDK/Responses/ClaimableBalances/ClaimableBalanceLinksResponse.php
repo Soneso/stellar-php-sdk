@@ -4,7 +4,6 @@
 // Use of this source code is governed by a license that can be
 // found in the LICENSE file.
 
-
 namespace Soneso\StellarSDK\Responses\ClaimableBalances;
 
 use Soneso\StellarSDK\Responses\Link\LinkResponse;
@@ -21,6 +20,8 @@ class ClaimableBalanceLinksResponse
 {
 
     private LinkResponse $self;
+    private ?LinkResponse $transactions = null;
+    private ?LinkResponse $operations = null;
 
     /**
      * Gets the self-referencing link to this claimable balance
@@ -31,9 +32,31 @@ class ClaimableBalanceLinksResponse
         return $this->self;
     }
 
+    /**
+     * Gets the transactions link Horizon sends with this resource
+     *
+     * @return LinkResponse|null The value reported by Horizon, or null when absent
+     */
+    public function getTransactions(): ?LinkResponse
+    {
+        return $this->transactions;
+    }
+
+    /**
+     * Gets the operations link Horizon sends with this resource
+     *
+     * @return LinkResponse|null The value reported by Horizon, or null when absent
+     */
+    public function getOperations(): ?LinkResponse
+    {
+        return $this->operations;
+    }
+
     protected function loadFromJson(array $json) : void {
 
         if (isset($json['self'])) $this->self = LinkResponse::fromJson($json['self']);
+        if (isset($json['transactions'])) $this->transactions = LinkResponse::fromJson($json['transactions']);
+        if (isset($json['operations'])) $this->operations = LinkResponse::fromJson($json['operations']);
     }
 
     public static function fromJson(array $json) : ClaimableBalanceLinksResponse {

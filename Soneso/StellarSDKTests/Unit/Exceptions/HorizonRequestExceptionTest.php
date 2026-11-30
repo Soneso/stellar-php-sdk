@@ -7,12 +7,16 @@
 namespace Soneso\StellarSDKTests\Unit\Exceptions;
 
 use Exception;
+use GuzzleHttp\Client;
 use GuzzleHttp\Exception\BadResponseException;
 use GuzzleHttp\Exception\RequestException;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
 use Soneso\StellarSDK\Exceptions\HorizonRequestException;
+use Soneso\StellarSDK\Requests\RootRequestBuilder;
 use Soneso\StellarSDK\Responses\Errors\HorizonErrorResponse;
 use function PHPUnit\Framework\assertEquals;
 use function PHPUnit\Framework\assertNotNull;
@@ -35,6 +39,21 @@ class HorizonRequestExceptionTest extends TestCase
 
         assertEquals($message, $horizonException->getMessage());
         assertEquals($originalException, $horizonException->getPrevious());
+    }
+
+    public function testRootExecuteThrowsWithoutPreviousException(): void
+    {
+        $client = new Client(['handler' => HandlerStack::create(new MockHandler())]);
+
+        try {
+            (new RootRequestBuilder($client))->execute();
+            $this->fail('Expected the unsupported root request to throw');
+        } catch (HorizonRequestException $e) {
+            $this->assertSame('not supported', $e->getMessage());
+            $this->assertNull($e->getPrevious());
+            $this->assertSame(0, $e->getCode());
+            $this->assertSame(1, $e->getSeverity());
+        }
     }
 
     public function testFromOtherExceptionBasic()
@@ -277,5 +296,49 @@ class HorizonRequestExceptionTest extends TestCase
         assertEquals($statusCode, $horizonException->getStatusCode());
         // Should not have a parsed error response without 'type' field
         assertNull($horizonException->getHorizonErrorResponse());
+    }
+
+    public function testProblemExtrasThroughMockedRequest(): void
+    {
+        foreach (['Core rejected the transaction', ['message' => 'decode failed']] as $error) {
+            $extrasJson = [
+                'result_codes' => ['transaction' => 'tx_fee_bump_inner_failed', 'inner_transaction' => 'tx_failed',
+                    'operations' => ['op_underfunded']],
+                'diagnostic_events' => ['AAAAAA==', 'AAAAAQ=='],
+                'error' => $error, 'invalid_field' => 'tx', 'reason' => 'Invalid envelope',
+                'unrecognized' => ['retained' => true],
+            ];
+            $mock = new MockHandler([new Response(400, [], json_encode([
+                'type' => 'transaction_failed', 'title' => 'Transaction Failed', 'status' => 400,
+                'detail' => 'Submission failed', 'extras' => $extrasJson,
+            ]))]);
+            $client = new Client(['handler' => HandlerStack::create($mock)]);
+            try {
+                (new RootRequestBuilder($client))->getRoot('https://example.test/');
+                $this->fail('Expected a Horizon problem');
+            } catch (HorizonRequestException $e) {
+                $this->assertSame('Submission failed', $e->getMessage());
+                $problem = $e->getHorizonErrorResponse();
+                $this->assertSame($extrasJson, $problem->getExtrasJson());
+                $extras = $problem->getExtras();
+                $this->assertSame('tx_fee_bump_inner_failed', $extras->getResultCodesTransaction());
+                $this->assertSame('tx_failed', $extras->getResultCodesInnerTransaction());
+                $this->assertSame(['op_underfunded'], $extras->getResultCodesOperation());
+                $this->assertSame(['AAAAAA==', 'AAAAAQ=='], $extras->getDiagnosticEvents());
+                $this->assertSame($error, $extras->getError());
+                $this->assertSame('tx', $extras->getInvalidField());
+                $this->assertSame('Invalid envelope', $extras->getReason());
+            }
+        }
+    }
+
+    public function testProblemWithoutDetailOrTitleKeepsExceptionMessage(): void
+    {
+        $request = new Request('GET', 'https://example.test/');
+        $response = new Response(406, [], json_encode(['type' => 'not_acceptable', 'status' => 406]));
+        $original = new BadResponseException('Original failure', $request, $response);
+        $wrapped = HorizonRequestException::fromOtherException('https://example.test/', 'GET', $original);
+        $this->assertSame('Original failure', $wrapped->getMessage());
+        $this->assertNull($wrapped->getHorizonErrorResponse()->getDetail());
     }
 }

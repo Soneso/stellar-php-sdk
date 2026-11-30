@@ -696,4 +696,46 @@ class MiscRequestBuildersTest extends TestCase
         $this->assertEquals('5000', $response->getFeeCharged()->getMax());
         $this->assertEquals('3500', $response->getFeeCharged()->getP90());
     }
+
+    public function testNotAcceptableWithoutDetailThroughRequest(): void
+    {
+        $title = 'An acceptable response content-type could not be provided for this request';
+        $client = $this->createMockedClient([new Response(406, [], json_encode([
+            'type' => 'https://stellar.org/horizon-errors/not_acceptable', 'title' => $title, 'status' => 406,
+        ]))]);
+        try {
+            (new RootRequestBuilder($client))->getRoot(self::TEST_HORIZON_URL);
+            $this->fail('The request must fail with the Horizon problem');
+        } catch (HorizonRequestException $e) {
+            $this->assertSame($title, $e->getMessage());
+            $this->assertSame(406, $e->getStatusCode());
+            $problem = $e->getHorizonErrorResponse();
+            $this->assertNull($problem->getDetail());
+            $this->assertNull($problem->detail);
+            $this->assertSame($title, $problem->getTitle());
+            $this->assertSame(406, $problem->getStatus());
+            $this->assertSame('https://stellar.org/horizon-errors/not_acceptable', $problem->getType());
+            $this->assertNull($problem->getExtras());
+            $this->assertNull($problem->getExtrasJson());
+            $this->assertNull($problem->getInstance());
+        }
+    }
+
+    public function testAsyncErrorResultXdrThroughBuilder(): void
+    {
+        $xdr = 'AAAAAAAAAGT/////AAAAAQAAAAAAAAAB////+gAAAAA=';
+        foreach ([['error_result_xdr' => $xdr], [], ['error_result_xdr' => null]] as $extra) {
+            $client = $this->createMockedClient([new Response(400, [], json_encode($extra + [
+                'tx_status' => 'ERROR', 'hash' => self::TEST_TX_HASH,
+            ]))]);
+            $response = (new SubmitAsyncTransactionRequestBuilder($client))
+                ->setTransactionEnvelopeXdrBase64(self::TEST_TX_XDR)->execute();
+            $this->assertSame('ERROR', $response->txStatus);
+            $this->assertSame(400, $response->httpStatusCode);
+            $this->assertSame(self::TEST_TX_HASH, $response->hash);
+            $this->assertSame($extra['error_result_xdr'] ?? null, $response->getErrorResultXdr());
+        }
+        $response = new SubmitAsyncTransactionResponse('PENDING', self::TEST_TX_HASH, 201);
+        $this->assertNull($response->getErrorResultXdr());
+    }
 }

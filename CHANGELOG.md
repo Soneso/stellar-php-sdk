@@ -8,16 +8,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `SubmitAsyncTransactionResponse::getErrorResultXdr()` returns the result XDR of an asynchronous submission with status `ERROR`.
+- `HorizonErrorResponseExtras` exposes `getResultCodesInnerTransaction()`, `getDiagnosticEvents()`, `getError()`, `getInvalidField()`, and `getReason()`. `ExtrasResultCodes::getInnerTransactionResultCode()` returns the inner result code of a fee bump transaction.
+- `OperationResponse::getSponsor()` returns the reserve sponsor of a sponsored entry creation or signer change, and `RevokeSponsorshipOperationResponse::getTrustlineLiquidityPoolId()` returns the pool of a pool share trustline.
+- Trustline authorization effects expose `getTrustor()`, and claimable balance sponsorship effects expose `getBalanceId()`.
+- `LiquidityPoolRevokedEffectResponse::getReservesRevoked()` returns `RevokedReserveResponse` elements, a `ReserveResponse` subclass with `getClaimableBalanceId()`.
+- `ClaimableBalanceResponse::getFlags()` returns a `ClaimableBalanceFlagsResponse` with `isClawbackEnabled()`, and the balance links expose `getTransactions()` and `getOperations()`.
+- `AccountLinksResponse` exposes `getPayments()`, `getTrades()`, and `getData()`.
+- `TransactionLinksResponse` exposes `getAccount()`, `getLedger()`, `getSelf()`, `getOperations()`, `getEffects()`, `getPrecedes()`, `getSucceeds()`, and `getTransaction()`.
+- `RootResponse::getLinks()` returns a `RootLinksResponse` with a getter for each of the 24 links Horizon declares, Friendbot included.
 - A security policy (`SECURITY.md`): vulnerabilities are reported through GitHub's private vulnerability reporting, and only the latest stable release receives security fixes.
 - `AssetResponse::getContractId()` returns Horizon's `contract_id`, or null when absent, and `setContractId()` accepts a contract ID or null.
 - `OfferResponse::getLastModifiedLedger()` and `getLastModifiedTime()` return Horizon's `last_modified_ledger` and `last_modified_time`, or null when absent or null.
 - `AccountDataValueResponse::getSponsor()` returns Horizon's `sponsor`, or null when absent, and the constructor takes an optional sponsor account ID.
 - `RootResponse::getSupportedProtocolVersion()` returns Horizon's `supported_protocol_version`, or null when absent.
 
+### Changed
+- Breaking: `HorizonErrorResponse::getDetail()` and the public `$detail` property are nullable strings.
+- Breaking: `AccountFlagsUpdatedEffectResponse::isAuthRequired()`, `isAuthRevocable()`, and `isAuthImmutable()` return nullable booleans, null for a flag Horizon does not send. With Horizon 30, `isAuthRevocable()` returns null for every effect.
+- Breaking: `TrustlineEffectResponse::getLimit()`, `AccountResponse::getLastModifiedTime()`, and `LiquidityPoolResponse::getLastModifiedTime()` return nullable strings.
+- Breaking: `PathResponse::getLinks()` and `PageResponse::getLinks()` return nullable link objects.
+- Breaking: `CreateClaimableBalanceOperationResponse::getSponsor()` and `getClaimants()`, `EndSponsoringFutureReservesOperationResponse::getBeginSponsor()`, `ReserveResponse::getAsset()`, and `ClaimableBalanceResponse::getSponsor()` return nullable values.
+
 ### Deprecated
+- `AccountFlagsUpdatedEffectResponse::isAuthImmutable()`: Horizon's response does not expose the immutable flag.
 - `RootResponse::getProtocolVersion()`: use `getCurrentProtocolVersion()`.
 
 ### Fixed
+- `AccountFlagsUpdatedEffectResponse` reads the flags from Horizon's keys `auth_required_flag` and `auth_revokable_flag`. Before this change, it read `auth_required` and `auth_revocable`, which Horizon does not send, so the flag getters threw an uninitialized property error.
+- `TrustlineFlagsUpdatedEffectResponse::getAuthorizedToMaintainLiabilitiesFlag()` reads Horizon's key `authorized_to_maintain_liabilites_flag` first and keeps its value, false included. Before this change, the SDK read only `authorized_to_maintain_liabilities_flag`, which Horizon does not send.
+- `TransactionResponse::getSourceAccountMuxed()` and `getSourceAccountMuxedId()` return Horizon's `account_muxed` and `account_muxed_id`, with `source_account_muxed` and `source_account_muxed_id` as fallbacks when Horizon's keys are missing. Before this change, they read only the second pair, which Horizon does not send, and returned null.
+- The response getters named in this entry return null for a value that Horizon omits or sends as null. Before this change, they threw an uninitialized property error. In effects, this covers the flags of account and trustline flag effects and the limit of trustline authorization effects. In other resources, it covers: the links of payment paths and pages; the modification time of accounts and liquidity pools; transaction preconditions; the claimable balance sponsor. In operations, it covers: the sponsor and claimants of a create claimable balance operation; the begin sponsor of a failed end sponsoring operation; the reserve asset of a failed liquidity pool operation.
+- A page without links reports no next or previous page, and `getNextPage()` and `getPreviousPage()` return null without a request. Before this change, the page navigation threw an uninitialized property error.
+- `LinkResponse::isTemplated()` returns false when Horizon omits `templated`, as HAL defines. Before this change, it threw an uninitialized property error.
+- A Horizon problem response without `detail`, such as HTTP 406, becomes a `HorizonRequestException` with the problem's title as message, or the original exception message when the title is missing too. Before this change, the wrapping threw an uninitialized property error.
+- `HorizonRequestException` accepts a null previous exception, so `RootRequestBuilder::execute()`, `FeeStatsRequestBuilder::execute()`, and `HealthRequestBuilder::execute()` throw it with the message "not supported". Before this change, they threw an `Error` for a method call on null.
 - `RootResponse::getProtocolVersion()` returns Horizon's `current_protocol_version` when the root response has no `protocol_version`, where it threw an uninitialized property error.
 
 ## [1.19.0] - 2026-11-26

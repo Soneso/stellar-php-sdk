@@ -22,6 +22,7 @@ use Soneso\StellarSDK\ManageSellOfferOperationBuilder;
 use Soneso\StellarSDK\Memo;
 use Soneso\StellarSDK\Network;
 use Soneso\StellarSDK\PaymentOperationBuilder;
+use Soneso\StellarSDK\Responses\Operations\ManageDataOperationResponse;
 use Soneso\StellarSDK\RevokeSponsorshipOperationBuilder;
 use Soneso\StellarSDK\SetOptionsOperationBuilder;
 use Soneso\StellarSDK\StellarSDK;
@@ -136,5 +137,11 @@ class SponsorshipTest extends TestCase
         $dataResponse = $this->sdk->accounts()->accountData($accountId, $dataKey);
         $this->assertSame($sponsorId, $dataResponse->getSponsor());
         $this->assertSame($dataValue, $dataResponse->getDecodedValue());
+        $operations = $this->sdk->operations()->forTransaction($response->getHash())->execute()->getOperations()->toArray();
+        $this->assertCount(3, $operations);
+        $this->assertNull($operations[0]->getSponsor());
+        $this->assertInstanceOf(ManageDataOperationResponse::class, $operations[1]);
+        $this->assertSame($sponsorId, $operations[1]->getSponsor());
+        $this->assertNull($operations[2]->getSponsor());
     }
 }

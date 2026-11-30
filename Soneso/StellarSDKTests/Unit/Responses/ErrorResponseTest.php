@@ -375,4 +375,29 @@ class ErrorResponseTest extends TestCase
             $this->assertEquals($code, $opCodes[$index]);
         }
     }
+
+    public function testProblemWithNullDetail(): void
+    {
+        $error = HorizonErrorResponse::fromJson(['type' => 'not_acceptable', 'title' => 'Not acceptable',
+            'status' => 406, 'detail' => null]);
+        $this->assertNull($error->getDetail());
+        $this->assertNull($error->detail);
+    }
+
+    public function testOptionalProblemExtras(): void
+    {
+        foreach ([[], ['diagnostic_events' => null, 'error' => null, 'invalid_field' => null,
+            'reason' => null, 'result_codes' => ['inner_transaction' => null]]] as $json) {
+            $extras = HorizonErrorResponseExtras::fromJson($json);
+            $this->assertNull($extras->getDiagnosticEvents());
+            $this->assertNull($extras->getError());
+            $this->assertNull($extras->getInvalidField());
+            $this->assertNull($extras->getReason());
+            $this->assertNull($extras->getResultCodesInnerTransaction());
+            $this->assertNull($extras->getEnvelopeXdr());
+            $this->assertNull($extras->getResultXdr());
+            $this->assertNull($extras->getTxHash());
+            $this->assertNull($extras->getResultCodesTransaction());
+        }
+    }
 }

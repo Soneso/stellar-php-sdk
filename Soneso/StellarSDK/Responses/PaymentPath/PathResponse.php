@@ -47,7 +47,7 @@ class PathResponse {
     private ?string $destinationAssetIssuer = null;
 
     private PathAssetsResponse $path;
-    private PathLinksResponse $links;
+    private ?PathLinksResponse $links = null;
 
     /**
      * Gets the amount of source asset required for this path
@@ -142,9 +142,9 @@ class PathResponse {
     /**
      * Gets the navigation links for this payment path
      *
-     * @return PathLinksResponse The HAL links
+     * @return PathLinksResponse|null The HAL links, or null because Horizon path records omit links
      */
-    public function getLinks(): PathLinksResponse
+    public function getLinks(): ?PathLinksResponse
     {
         return $this->links;
     }

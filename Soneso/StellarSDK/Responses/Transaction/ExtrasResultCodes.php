@@ -9,8 +9,9 @@ namespace Soneso\StellarSDK\Responses\Transaction;
 /**
  * Represents detailed result codes for transaction submission failures
  *
- * This response provides granular error information when a transaction fails, including both
- * the overall transaction-level result code and individual operation-level result codes.
+ * This response provides granular error information when a transaction fails, including
+ * the overall transaction-level result code, the inner transaction result code for fee bump
+ * failures, and individual operation-level result codes.
  * This allows developers to identify exactly which operation failed and why, enabling
  * precise error handling and debugging.
  *
@@ -28,6 +29,7 @@ namespace Soneso\StellarSDK\Responses\Transaction;
 class ExtrasResultCodes
 {
     private string $transactionResultCode;
+    private ?string $innerTransactionResultCode = null;
     private array $operationsResultCodes = array();
 
     /**
@@ -42,6 +44,16 @@ class ExtrasResultCodes
     public function getTransactionResultCode(): string
     {
         return $this->transactionResultCode;
+    }
+
+    /**
+     * Gets the inner transaction result code Horizon sends for fee bump failures
+     *
+     * @return string|null The value reported by Horizon, or null when absent
+     */
+    public function getInnerTransactionResultCode(): ?string
+    {
+        return $this->innerTransactionResultCode;
     }
 
     /**
@@ -66,6 +78,7 @@ class ExtrasResultCodes
      */
     protected function loadFromJson(array $json) : void {
         if (isset($json['transaction'])) $this->transactionResultCode = $json['transaction'];
+        if (isset($json['inner_transaction'])) $this->innerTransactionResultCode = $json['inner_transaction'];
         if (isset($json['operations'])) {
             foreach ($json['operations'] as $code) {
                 array_push($this->operationsResultCodes, $code);

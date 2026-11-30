@@ -20,16 +20,16 @@ namespace Soneso\StellarSDK\Responses\Operations;
  */
 class EndSponsoringFutureReservesOperationResponse extends OperationResponse
 {
-    private string $beginSponsor;
+    private ?string $beginSponsor = null;
     private ?string $beginSponsorMuxed= null;
     private ?string $beginSponsorMuxedId = null;
 
     /**
      * Gets the account that initiated the sponsorship
      *
-     * @return string The sponsor account ID from the begin operation
+     * @return string|null The sponsor account ID from the begin operation, or null for a failed transaction
      */
-    public function getBeginSponsor(): string
+    public function getBeginSponsor(): ?string
     {
         return $this->beginSponsor;
     }

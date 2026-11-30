@@ -208,6 +208,12 @@ class PaymentsTest extends TestCase
         $response = $this->sdk->submitTransaction($transaction);
         $transactionHash = $response->getHash();
         $this->assertTrue($response->isSuccessful());
+        $expectedMuxed = $accountA->getMuxedAccount()->getAccountId();
+        $this->assertSame($expectedMuxed, $response->getSourceAccountMuxed());
+        $this->assertSame('888181818', $response->getSourceAccountMuxedId());
+        $this->assertStringEndsWith('/accounts/' . $accountAId, $response->getLinks()->getAccount()->getHref());
+        $this->assertStringEndsWith('/ledgers/' . $response->getLedger(), $response->getLinks()->getLedger()->getHref());
+
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
 
         $found = false;
@@ -235,11 +241,21 @@ class PaymentsTest extends TestCase
         $found = false;
         foreach ($response->getTransactions() as $transaction) {
             if($transaction->getHash() == $transactionHash) {
+                $this->assertSame($expectedMuxed, $transaction->getSourceAccountMuxed());
+                $this->assertSame('888181818', $transaction->getSourceAccountMuxedId());
+                $this->assertStringEndsWith('/accounts/' . $accountAId, $transaction->getLinks()->getAccount()->getHref());
+                $this->assertStringEndsWith('/ledgers/' . $transaction->getLedger(), $transaction->getLinks()->getLedger()->getHref());
                 $found = true;
                 break;
             }
         }
         $this->assertTrue($found);
+        $operations = $this->sdk->operations()->forTransaction($transactionHash)->includeTransactions(true)->execute();
+        $this->assertSame(1, $operations->getOperations()->count());
+        $joined = $operations->getOperations()->toArray()[0]->getTransaction();
+        $this->assertNotNull($joined);
+        $this->assertSame($expectedMuxed, $joined->getSourceAccountMuxed());
+        $this->assertSame('888181818', $joined->getSourceAccountMuxedId());
     }
 
     public function testSendNativePaymentWithMaxOperationFee(): void

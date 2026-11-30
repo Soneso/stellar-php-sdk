@@ -1114,4 +1114,50 @@ class ClaimableBalanceResponseTest extends TestCase
         $unconditionalPredicate = $orPredicates[1];
         $this->assertTrue($unconditionalPredicate->getUnconditional());
     }
+
+    public function testClaimableBalanceSponsorOmitted(): void
+    {
+        $json = $this->getCompleteClaimableBalanceJson();
+        unset($json['sponsor']);
+        $this->assertNull(ClaimableBalanceResponse::fromJson($json)->getSponsor());
+        $json['sponsor'] = null;
+        $this->assertNull(ClaimableBalanceResponse::fromJson($json)->getSponsor());
+    }
+
+    public function testClaimableBalanceFlags(): void
+    {
+        $json = $this->getCompleteClaimableBalanceJson();
+        foreach ([true, false] as $enabled) {
+            $json['flags'] = ['clawback_enabled' => $enabled];
+            $response = ClaimableBalanceResponse::fromJson($json);
+            $this->assertSame($enabled, $response->getFlags()->isClawbackEnabled());
+        }
+        $json['flags'] = [];
+        $this->assertNull(ClaimableBalanceResponse::fromJson($json)->getFlags()->isClawbackEnabled());
+        unset($json['flags']);
+        $this->assertNull(ClaimableBalanceResponse::fromJson($json)->getFlags());
+    }
+
+    public function testAllResourceLinks(): void
+    {
+        $json = $this->getCompleteClaimableBalanceJson();
+        $json['_links'] = [
+            'self' => ['href' => 'https://example.test/self', 'templated' => true],
+            'transactions' => ['href' => 'https://example.test/transactions', 'templated' => true],
+            'operations' => ['href' => 'https://example.test/operations', 'templated' => true],
+        ];
+        $links = ClaimableBalanceResponse::fromJson($json)->getLinks();
+        $this->assertSame('https://example.test/self', $links->getSelf()->getHref());
+        $this->assertSame('https://example.test/transactions', $links->getTransactions()->getHref());
+        $this->assertSame('https://example.test/operations', $links->getOperations()->getHref());
+    }
+
+    public function testAdditionalResourceLinksAbsent(): void
+    {
+        $json = $this->getCompleteClaimableBalanceJson();
+        $json['_links'] = ['self' => ['href' => 'https://example.test/']];
+        $links = ClaimableBalanceResponse::fromJson($json)->getLinks();
+        $this->assertNull($links->getTransactions());
+        $this->assertNull($links->getOperations());
+    }
 }
