@@ -23,9 +23,9 @@ class TrustlineFlagsUpdatedEffectResponse extends EffectResponse
 
     private Asset $asset;
     private ?string $trustor = null;
-    private ?bool $authorizedFlag;
-    private ?bool $authorizedToMaintainLiabilitiesFlag;
-    private ?bool $clawbackEnabledFlag;
+    private ?bool $authorizedFlag = null;
+    private ?bool $authorizedToMaintainLiabilitiesFlag = null;
+    private ?bool $clawbackEnabledFlag = null;
 
     /**
      * Gets the asset for this trustline
@@ -85,7 +85,9 @@ class TrustlineFlagsUpdatedEffectResponse extends EffectResponse
         }
         if (isset($json['trustor'])) $this->trustor = $json['trustor'];
         if (isset($json['authorized_flag'])) $this->authorizedFlag = $json['authorized_flag'];
-        if (isset($json['authorized_to_maintain_liabilities_flag'])) $this->authorizedToMaintainLiabilitiesFlag = $json['authorized_to_maintain_liabilities_flag'];
+        // Horizon spells the key liabilites; the liabilities spelling is read only when that key is absent.
+        $this->authorizedToMaintainLiabilitiesFlag = array_key_exists('authorized_to_maintain_liabilites_flag', $json)
+            ? $json['authorized_to_maintain_liabilites_flag'] : ($json['authorized_to_maintain_liabilities_flag'] ?? null);
         if (isset($json['clawback_enabled_flag'])) $this->clawbackEnabledFlag = $json['clawback_enabled_flag'];
         parent::loadFromJson($json);
     }

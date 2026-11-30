@@ -184,6 +184,8 @@ class ClawbackTest extends TestCase
         $this->assertTrue($response->getClaimableBalances()->count() > 0);
 
         $cb = $response->getClaimableBalances()->toArray()[0];
+        $this->assertNotNull($cb->getFlags());
+        $this->assertTrue($cb->getFlags()->isClawbackEnabled());
         $balanceId = $cb->getBalanceId();
         $clawbackOp = (new ClawbackClaimableBalanceOperationBuilder($balanceId))->build();
         $transaction = (new TransactionBuilder($skyIssuerAccount))
@@ -226,7 +228,10 @@ class ClawbackTest extends TestCase
 
         $ok = false;
         foreach ($response->getEffects() as $effect) {
-            if ($effect instanceof TrustLineFlagsUpdatedEffectResponse && !$effect->getClawbackEnabledFlag()) {
+            if ($effect instanceof TrustlineFlagsUpdatedEffectResponse && $effect->getTrustor() === $claimantAccountId) {
+                $this->assertFalse($effect->getClawbackEnabledFlag());
+                $this->assertNull($effect->getAuthorizedFlag());
+                $this->assertNull($effect->getAuthorizedToMaintainLiabilitiesFlag());
                 $ok = true;
                 break;
             }

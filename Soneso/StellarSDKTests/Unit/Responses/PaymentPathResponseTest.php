@@ -6,6 +6,10 @@
 
 namespace Soneso\StellarSDKTests\Unit\Responses;
 
+use GuzzleHttp\Client;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Middleware;
 use PHPUnit\Framework\TestCase;
 use Soneso\StellarSDK\Asset;
 use Soneso\StellarSDK\Responses\Link\LinkResponse;
@@ -471,5 +475,36 @@ class PaymentPathResponseTest extends TestCase
         $this->assertEquals('native', $intermediateAssets[0]->getType());
         $this->assertEquals('credit_alphanum4', $intermediateAssets[1]->getType());
         $this->assertEquals('credit_alphanum4', $intermediateAssets[2]->getType());
+    }
+
+    public function testPathPageWithoutLinksDoesNotRequestAnotherPage(): void
+    {
+        $json = [
+            'source_amount' => '1.0000000', 'source_asset_type' => 'native',
+            'destination_amount' => '1.0000000', 'destination_asset_type' => 'native', 'path' => [],
+        ];
+        $path = PathResponse::fromJson($json);
+        $this->assertNull($path->getLinks());
+        $this->assertSame('1.0000000', $path->getSourceAmount());
+        $this->assertSame('1.0000000', $path->getDestinationAmount());
+        $this->assertSame('native', $path->getSourceAssetType());
+        $this->assertSame('native', $path->getDestinationAssetType());
+        $this->assertNull($path->getSourceAssetCode());
+        $this->assertNull($path->getSourceAssetIssuer());
+        $this->assertNull($path->getDestinationAssetCode());
+        $this->assertNull($path->getDestinationAssetIssuer());
+        $this->assertSame(0, $path->getPath()->count());
+        $mock = new MockHandler();
+        $history = [];
+        $stack = HandlerStack::create($mock);
+        $stack->push(Middleware::history($history));
+        $page = PathsPageResponse::fromJson(['_embedded' => ['records' => [$json]]]);
+        $page->setHttpClient(new Client(['handler' => $stack]));
+        $this->assertNull($page->getLinks());
+        $this->assertFalse($page->hasNextPage());
+        $this->assertFalse($page->hasPrevPage());
+        $this->assertNull($page->getNextPage());
+        $this->assertNull($page->getPreviousPage());
+        $this->assertSame([], $history);
     }
 }

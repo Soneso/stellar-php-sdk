@@ -9,6 +9,7 @@ namespace Soneso\StellarSDKTests\Unit\Responses;
 use PHPUnit\Framework\TestCase;
 use Soneso\StellarSDK\Memo;
 use Soneso\StellarSDK\Responses\Transaction\SubmitTransactionResponse;
+use Soneso\StellarSDK\Responses\Transaction\SubmitTransactionResponseExtras;
 use Soneso\StellarSDK\Responses\Transaction\TransactionResponse;
 use Soneso\StellarSDK\Responses\Transaction\TransactionsPageResponse;
 use Soneso\StellarSDK\Responses\Transaction\TransactionPreconditionsResponse;
@@ -1284,5 +1285,76 @@ class TransactionResponseTest extends TestCase
                 $this->assertSame($case['message'], $e->getMessage(), $label);
             }
         }
+    }
+
+    public function testTransactionHorizonMuxedKeys(): void
+    {
+        $json = $this->getMuxedAccountTransactionJson();
+        $muxed = $json['source_account_muxed'];
+        $id = $json['source_account_muxed_id'];
+        unset($json['source_account_muxed'], $json['source_account_muxed_id']);
+        $json['account_muxed'] = $muxed;
+        $json['account_muxed_id'] = $id;
+        foreach ([TransactionResponse::class, SubmitTransactionResponse::class] as $class) {
+            $response = $class::fromJson($json);
+            $this->assertSame($muxed, $response->getSourceAccountMuxed());
+            $this->assertSame($id, $response->getSourceAccountMuxedId());
+            $response = $class::fromJson($json + ['source_account_muxed' => 'legacy', 'source_account_muxed_id' => '1']);
+            $this->assertSame($muxed, $response->getSourceAccountMuxed());
+            $this->assertSame($id, $response->getSourceAccountMuxedId());
+        }
+    }
+
+    public function testTransactionOptionalPreconditions(): void
+    {
+        $json = $this->getCompleteTransactionJson();
+        unset($json['preconditions']);
+        $this->assertNull(TransactionResponse::fromJson($json)->getPreconditions());
+        $json['preconditions'] = null;
+        $this->assertNull(TransactionResponse::fromJson($json)->getPreconditions());
+    }
+
+    public function testTransactionLinksAreDistinct(): void
+    {
+        $json = $this->getCompleteTransactionJson();
+        $getters = [
+            'account' => 'getAccount', 'ledger' => 'getLedger', 'operations' => 'getOperations',
+            'self' => 'getSelf', 'effects' => 'getEffects', 'precedes' => 'getPrecedes',
+            'succeeds' => 'getSucceeds', 'transaction' => 'getTransaction',
+        ];
+        foreach ($getters as $key => $getter) {
+            $json['_links'][$key] = ['href' => 'https://example.test/' . $key];
+        }
+        $links = TransactionResponse::fromJson($json)->getLinks();
+        $empty = TransactionLinksResponse::fromJson([]);
+        $nulls = TransactionLinksResponse::fromJson(array_fill_keys(array_keys($getters), null));
+        foreach ($getters as $key => $getter) {
+            $this->assertSame($json['_links'][$key]['href'], $links->$getter()->getHref());
+            $this->assertNull($empty->$getter());
+            $this->assertNull($nulls->$getter());
+        }
+    }
+
+    public function testInnerTransactionResultCode(): void
+    {
+        foreach ([[], ['inner_transaction' => null], ['inner_transaction' => 'tx_failed']] as $fields) {
+            $response = SubmitTransactionResponseExtras::fromJson([
+                'result_codes' => $fields + ['transaction' => 'tx_fee_bump_inner_failed', 'operations' => ['op_underfunded']],
+            ]);
+            $codes = $response->getResultCodes();
+            $this->assertSame($fields['inner_transaction'] ?? null, $codes->getInnerTransactionResultCode());
+            $this->assertSame('tx_fee_bump_inner_failed', $codes->getTransactionResultCode());
+            $this->assertSame(['op_underfunded'], $codes->getOperationsResultCodes());
+        }
+    }
+
+    public function testTransactionMuxedNullDoesNotUseLegacyAlias(): void
+    {
+        $response = TransactionResponse::fromJson([
+            'account_muxed' => null, 'account_muxed_id' => null,
+            'source_account_muxed' => 'legacy', 'source_account_muxed_id' => '1',
+        ]);
+        $this->assertNull($response->getSourceAccountMuxed());
+        $this->assertNull($response->getSourceAccountMuxedId());
     }
 }

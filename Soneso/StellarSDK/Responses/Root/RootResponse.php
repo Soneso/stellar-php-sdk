@@ -21,6 +21,7 @@ use Soneso\StellarSDK\Responses\Response;
  * - Current protocol version supported by the network
  * - Latest ledger numbers and timestamps for history and ingestion
  * - Elder ledger indicating oldest available historical data
+ * - Links to Horizon endpoints and optional Friendbot service
  *
  * This endpoint is typically the first API call made by clients to verify connectivity,
  * determine network type (mainnet, testnet, etc.), check version compatibility, and assess
@@ -47,6 +48,7 @@ class RootResponse extends Response
     private int $currentProtocolVersion;
     private ?int $supportedProtocolVersion = null;
     private int $coreSupportedProtocolVersion;
+    private ?RootLinksResponse $links = null;
     
 
     /**
@@ -162,6 +164,16 @@ class RootResponse extends Response
         return $this->coreSupportedProtocolVersion;
     }
 
+    /**
+     * Gets the links Horizon sends with the root resource
+     *
+     * @return RootLinksResponse|null The value reported by Horizon, or null when absent
+     */
+    public function getLinks(): ?RootLinksResponse
+    {
+        return $this->links;
+    }
+
     protected function loadFromJson(array $json) : void {
         if (isset($json['horizon_version'])) $this->horizonVersion = $json['horizon_version'];
         if (isset($json['core_version'])) $this->coreVersion = $json['core_version'];
@@ -175,6 +187,7 @@ class RootResponse extends Response
         if (isset($json['current_protocol_version'])) $this->currentProtocolVersion = $json['current_protocol_version'];
         if (isset($json['supported_protocol_version'])) $this->supportedProtocolVersion = $json['supported_protocol_version'];
         if (isset($json['core_supported_protocol_version'])) $this->coreSupportedProtocolVersion = $json['core_supported_protocol_version'];
+        if (isset($json['_links'])) $this->links = RootLinksResponse::fromJson($json['_links']);
         
         parent::loadFromJson($json);
     }

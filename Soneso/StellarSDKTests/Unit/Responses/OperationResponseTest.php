@@ -1219,4 +1219,91 @@ class OperationResponseTest extends TestCase
         $operations = $response->getOperations();
         $this->assertCount(0, $operations->toArray());
     }
+
+    public function testFailedCreateClaimableBalanceHasNoSponsorOrClaimants(): void
+    {
+        $json = $this->getBaseOperationJson(OperationType::CREATE_CLAIMABLE_BALANCE, 'create_claimable_balance');
+        $json['transaction_successful'] = false;
+        $json['asset'] = 'native';
+        $json['amount'] = '1.0000000';
+        $json['claimants'] = null;
+        $response = OperationResponse::fromJson($json);
+        $this->assertNull($response->getSponsor());
+        $this->assertNull($response->getClaimants());
+        $this->assertSame('1.0000000', $response->getAmount());
+        $this->assertSame('native', $response->getAsset()->getType());
+        unset($json['claimants']);
+        $this->assertNull(OperationResponse::fromJson($json)->getClaimants());
+    }
+
+    public function testFailedEndSponsoringHasNoBeginSponsor(): void
+    {
+        $json = $this->getBaseOperationJson(OperationType::END_SPONSORING_FUTURE_RESERVES, 'end_sponsoring_future_reserves');
+        $json['transaction_successful'] = false;
+        foreach ([[], ['begin_sponsor' => null]] as $fields) {
+            $response = OperationResponse::fromJson($fields + $json);
+            $this->assertNull($response->getBeginSponsor());
+            $this->assertNull($response->getBeginSponsorMuxed());
+            $this->assertNull($response->getBeginSponsorMuxedId());
+        }
+    }
+
+    public function testOperationSponsorAndPoolShareRevocation(): void
+    {
+        foreach ([OperationType::CREATE_ACCOUNT => 'create_account', OperationType::SET_OPTIONS => 'set_options'] as $type => $name) {
+            $json = $this->getBaseOperationJson($type, $name);
+            $this->assertNull(OperationResponse::fromJson($json)->getSponsor());
+            $json['sponsor'] = 'GSPONSOR';
+            $this->assertSame('GSPONSOR', OperationResponse::fromJson($json)->getSponsor());
+        }
+        $json = $this->getBaseOperationJson(OperationType::REVOKE_SPONSORSHIP, 'revoke_sponsorship');
+        $response = OperationResponse::fromJson($json);
+        $this->assertNull($response->getTrustlineLiquidityPoolId());
+        $this->assertNull($response->getAccountId());
+        $this->assertNull($response->getClaimableBalanceId());
+        $this->assertNull($response->getDataAccountId());
+        $this->assertNull($response->getDataName());
+        $this->assertNull($response->getOfferId());
+        $this->assertNull($response->getTrustlineAccountId());
+        $this->assertNull($response->getTrustlineAsset());
+        $this->assertNull($response->getSignerAccountId());
+        $this->assertNull($response->getSignerKey());
+        $json['trustline_account_id'] = 'GTRUSTOR';
+        $json['trustline_liquidity_pool_id'] = str_repeat('a', 64);
+        $response = OperationResponse::fromJson($json);
+        $this->assertSame('GTRUSTOR', $response->getTrustlineAccountId());
+        $this->assertSame(str_repeat('a', 64), $response->getTrustlineLiquidityPoolId());
+        $this->assertNull($response->getTrustlineAsset());
+    }
+
+    public function testJoinedTransactionHorizonMuxedKeys(): void
+    {
+        $json = $this->getBaseOperationJson(OperationType::SET_OPTIONS, 'set_options');
+        $json['transaction'] = ['account_muxed' => 'MMUXED', 'account_muxed_id' => '123456789'];
+        $response = OperationResponse::fromJson($json);
+        $this->assertSame('MMUXED', $response->getTransaction()->getSourceAccountMuxed());
+        $this->assertSame('123456789', $response->getTransaction()->getSourceAccountMuxedId());
+    }
+
+    public function testFailedLiquidityPoolOperationsHaveUnknownReserveAssets(): void
+    {
+        foreach ([
+            OperationType::LIQUIDITY_POOL_DEPOSIT => ['liquidity_pool_deposit', 'reserves_max', 'reserves_deposited', 'getReservesMax', 'getReservesDeposited'],
+            OperationType::LIQUIDITY_POOL_WITHDRAW => ['liquidity_pool_withdraw', 'reserves_min', 'reserves_received', 'getReservesMin', 'getReservesReceived'],
+        ] as $type => [$name, $bound, $actual, $getBound, $getActual]) {
+            $json = $this->getBaseOperationJson($type, $name);
+            $json['transaction_successful'] = false;
+            $json[$bound] = [['amount' => '1.0000000'], ['amount' => '2.0000000']];
+            $json[$actual] = [['amount' => '0.0000000'], ['amount' => '0.0000000']];
+            $response = OperationResponse::fromJson($json);
+            foreach ($response->$getBound() as $reserve) {
+                $this->assertNull($reserve->getAsset());
+                $this->assertContains($reserve->getAmount(), ['1.0000000', '2.0000000']);
+            }
+            foreach ($response->$getActual() as $reserve) {
+                $this->assertNull($reserve->getAsset());
+                $this->assertSame('0.0000000', $reserve->getAmount());
+            }
+        }
+    }
 }

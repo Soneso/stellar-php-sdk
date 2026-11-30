@@ -21,6 +21,7 @@ use Soneso\StellarSDK\Responses\Transaction\TransactionResponse;
  * - Creation timestamp and paging token
  * - Transaction hash and success status
  * - Optional embedded transaction details
+ * - Reserve sponsor for sponsored entry creation or signer changes
  *
  * The fromJson method automatically creates the appropriate operation-specific subclass based
  * on the type_i field, returning instances like PaymentOperationResponse, CreateAccountOperationResponse, etc.
@@ -54,6 +55,7 @@ class OperationResponse extends Response
     public bool $transactionSuccessful;
     // optional transaction if requested by join parameter
     private ?TransactionResponse $transaction = null;
+    private ?string $sponsor = null;
 
     /**
      * Gets the unique identifier for this operation
@@ -177,6 +179,16 @@ class OperationResponse extends Response
         return $this->transaction;
     }
 
+    /**
+     * Gets the reserve sponsor Horizon reports for sponsored entry creation or signer changes
+     *
+     * @return string|null The value reported by Horizon, or null when absent
+     */
+    public function getSponsor(): ?string
+    {
+        return $this->sponsor;
+    }
+
     protected function loadFromJson(array $json) : void {
         if (isset($json['_links'])) $this->links = OperationLinksResponse::fromJson($json['_links']);
         if (isset($json['id'])) $this->operationId = $json['id'];
@@ -190,6 +202,7 @@ class OperationResponse extends Response
         if (isset($json['transaction_hash'])) $this->transactionHash = $json['transaction_hash'];
         if (isset($json['transaction_successful'])) $this->transactionSuccessful = $json['transaction_successful'];
         if (isset($json['transaction'])) $this->transaction = TransactionResponse::fromJson($json['transaction']);
+        if (isset($json['sponsor'])) $this->sponsor = $json['sponsor'];
     }
 
     public static function fromJson(array $jsonData) : OperationResponse {

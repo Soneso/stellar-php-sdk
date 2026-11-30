@@ -49,7 +49,7 @@ class LiquidityPoolResponse extends Response
     private LiquidityPoolLinksResponse $links;
     private ReservesResponse $reserves;
     private int $lastModifiedLedger;
-    private string $lastModifiedTime;
+    private ?string $lastModifiedTime = null;
 
 
     /**
@@ -145,9 +145,9 @@ class LiquidityPoolResponse extends Response
     /**
      * Gets the timestamp when this pool was last modified
      *
-     * @return string The last modified time in ISO 8601 format
+     * @return string|null The last modified time in ISO 8601 format, or null when the ledger is unavailable
      */
-    public function getLastModifiedTime(): string
+    public function getLastModifiedTime(): ?string
     {
         return $this->lastModifiedTime;
     }

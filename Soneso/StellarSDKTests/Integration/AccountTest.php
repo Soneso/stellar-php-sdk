@@ -10,6 +10,7 @@ use Exception;
 use Soneso\StellarSDKTests\TestUtils;
 use phpseclib3\Math\BigInteger;
 use PHPUnit\Framework\TestCase;
+use Soneso\StellarSDK\AccountFlag;
 use Soneso\StellarSDK\AccountMergeOperationBuilder;
 use Soneso\StellarSDK\AssetTypeCreditAlphanum4;
 use Soneso\StellarSDK\BumpSequenceOperationBuilder;
@@ -22,6 +23,7 @@ use Soneso\StellarSDK\ManageDataOperationBuilder;
 use Soneso\StellarSDK\Memo;
 use Soneso\StellarSDK\MuxedAccount;
 use Soneso\StellarSDK\Network;
+use Soneso\StellarSDK\Responses\Effects\AccountFlagsUpdatedEffectResponse;
 use Soneso\StellarSDK\Responses\Effects\SignerCreatedEffectResponse;
 use Soneso\StellarSDK\Responses\Effects\SignerEffectResponse;
 use Soneso\StellarSDK\Responses\Effects\SignerRemovedEffectResponse;
@@ -88,7 +90,7 @@ final class AccountTest extends TestCase
             ->setMediumThreshold(3)
             ->setLowThreshold(2)
             ->setMasterKeyWeight(5)
-            ->setSetFlags(2)
+            ->setSetFlags(AccountFlag::AUTH_REQUIRED_FLAG | AccountFlag::AUTH_REVOCABLE_FLAG)
             ->build();
 
         // test issue #7
@@ -108,6 +110,16 @@ final class AccountTest extends TestCase
 
 
         $this->assertTrue($response->isSuccessful());
+
+        $flags = null;
+        foreach ($this->sdk->effects()->forTransaction($response->getHash())->execute()->getEffects() as $effect) {
+            if ($effect instanceof AccountFlagsUpdatedEffectResponse) {
+                $flags = $effect;
+            }
+        }
+        $this->assertNotNull($flags);
+        $this->assertTrue($flags->isAuthRequired());
+        $this->assertNull($flags->isAuthImmutable());
 
         $accountA = $this->sdk->requestAccount($accountId);
         $this->assertTrue($accountA->getSequenceNumber() > $seqNr);
@@ -131,9 +143,16 @@ final class AccountTest extends TestCase
         $this->assertTrue($aFound);
         $this->assertTrue($bFound);
 
-        $this->assertTrue($accountA->getFlags()->isAuthRequired() == false);
+        $this->assertTrue($accountA->getFlags()->isAuthRequired());
         $this->assertTrue($accountA->getFlags()->isAuthRevocable() == true);
         $this->assertTrue($accountA->getFlags()->isAuthImmutable() == false);
+
+        $links = $accountA->getLinks();
+        $this->assertStringContainsString('/accounts/' . $accountId . '/payments', $links->getPayments()->getHref());
+        $this->assertStringContainsString('/accounts/' . $accountId . '/trades', $links->getTrades()->getHref());
+        $this->assertStringContainsString('/accounts/' . $accountId . '/data/{key}', $links->getData()->getHref());
+        $this->assertTrue($links->getData()->isTemplated());
+        $this->assertFalse($links->getSelf()->isTemplated());
 
         // An empty home domain clears it; Horizon then omits the home_domain field.
         $clearHomeDomainTransaction = (new TransactionBuilder($this->sdk->requestAccount($accountId)))

@@ -278,4 +278,95 @@ class SimpleResponsesTest extends TestCase
         $this->assertSame(24, $root->getSupportedProtocolVersion());
         $this->assertSame(25, $root->getCoreSupportedProtocolVersion());
     }
+
+    public function testNonTemplatedLinkOmitsFlag(): void
+    {
+        $link = LinkResponse::fromJson(['href' => 'https://example.test/']);
+        $this->assertSame('https://example.test/', $link->getHref());
+        $this->assertFalse($link->isTemplated());
+    }
+
+    public function testRootLinks(): void
+    {
+        $json = ['_links' => [
+            'account' => ['href' => 'https://example.test/account'],
+            'accounts' => ['href' => 'https://example.test/accounts'],
+            'account_transactions' => ['href' => 'https://example.test/account_transactions'],
+            'claimable_balances' => ['href' => 'https://example.test/claimable_balances'],
+            'assets' => ['href' => 'https://example.test/assets'],
+            'effects' => ['href' => 'https://example.test/effects'],
+            'fee_stats' => ['href' => 'https://example.test/fee_stats'],
+            'friendbot' => ['href' => 'https://example.test/friendbot'],
+            'ledger' => ['href' => 'https://example.test/ledger'],
+            'ledgers' => ['href' => 'https://example.test/ledgers'],
+            'liquidity_pools' => ['href' => 'https://example.test/liquidity_pools'],
+            'offer' => ['href' => 'https://example.test/offer'],
+            'offers' => ['href' => 'https://example.test/offers'],
+            'operation' => ['href' => 'https://example.test/operation'],
+            'operations' => ['href' => 'https://example.test/operations'],
+            'order_book' => ['href' => 'https://example.test/order_book'],
+            'payments' => ['href' => 'https://example.test/payments'],
+            'self' => ['href' => 'https://example.test/self'],
+            'strict_receive_paths' => ['href' => 'https://example.test/strict_receive_paths'],
+            'strict_send_paths' => ['href' => 'https://example.test/strict_send_paths'],
+            'trade_aggregations' => ['href' => 'https://example.test/trade_aggregations'],
+            'trades' => ['href' => 'https://example.test/trades'],
+            'transaction' => ['href' => 'https://example.test/transaction'],
+            'transactions' => ['href' => 'https://example.test/transactions'],
+        ]];
+        $links = RootResponse::fromJson($json)->getLinks();
+        $this->assertSame('https://example.test/account', $links->getAccount()->getHref());
+        $this->assertSame('https://example.test/accounts', $links->getAccounts()->getHref());
+        $this->assertSame('https://example.test/account_transactions', $links->getAccountTransactions()->getHref());
+        $this->assertSame('https://example.test/claimable_balances', $links->getClaimableBalances()->getHref());
+        $this->assertSame('https://example.test/assets', $links->getAssets()->getHref());
+        $this->assertSame('https://example.test/effects', $links->getEffects()->getHref());
+        $this->assertSame('https://example.test/fee_stats', $links->getFeeStats()->getHref());
+        $this->assertSame('https://example.test/friendbot', $links->getFriendbot()->getHref());
+        $this->assertSame('https://example.test/ledger', $links->getLedger()->getHref());
+        $this->assertSame('https://example.test/ledgers', $links->getLedgers()->getHref());
+        $this->assertSame('https://example.test/liquidity_pools', $links->getLiquidityPools()->getHref());
+        $this->assertSame('https://example.test/offer', $links->getOffer()->getHref());
+        $this->assertSame('https://example.test/offers', $links->getOffers()->getHref());
+        $this->assertSame('https://example.test/operation', $links->getOperation()->getHref());
+        $this->assertSame('https://example.test/operations', $links->getOperations()->getHref());
+        $this->assertSame('https://example.test/order_book', $links->getOrderBook()->getHref());
+        $this->assertSame('https://example.test/payments', $links->getPayments()->getHref());
+        $this->assertSame('https://example.test/self', $links->getSelf()->getHref());
+        $this->assertSame('https://example.test/strict_receive_paths', $links->getStrictReceivePaths()->getHref());
+        $this->assertSame('https://example.test/strict_send_paths', $links->getStrictSendPaths()->getHref());
+        $this->assertSame('https://example.test/trade_aggregations', $links->getTradeAggregations()->getHref());
+        $this->assertSame('https://example.test/trades', $links->getTrades()->getHref());
+        $this->assertSame('https://example.test/transaction', $links->getTransaction()->getHref());
+        $this->assertSame('https://example.test/transactions', $links->getTransactions()->getHref());
+
+        unset($json['_links']['friendbot']);
+        $this->assertNull(RootResponse::fromJson($json)->getLinks()->getFriendbot());
+        $this->assertNull(RootResponse::fromJson([])->getLinks());
+        $empty = RootResponse::fromJson(['_links' => []])->getLinks();
+        $this->assertNull($empty->getAccount());
+        $this->assertNull($empty->getAccounts());
+        $this->assertNull($empty->getAccountTransactions());
+        $this->assertNull($empty->getClaimableBalances());
+        $this->assertNull($empty->getAssets());
+        $this->assertNull($empty->getEffects());
+        $this->assertNull($empty->getFeeStats());
+        $this->assertNull($empty->getFriendbot());
+        $this->assertNull($empty->getLedger());
+        $this->assertNull($empty->getLedgers());
+        $this->assertNull($empty->getLiquidityPools());
+        $this->assertNull($empty->getOffer());
+        $this->assertNull($empty->getOffers());
+        $this->assertNull($empty->getOperation());
+        $this->assertNull($empty->getOperations());
+        $this->assertNull($empty->getOrderBook());
+        $this->assertNull($empty->getPayments());
+        $this->assertNull($empty->getSelf());
+        $this->assertNull($empty->getStrictReceivePaths());
+        $this->assertNull($empty->getStrictSendPaths());
+        $this->assertNull($empty->getTradeAggregations());
+        $this->assertNull($empty->getTrades());
+        $this->assertNull($empty->getTransaction());
+        $this->assertNull($empty->getTransactions());
+    }
 }

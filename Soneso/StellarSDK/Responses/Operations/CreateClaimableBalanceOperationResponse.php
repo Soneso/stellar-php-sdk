@@ -25,20 +25,9 @@ use Soneso\StellarSDK\Responses\ClaimableBalances\ClaimantsResponse;
  */
 class CreateClaimableBalanceOperationResponse extends OperationResponse
 {
-    private string $sponsor;
     private string $amount;
     private Asset $asset;
-    private ClaimantsResponse $claimants;
-
-    /**
-     * Gets the account sponsoring the claimable balance reserve
-     *
-     * @return string The sponsor account ID
-     */
-    public function getSponsor(): string
-    {
-        return $this->sponsor;
-    }
+    private ?ClaimantsResponse $claimants = null;
 
     /**
      * Gets the amount of the asset in the claimable balance
@@ -63,16 +52,15 @@ class CreateClaimableBalanceOperationResponse extends OperationResponse
     /**
      * Gets the list of authorized claimants for this balance
      *
-     * @return ClaimantsResponse Collection of claimants with their predicates
+     * @return ClaimantsResponse|null Collection of claimants, or null when Horizon sends no list
      */
-    public function getClaimants(): ClaimantsResponse
+    public function getClaimants(): ?ClaimantsResponse
     {
         return $this->claimants;
     }
 
     protected function loadFromJson(array $json): void
     {
-        if (isset($json['sponsor'])) $this->sponsor = $json['sponsor'];
         if (isset($json['amount'])) $this->amount = $json['amount'];
         if (isset($json['asset'])) {
             $parsedAsset = Asset::createFromCanonicalForm($json['asset']);

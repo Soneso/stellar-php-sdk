@@ -50,6 +50,18 @@ class SubmitAsyncTransactionResponse extends Response
     ) {
     }
 
+    private ?string $errorResultXdr = null;
+
+    /**
+     * Gets the base64 result XDR Horizon sends when asynchronous submission has ERROR status
+     *
+     * @return string|null The value reported by Horizon, or null when absent
+     */
+    public function getErrorResultXdr(): ?string
+    {
+        return $this->errorResultXdr;
+    }
+
     /**
      * Creates a SubmitAsyncTransactionResponse instance from JSON data
      *
@@ -61,10 +73,12 @@ class SubmitAsyncTransactionResponse extends Response
     {
         $txStatus = $json['tx_status'];
         $hash = $json['hash'];
-        return new SubmitAsyncTransactionResponse(
+        $result = new SubmitAsyncTransactionResponse(
             txStatus: $txStatus,
             hash: $hash,
             httpStatusCode: $httpResponseStatusCode,
         );
+        $result->errorResultXdr = $json['error_result_xdr'] ?? null;
+        return $result;
     }
 }

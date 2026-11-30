@@ -652,4 +652,22 @@ class LiquidityPoolResponseTest extends TestCase
         $this->assertEquals('999999999', $response->getTotalTrustlines());
         $this->assertEquals('999999999.0000000', $response->getTotalShares());
     }
+
+    public function testLastModifiedTimeUnavailable(): void
+    {
+        $json = $this->getCompleteLiquidityPoolJson();
+        unset($json['last_modified_time']);
+        $this->assertNull(LiquidityPoolResponse::fromJson($json)->getLastModifiedTime());
+        $json['last_modified_time'] = null;
+        $this->assertNull(LiquidityPoolResponse::fromJson($json)->getLastModifiedTime());
+    }
+
+    public function testReserveWithUnavailableAsset(): void
+    {
+        foreach ([['amount' => '0.0000000'], ['amount' => '0.0000000', 'asset' => null]] as $json) {
+            $reserve = ReserveResponse::fromJson($json);
+            $this->assertSame('0.0000000', $reserve->getAmount());
+            $this->assertNull($reserve->getAsset());
+        }
+    }
 }
