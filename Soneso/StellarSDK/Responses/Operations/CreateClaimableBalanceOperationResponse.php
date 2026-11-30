@@ -27,7 +27,7 @@ class CreateClaimableBalanceOperationResponse extends OperationResponse
 {
     private string $amount;
     private Asset $asset;
-    private ?ClaimantsResponse $claimants = null;
+    private ClaimantsResponse $claimants;
 
     /**
      * Gets the amount of the asset in the claimable balance
@@ -52,9 +52,9 @@ class CreateClaimableBalanceOperationResponse extends OperationResponse
     /**
      * Gets the list of authorized claimants for this balance
      *
-     * @return ClaimantsResponse|null Collection of claimants, or null when Horizon sends no list
+     * @return ClaimantsResponse Collection of claimants with their predicates
      */
-    public function getClaimants(): ?ClaimantsResponse
+    public function getClaimants(): ClaimantsResponse
     {
         return $this->claimants;
     }

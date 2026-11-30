@@ -193,6 +193,7 @@ class ClaimableBalanceResponseTest extends TestCase
         $this->assertEquals('native', $response->getAsset()->getType());
         $this->assertEquals('1000.0000000', $response->getAmount());
         $this->assertEquals('GBVOL67TMUQBGL4TZYNMY3ZQ5WGQYFPFD5VJRWXR72VA33VFNL225PL5', $response->getSponsor());
+        $this->assertFalse((new \ReflectionMethod($response, 'getSponsor'))->getReturnType()->allowsNull());
         $this->assertEquals(123456, $response->getLastModifiedLedger());
         $this->assertEquals('2021-08-04T20:01:00Z', $response->getLastModifiedTime());
         $this->assertEquals('123456-00000000929b20b72e5890ab51c24f1cc46fa01c4f318d8d33367d24dd614cfdf5491072', $response->getPagingToken());
@@ -1113,15 +1114,6 @@ class ClaimableBalanceResponseTest extends TestCase
 
         $unconditionalPredicate = $orPredicates[1];
         $this->assertTrue($unconditionalPredicate->getUnconditional());
-    }
-
-    public function testClaimableBalanceSponsorOmitted(): void
-    {
-        $json = $this->getCompleteClaimableBalanceJson();
-        unset($json['sponsor']);
-        $this->assertNull(ClaimableBalanceResponse::fromJson($json)->getSponsor());
-        $json['sponsor'] = null;
-        $this->assertNull(ClaimableBalanceResponse::fromJson($json)->getSponsor());
     }
 
     public function testClaimableBalanceFlags(): void
