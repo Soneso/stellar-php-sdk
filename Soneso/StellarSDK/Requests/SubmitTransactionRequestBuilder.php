@@ -9,6 +9,7 @@ namespace Soneso\StellarSDK\Requests;
 use GuzzleHttp\Client;
 use Soneso\StellarSDK\AbstractTransaction;
 use Soneso\StellarSDK\Exceptions\HorizonRequestException;
+use Soneso\StellarSDK\Responses\Response;
 use Soneso\StellarSDK\Responses\Transaction\SubmitTransactionResponse;
 use UnexpectedValueException;
 
@@ -21,6 +22,8 @@ use UnexpectedValueException;
  *
  * The builder accepts either a transaction object or a base64-encoded transaction envelope
  * XDR string. The transaction must be properly signed before submission.
+ * execute() sends the envelope in an application/x-www-form-urlencoded request body.
+ * buildUrl() returns the submission URL without the envelope.
  *
  * Usage Examples:
  *
@@ -47,6 +50,8 @@ use UnexpectedValueException;
  */
 class SubmitTransactionRequestBuilder extends RequestBuilder
 {
+    private ?string $transactionEnvelopeXdrBase64 = null;
+
     /**
      * Constructor
      *
@@ -74,18 +79,27 @@ class SubmitTransactionRequestBuilder extends RequestBuilder
      * @return $this
      */
     public function setTransactionEnvelopeXdrBase64(string $txEnvelopeXdrBase64): SubmitTransactionRequestBuilder {
-        $this->queryParameters["tx"] = $txEnvelopeXdrBase64;
+        $this->transactionEnvelopeXdrBase64 = $txEnvelopeXdrBase64;
         return $this;
     }
 
     /**
-     * Execute the request.
+     * Posts to the given URL with an empty body, ignoring the builder's envelope and query parameters.
      * @param string $url The URL of the request to be executed.
      * @return SubmitTransactionResponse The response from Horizon in case of success.
      * @throws HorizonRequestException If there was a problem. E.g. Horizon responded with an error response. The details of the problem can be found within the exception object.
      */
     public function request(string $url): SubmitTransactionResponse {
-        $response = parent::executeRequest($url, RequestType::SUBMIT_TRANSACTION, "POST");
+        return $this->toSubmitTransactionResponse(parent::executeRequest($url, RequestType::SUBMIT_TRANSACTION, "POST"));
+    }
+
+    /**
+     * Narrows a parsed response to the synchronous submission response.
+     *
+     * @param Response $response The parsed response
+     * @return SubmitTransactionResponse The submission response
+     */
+    private function toSubmitTransactionResponse(Response $response): SubmitTransactionResponse {
         if (!$response instanceof SubmitTransactionResponse) {
             throw new UnexpectedValueException('Expected SubmitTransactionResponse, got ' . get_class($response));
         }
@@ -93,10 +107,13 @@ class SubmitTransactionRequestBuilder extends RequestBuilder
     }
 
     /**
-     *  Build and execute request.
-     *  @throws HorizonRequestException
+     * Posts the builder's envelope as the tx form field to the built URL.
+     * An unset envelope omits the field; an empty envelope sends tx= for Horizon to validate.
+     * @return SubmitTransactionResponse The response from Horizon in case of success.
+     * @throws HorizonRequestException If the request fails or response cannot be parsed.
      */
     public function execute() : SubmitTransactionResponse {
-        return $this->request($this->buildUrl());
+        $formParameters = $this->transactionEnvelopeXdrBase64 === null ? [] : ['tx' => $this->transactionEnvelopeXdrBase64];
+        return $this->toSubmitTransactionResponse(parent::executeFormRequest($this->buildUrl(), RequestType::SUBMIT_TRANSACTION, $formParameters));
     }
 }

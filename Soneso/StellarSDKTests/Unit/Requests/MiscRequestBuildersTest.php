@@ -9,11 +9,15 @@ namespace Soneso\StellarSDKTests\Unit\Requests;
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
+use Psr\Http\Message\RequestInterface;
 use Soneso\StellarSDK\Exceptions\HorizonRequestException;
 use Soneso\StellarSDK\Requests\FeeStatsRequestBuilder;
 use Soneso\StellarSDK\Requests\HealthRequestBuilder;
+use Soneso\StellarSDK\Requests\RequestBuilder;
+use Soneso\StellarSDK\Requests\RequestType;
 use Soneso\StellarSDK\Requests\RootRequestBuilder;
 use Soneso\StellarSDK\Requests\SubmitTransactionRequestBuilder;
 use Soneso\StellarSDK\Requests\SubmitAsyncTransactionRequestBuilder;
@@ -39,6 +43,8 @@ class MiscRequestBuildersTest extends TestCase
     private const TEST_TX_HASH = 'a434302ea03b42dd00614e258e6b7cdce5dc8a9d7381b1cba8844b75df4f1486';
     private const TEST_TX_XDR = 'AAAAAgAAAAAaZHhEv9fdQe8/WK1IeSdsMkpO1w6GVO7pRIMqFlLAXgAAAGQDHvLTAAABIwAAAAEAAAAAAAAAAAAAAABmh4pDAAAAAQAAABgwLDA3NSUgRGFpbHkgZm9yIEhvbGRlcnMAAAABAAAAAQAAAABDkt3qvAkFIBzwQNUTIuVYO6lakWIP/qYVmqhwqWJiJwAAAAEAAAAALKh2/uxMx/7OQG16N5OsdpWPl0ZGSeDIVpWQqsOV2wIAAAABSFVOAAAAAABiq8tUUivvOui45p7YvZkJysGWP0Yf8WEC8im2+3vr5AAAAABaG1GYAAAAAAAAAAKpYmInAAAAQLmth39Fjo8TC05wn5ZOAw4lou2rkxAaK6k16lHYXlEcsYHZ/d+ga5bCgO9KV/sbKaZAUCC9KvFIplXkXffBxQ0WUsBeAAAAQC2w45T3S24shkJ7uyRl/P5xD86Xfi7qTYxmb8uh8PEcwlb5oqbnJcTlUV2uJs2+gzMlijNtAbrCm6wO+1YsJQ4=';
 
+    private array $requestHistory = [];
+
     /**
      * Helper method to create a mocked HTTP client
      */
@@ -46,7 +52,137 @@ class MiscRequestBuildersTest extends TestCase
     {
         $mock = new MockHandler($responses);
         $handlerStack = HandlerStack::create($mock);
+        $this->requestHistory = [];
+        $handlerStack->push(Middleware::history($this->requestHistory));
         return new Client(['handler' => $handlerStack, 'base_uri' => self::TEST_HORIZON_URL]);
+    }
+
+    private function assertSdkHeaders(RequestInterface $request): void
+    {
+        foreach (RequestBuilder::HEADERS as $name => $value) {
+            $this->assertSame($value, $request->getHeaderLine($name));
+        }
+    }
+
+    private function assertEmptyBodyPost(string $url): void
+    {
+        $this->assertCount(1, $this->requestHistory);
+        $request = $this->requestHistory[0]['request'];
+        $this->assertSame('POST', $request->getMethod());
+        $this->assertSame($url, (string) $request->getUri());
+        $this->assertSame('', (string) $request->getBody());
+        $this->assertFalse($request->hasHeader('Content-Type'));
+        $this->assertSdkHeaders($request);
+    }
+
+    private function assertSubmissionRequest(string $path, array $form): RequestInterface
+    {
+        $this->assertCount(1, $this->requestHistory);
+        $request = $this->requestHistory[0]['request'];
+        $this->assertSame('POST', $request->getMethod());
+        $this->assertSame('/' . $path, $request->getUri()->getPath());
+        parse_str($request->getUri()->getQuery(), $query);
+        $this->assertArrayNotHasKey('tx', $query);
+        $this->assertSame('application/x-www-form-urlencoded', $request->getHeaderLine('Content-Type'));
+        parse_str((string) $request->getBody(), $actualForm);
+        $this->assertSame($form, $actualForm);
+        $this->assertSdkHeaders($request);
+        return $request;
+    }
+
+    public static function submissionBuilders(): array
+    {
+        return [
+            'synchronous' => [SubmitTransactionRequestBuilder::class, 'transactions'],
+            'asynchronous' => [SubmitAsyncTransactionRequestBuilder::class, 'transactions_async'],
+        ];
+    }
+
+    private function submissionResponse(string $builderClass): Response
+    {
+        return $builderClass === SubmitTransactionRequestBuilder::class
+            ? new Response(200, [], $this->getSampleSubmitTransactionJson())
+            : new Response(201, [], $this->getSampleSubmitAsyncTransactionJson());
+    }
+
+    /** @dataProvider submissionBuilders */
+    public function testSubmissionExecuteSendsLargeEnvelopeInBody(string $builderClass, string $path): void
+    {
+        // Horizon limits the request line and headers to 64 KiB.
+        $envelope = base64_encode(str_repeat('large envelope', 5000));
+        $this->assertGreaterThan(64 * 1024, strlen($envelope));
+        $builder = new $builderClass($this->createMockedClient([$this->submissionResponse($builderClass)]));
+
+        $builder->setTransactionEnvelopeXdrBase64($envelope)->execute();
+
+        $request = $this->assertSubmissionRequest($path, ['tx' => $envelope]);
+        $requestLine = $request->getMethod() . ' ' . $request->getRequestTarget() . ' HTTP/' . $request->getProtocolVersion();
+        $this->assertSame('POST /' . $path . ' HTTP/1.1', $requestLine);
+    }
+
+    /** @dataProvider submissionBuilders */
+    public function testSubmissionExecuteSendsEmptyEnvelope(string $builderClass, string $path): void
+    {
+        $builder = new $builderClass($this->createMockedClient([$this->submissionResponse($builderClass)]));
+
+        $builder->setTransactionEnvelopeXdrBase64('')->execute();
+
+        $request = $this->assertSubmissionRequest($path, ['tx' => '']);
+        $this->assertSame('tx=', (string) $request->getBody());
+    }
+
+    /** @dataProvider submissionBuilders */
+    public function testSubmissionExecuteOmitsUnsetEnvelope(string $builderClass, string $path): void
+    {
+        $builder = new $builderClass($this->createMockedClient([$this->submissionResponse($builderClass)]));
+
+        $builder->execute();
+
+        $request = $this->assertSubmissionRequest($path, []);
+        $this->assertSame('', (string) $request->getBody());
+    }
+
+    /** @dataProvider submissionBuilders */
+    public function testSubmissionExecuteBypassesRequestOverride(string $builderClass, string $path): void
+    {
+        $client = $this->createMockedClient([$this->submissionResponse($builderClass)]);
+        $builder = $this->getMockBuilder($builderClass)
+            ->setConstructorArgs([$client])->onlyMethods(['request'])->getMock();
+        $builder->expects($this->never())->method('request');
+
+        $builder->setTransactionEnvelopeXdrBase64(self::TEST_TX_XDR)->execute();
+
+        $this->assertSubmissionRequest($path, ['tx' => self::TEST_TX_XDR]);
+    }
+
+    /** @dataProvider submissionBuilders */
+    public function testExecuteRequestKeepsSignatureAndEmptyBody(string $builderClass, string $path): void
+    {
+        $signature = new \ReflectionMethod(RequestBuilder::class, 'executeRequest');
+        $this->assertSame(3, $signature->getNumberOfParameters());
+        $this->assertSame(2, $signature->getNumberOfRequiredParameters());
+        $this->assertSame('GET', $signature->getParameters()[2]->getDefaultValue());
+
+        $client = $this->createMockedClient([
+            new Response(200, [], $this->getSampleHealthJson()),
+            new Response(200, [], $this->getSampleHealthJson()),
+        ]);
+        $builder = new $builderClass($client);
+        $builder->setTransactionEnvelopeXdrBase64(self::TEST_TX_XDR);
+        $url = self::TEST_HORIZON_URL . '/' . $path;
+
+        $builder->executeRequest($url, RequestType::HEALTH);
+        $builder->executeRequest($url, RequestType::HEALTH, 'POST');
+
+        $this->assertCount(2, $this->requestHistory);
+        foreach (['GET', 'POST'] as $index => $method) {
+            $request = $this->requestHistory[$index]['request'];
+            $this->assertSame($method, $request->getMethod());
+            $this->assertSame($url, (string) $request->getUri());
+            $this->assertSame('', (string) $request->getBody());
+            $this->assertFalse($request->hasHeader('Content-Type'));
+            $this->assertSdkHeaders($request);
+        }
     }
 
     /**
@@ -362,7 +498,7 @@ class MiscRequestBuildersTest extends TestCase
 
         $url = $builder->buildUrl();
 
-        $this->assertStringContainsString('transactions?', $url);
+        $this->assertSame('transactions?', $url);
     }
 
     /**
@@ -377,7 +513,7 @@ class MiscRequestBuildersTest extends TestCase
 
         $this->assertInstanceOf(SubmitTransactionRequestBuilder::class, $result);
         $url = $builder->buildUrl();
-        $this->assertStringContainsString('tx=', $url);
+        $this->assertSame('transactions?', $url);
     }
 
     /**
@@ -397,6 +533,7 @@ class MiscRequestBuildersTest extends TestCase
         $this->assertInstanceOf(SubmitTransactionResponse::class, $response);
         $this->assertEquals(self::TEST_TX_HASH, $response->getHash());
         $this->assertEquals(1234567, $response->getLedger());
+        $this->assertSubmissionRequest('transactions', ['tx' => self::TEST_TX_XDR]);
     }
 
     /**
@@ -404,15 +541,20 @@ class MiscRequestBuildersTest extends TestCase
      */
     public function testSubmitTransactionRequest(): void
     {
-        $client = $this->createMockedClient([
-            new Response(200, [], $this->getSampleSubmitTransactionJson(true))
-        ]);
-        $builder = new SubmitTransactionRequestBuilder($client);
+        foreach (['/transactions?tx=B', '/transactions'] as $path) {
+            $client = $this->createMockedClient([
+                new Response(200, [], $this->getSampleSubmitTransactionJson(true))
+            ]);
+            $builder = new SubmitTransactionRequestBuilder($client);
+            $builder->setTransactionEnvelopeXdrBase64(self::TEST_TX_XDR);
+            $url = self::TEST_HORIZON_URL . $path;
 
-        $response = $builder->request(self::TEST_HORIZON_URL . '/transactions?tx=' . urlencode(self::TEST_TX_XDR));
+            $response = $builder->request($url);
 
-        $this->assertInstanceOf(SubmitTransactionResponse::class, $response);
-        $this->assertEquals(self::TEST_TX_HASH, $response->getHash());
+            $this->assertInstanceOf(SubmitTransactionResponse::class, $response);
+            $this->assertEquals(self::TEST_TX_HASH, $response->getHash());
+            $this->assertEmptyBodyPost($url);
+        }
     }
 
     /**
@@ -440,7 +582,7 @@ class MiscRequestBuildersTest extends TestCase
 
         $url = $builder->buildUrl();
 
-        $this->assertStringContainsString('transactions_async?', $url);
+        $this->assertSame('transactions_async?', $url);
     }
 
     /**
@@ -455,7 +597,7 @@ class MiscRequestBuildersTest extends TestCase
 
         $this->assertInstanceOf(SubmitAsyncTransactionRequestBuilder::class, $result);
         $url = $builder->buildUrl();
-        $this->assertStringContainsString('tx=', $url);
+        $this->assertSame('transactions_async?', $url);
     }
 
     /**
@@ -476,6 +618,7 @@ class MiscRequestBuildersTest extends TestCase
         $this->assertEquals('PENDING', $response->txStatus);
         $this->assertEquals(self::TEST_TX_HASH, $response->hash);
         $this->assertEquals(201, $response->httpStatusCode);
+        $this->assertSubmissionRequest('transactions_async', ['tx' => self::TEST_TX_XDR]);
     }
 
     /**
@@ -543,15 +686,20 @@ class MiscRequestBuildersTest extends TestCase
      */
     public function testSubmitAsyncTransactionRequest(): void
     {
-        $client = $this->createMockedClient([
-            new Response(201, [], $this->getSampleSubmitAsyncTransactionJson('PENDING'))
-        ]);
-        $builder = new SubmitAsyncTransactionRequestBuilder($client);
+        foreach (['/transactions_async?tx=B', '/transactions_async'] as $path) {
+            $client = $this->createMockedClient([
+                new Response(201, [], $this->getSampleSubmitAsyncTransactionJson('PENDING'))
+            ]);
+            $builder = new SubmitAsyncTransactionRequestBuilder($client);
+            $builder->setTransactionEnvelopeXdrBase64(self::TEST_TX_XDR);
+            $url = self::TEST_HORIZON_URL . $path;
 
-        $response = $builder->request(self::TEST_HORIZON_URL . '/transactions_async?tx=' . urlencode(self::TEST_TX_XDR));
+            $response = $builder->request($url);
 
-        $this->assertInstanceOf(SubmitAsyncTransactionResponse::class, $response);
-        $this->assertEquals('PENDING', $response->txStatus);
+            $this->assertInstanceOf(SubmitAsyncTransactionResponse::class, $response);
+            $this->assertEquals('PENDING', $response->txStatus);
+            $this->assertEmptyBodyPost($url);
+        }
     }
 
     /**
@@ -595,21 +743,31 @@ class MiscRequestBuildersTest extends TestCase
             ['status' => 'PENDING', 'httpCode' => 201],
             ['status' => 'DUPLICATE', 'httpCode' => 409],
             ['status' => 'ERROR', 'httpCode' => 400],
+            ['status' => 'ERROR', 'httpCode' => 403],
+            ['status' => 'ERROR', 'httpCode' => 500],
             ['status' => 'TRY_AGAIN_LATER', 'httpCode' => 503],
         ];
 
         foreach ($testCases as $case) {
-            $client = $this->createMockedClient([
-                new Response($case['httpCode'], [], $this->getSampleSubmitAsyncTransactionJson($case['status']))
-            ]);
-            $builder = new SubmitAsyncTransactionRequestBuilder($client);
+            foreach (['execute', 'request'] as $method) {
+                $client = $this->createMockedClient([
+                    new Response($case['httpCode'], [], $this->getSampleSubmitAsyncTransactionJson($case['status']))
+                ]);
+                $builder = new SubmitAsyncTransactionRequestBuilder($client);
+                $builder->setTransactionEnvelopeXdrBase64(self::TEST_TX_XDR);
+                $url = self::TEST_HORIZON_URL . '/transactions_async?tx=B';
 
-            $response = $builder
-                ->setTransactionEnvelopeXdrBase64(self::TEST_TX_XDR)
-                ->execute();
+                $response = $method === 'execute' ? $builder->execute() : $builder->request($url);
 
-            $this->assertEquals($case['status'], $response->txStatus);
-            $this->assertEquals($case['httpCode'], $response->httpStatusCode);
+                $this->assertSame($case['status'], $response->txStatus);
+                $this->assertSame($case['httpCode'], $response->httpStatusCode);
+                $this->assertSame(self::TEST_TX_HASH, $response->hash);
+                if ($method === 'execute') {
+                    $this->assertSubmissionRequest('transactions_async', ['tx' => self::TEST_TX_XDR]);
+                } else {
+                    $this->assertEmptyBodyPost($url);
+                }
+            }
         }
     }
 
