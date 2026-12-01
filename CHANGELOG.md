@@ -30,12 +30,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Breaking: `TrustlineEffectResponse::getLimit()`, `AccountResponse::getLastModifiedTime()`, and `LiquidityPoolResponse::getLastModifiedTime()` return nullable strings.
 - Breaking: `PathResponse::getLinks()` and `PageResponse::getLinks()` return nullable link objects.
 - Breaking: `CreateClaimableBalanceOperationResponse::getSponsor()`, `EndSponsoringFutureReservesOperationResponse::getBeginSponsor()`, and `ReserveResponse::getAsset()` return nullable values.
+- Breaking: `SubmitTransactionRequestBuilder::buildUrl()` and `SubmitAsyncTransactionRequestBuilder::buildUrl()` return the URL without the `tx` query parameter. Code that submits with `request($builder->buildUrl())` must call `execute()` instead. In 1.19.0, the URL held `tx`.
+- Breaking: `SubmitTransactionRequestBuilder::execute()` and `SubmitAsyncTransactionRequestBuilder::execute()` send submissions without calling `request()`. A subclass that overrides `request()` to intercept submissions must override `execute()` instead. In 1.19.0, `execute()` called `request()`.
 
 ### Deprecated
 - `AccountFlagsUpdatedEffectResponse::isAuthImmutable()`: Horizon's response does not expose the immutable flag.
 - `RootResponse::getProtocolVersion()`: use `getCurrentProtocolVersion()`.
 
 ### Fixed
+- `StellarSDK::submitTransaction()`, `submitTransactionEnvelopeXdrBase64()`, `submitAsyncTransaction()`, `submitAsyncTransactionEnvelopeXdrBase64()`, and `execute()` of `SubmitTransactionRequestBuilder` and `SubmitAsyncTransactionRequestBuilder`, send the envelope in the request body, so a large transaction is checked against Horizon's request size limit, 200 KiB by default. In 1.19.0, the envelope was sent as the `tx` query parameter, which counts toward Horizon's 64 KiB limit on the request line and headers.
 - `AccountFlagsUpdatedEffectResponse` reads the flags from Horizon's keys `auth_required_flag` and `auth_revokable_flag`. Before this change, it read `auth_required` and `auth_revocable`, which Horizon does not send, so the flag getters threw an uninitialized property error.
 - `TrustlineFlagsUpdatedEffectResponse::getAuthorizedToMaintainLiabilitiesFlag()` reads Horizon's key `authorized_to_maintain_liabilites_flag` first and keeps its value, false included. Before this change, the SDK read only `authorized_to_maintain_liabilities_flag`, which Horizon does not send.
 - `TransactionResponse::getSourceAccountMuxed()` and `getSourceAccountMuxedId()` return Horizon's `account_muxed` and `account_muxed_id`, with `source_account_muxed` and `source_account_muxed_id` as fallbacks when Horizon's keys are missing. Before this change, they read only the second pair, which Horizon does not send, and returned null.

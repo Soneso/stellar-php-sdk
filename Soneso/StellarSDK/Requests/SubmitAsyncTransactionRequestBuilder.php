@@ -20,6 +20,8 @@ use UnexpectedValueException;
  * This class provides methods to submit signed transactions to the Stellar network
  * asynchronously. Unlike synchronous submission, async submission returns immediately
  * without waiting for the transaction to be included in a ledger.
+ * execute() sends the envelope in an application/x-www-form-urlencoded request body.
+ * buildUrl() returns the submission URL without the envelope.
  *
  * Async submission is useful for high-throughput scenarios where you don't need to
  * wait for transaction confirmation. The response indicates whether the transaction
@@ -44,6 +46,8 @@ use UnexpectedValueException;
  */
 class SubmitAsyncTransactionRequestBuilder extends RequestBuilder
 {
+    private ?string $transactionEnvelopeXdrBase64 = null;
+
     /**
      * Constructor
      *
@@ -70,19 +74,33 @@ class SubmitAsyncTransactionRequestBuilder extends RequestBuilder
      * @return $this
      */
     public function setTransactionEnvelopeXdrBase64(string $txEnvelopeXdrBase64): SubmitAsyncTransactionRequestBuilder {
-        $this->queryParameters["tx"] = $txEnvelopeXdrBase64;
+        $this->transactionEnvelopeXdrBase64 = $txEnvelopeXdrBase64;
         return $this;
     }
 
     /**
-     * Execute the request.
+     * Posts to the given URL with an empty body, ignoring the builder's envelope and query parameters.
      * @param string $url The URL of the request to be executed.
      * @return SubmitAsyncTransactionResponse The response from Horizon in case of success.
      * @throws HorizonRequestException If there was a problem. E.g. Horizon responded with an error response. The details of the problem can be found within the exception object.
      */
     public function request(string $url): SubmitAsyncTransactionResponse {
+        return $this->submitRequest($url);
+    }
+
+    /**
+     * Submits a request and decodes asynchronous submission statuses, including HTTP errors.
+     *
+     * @param string $url The request URL
+     * @param array<string, string>|null $formParameters The form fields, or null for an empty-body request
+     * @return SubmitAsyncTransactionResponse The submission status from Horizon
+     * @throws HorizonRequestException If the response does not contain a submission status
+     */
+    private function submitRequest(string $url, ?array $formParameters = null): SubmitAsyncTransactionResponse {
         try {
-            $response = parent::executeRequest($url, RequestType::SUBMIT_ASYNC_TRANSACTION, "POST");
+            $response = $formParameters === null
+                ? parent::executeRequest($url, RequestType::SUBMIT_ASYNC_TRANSACTION, "POST")
+                : parent::executeFormRequest($url, RequestType::SUBMIT_ASYNC_TRANSACTION, $formParameters);
             if (!$response instanceof SubmitAsyncTransactionResponse) {
                 throw new UnexpectedValueException('Expected SubmitAsyncTransactionResponse, got ' . get_class($response));
             }
@@ -107,10 +125,13 @@ class SubmitAsyncTransactionRequestBuilder extends RequestBuilder
     }
 
     /**
-     *  Build and execute request.
-     *  @throws HorizonRequestException in case of a problem.
+     * Posts the builder's envelope as the tx form field to the built URL.
+     * An unset envelope omits the field; an empty envelope sends tx= for Horizon to validate.
+     * @return SubmitAsyncTransactionResponse The submission status from Horizon.
+     * @throws HorizonRequestException If the request fails or response cannot be parsed.
      */
     public function execute() : SubmitAsyncTransactionResponse {
-        return $this->request($this->buildUrl());
+        $formParameters = $this->transactionEnvelopeXdrBase64 === null ? [] : ['tx' => $this->transactionEnvelopeXdrBase64];
+        return $this->submitRequest($this->buildUrl(), $formParameters);
     }
 }

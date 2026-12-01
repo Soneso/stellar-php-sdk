@@ -278,7 +278,10 @@ class StellarSDKMemoRequiredTest extends TestCase
         $this->assertSame('POST', $request->getMethod());
         $this->assertSame($path, $request->getUri()->getPath());
         parse_str($request->getUri()->getQuery(), $query);
-        $this->assertSame(['tx' => $envelope], $query);
+        $this->assertArrayNotHasKey('tx', $query);
+        $this->assertSame('application/x-www-form-urlencoded', $request->getHeaderLine('Content-Type'));
+        parse_str((string) $request->getBody(), $form);
+        $this->assertSame(['tx' => $envelope], $form);
     }
 
     /**
@@ -403,13 +406,15 @@ class StellarSDKMemoRequiredTest extends TestCase
         $destination = KeyPair::random()->getAccountId();
         // Only the submit response is queued: a lookup would consume it as an account body and fail.
         $sdk = $this->createMockedSdk([$this->submitResponse()]);
+        $transaction = $this->paymentTransaction($source, $destination);
 
         $response = $sdk->submitTransaction(
-            $this->paymentTransaction($source, $destination),
+            $transaction,
             skipMemoRequiredCheck: true
         );
 
         $this->assertSame(self::TEST_TRANSACTION_HASH, $response->getHash());
+        $this->assertOnlySubmission('transactions', $transaction->toEnvelopeXdrBase64());
     }
 
     public function testSubmitTransactionMakesNoLookupWhenMemoPresent(): void
@@ -688,15 +693,17 @@ class StellarSDKMemoRequiredTest extends TestCase
         $source = KeyPair::random()->getAccountId();
         $destination = KeyPair::random()->getAccountId();
         $sdk = $this->createMockedSdk([$this->asyncSubmitResponse()]);
+        $transaction = $this->paymentTransaction($source, $destination);
 
         $response = $sdk->submitAsyncTransaction(
-            $this->paymentTransaction($source, $destination),
+            $transaction,
             skipMemoRequiredCheck: true
         );
 
         $this->assertInstanceOf(SubmitAsyncTransactionResponse::class, $response);
         $this->assertSame(self::TEST_TRANSACTION_HASH, $response->hash);
         $this->assertSame('PENDING', $response->txStatus);
+        $this->assertOnlySubmission('transactions_async', $transaction->toEnvelopeXdrBase64());
     }
 
     public function testSubmitTransactionEnvelopeXdrBase64ThrowsWhenDestinationRequiresMemo(): void
