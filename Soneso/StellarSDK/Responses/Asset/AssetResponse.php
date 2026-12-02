@@ -11,9 +11,9 @@ use Soneso\StellarSDK\Responses\Response;
 /**
  * Represents an asset issued on the Stellar network
  *
- * This response contains comprehensive asset details including asset type, code, and issuer,
- * account statistics, balance distributions, flags, and liquidity pool information. Assets can
- * be native (XLM) or issued by specific accounts. The response includes usage metrics across
+ * This response contains asset details including asset type, code, and issuer,
+ * account statistics, balance distributions, flags, and liquidity pool information. Horizon's
+ * /assets endpoint lists only issued assets. The response includes usage metrics across
  * accounts, claimable balances, liquidity pools, and smart contracts.
  *
  * Key fields:
@@ -25,7 +25,7 @@ use Soneso\StellarSDK\Responses\Response;
  * - Smart contract integration metrics
  *
  * Returned by Horizon endpoints:
- * - GET /assets - List of all assets
+ * - GET /assets - List of all issued assets
  * - GET /assets?asset_code={code}&asset_issuer={issuer} - Specific asset details
  *
  * @package Soneso\StellarSDK\Responses\Asset
@@ -38,8 +38,8 @@ use Soneso\StellarSDK\Responses\Response;
 class AssetResponse extends Response
 {
     private string $assetType;
-    private ?string $assetCode = null;
-    private ?string $assetIssuer = null;
+    private string $assetCode;
+    private string $assetIssuer;
     private string $pagingToken;
     private AssetAccountsResponse $accounts;
     private AssetBalancesResponse $balances;
@@ -54,7 +54,7 @@ class AssetResponse extends Response
     private AssetLinksResponse $links;
 
     /**
-     * Gets the asset type (native, credit_alphanum4, or credit_alphanum12)
+     * Gets the asset type (credit_alphanum4 or credit_alphanum12)
      *
      * @return string The asset type
      */
@@ -64,11 +64,13 @@ class AssetResponse extends Response
     }
 
     /**
-     * Gets the asset code for non-native assets
+     * Gets the asset code
      *
-     * @return string|null The asset code, or null for native assets
+     * Horizon sends the asset code for every asset in /assets.
+     *
+     * @return string The asset code
      */
-    public function getAssetCode(): ?string
+    public function getAssetCode(): string
     {
         return $this->assetCode;
     }
@@ -76,9 +78,11 @@ class AssetResponse extends Response
     /**
      * Gets the account address of the asset issuer
      *
-     * @return string|null The issuer account ID, or null for native assets
+     * Horizon sends the asset issuer for every asset in /assets.
+     *
+     * @return string The issuer account ID
      */
-    public function getAssetIssuer(): ?string
+    public function getAssetIssuer(): string
     {
         return $this->assetIssuer;
     }
