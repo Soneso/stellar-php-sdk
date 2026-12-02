@@ -135,13 +135,14 @@ JSON;
         $this->assertCount(2, $assets->toArray());
 
         $firstAsset = $assets->toArray()[0];
-        $this->assertEquals("USD", $firstAsset->getAssetCode());
-        $this->assertEquals("GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5", $firstAsset->getAssetIssuer());
+        $this->assertSame("USD", $firstAsset->getAssetCode());
+        $this->assertSame("GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5", $firstAsset->getAssetIssuer());
         $this->assertEquals(1234567, $firstAsset->getAccounts()->getAuthorized());
         $this->assertFalse($firstAsset->getFlags()->isAuthRequired());
 
         $secondAsset = $assets->toArray()[1];
-        $this->assertEquals("BTC", $secondAsset->getAssetCode());
+        $this->assertSame("BTC", $secondAsset->getAssetCode());
+        $this->assertSame("GAOO3LWBC4XF6VWRP5ESJ6IBHAISVJMSBTALHOQM2EZG7Q477UWA6L7U", $secondAsset->getAssetIssuer());
         $this->assertTrue($secondAsset->getFlags()->isAuthRequired());
     }
 

@@ -105,15 +105,17 @@ class AssetResponseTest extends TestCase
     }
 
     /**
-     * Helper method to create native asset JSON data
+     * Helper method to create issued asset JSON data with no contract holdings
      */
-    private function getNativeAssetJson(): array
+    private function getAssetWithoutContractsJson(): array
     {
         return [
             'num_contracts' => 0,
             'contracts_amount' => '0.0000000',
-            'asset_type' => 'native',
-            'paging_token' => 'native',
+            'asset_type' => 'credit_alphanum4',
+            'asset_code' => 'EUR',
+            'asset_issuer' => 'GBVOL67TMUQBGL4TZYNMY3ZQ5WGQYFPFD5VJRWXR72VA33VFNL225PL5',
+            'paging_token' => 'EUR_GBVOL67TMUQBGL4TZYNMY3ZQ5WGQYFPFD5VJRWXR72VA33VFNL225PL5_credit_alphanum4',
             'accounts' => [
                 'authorized' => 50000,
                 'authorized_to_maintain_liabilities' => 5000,
@@ -151,8 +153,12 @@ class AssetResponseTest extends TestCase
         $response = AssetResponse::fromJson($json);
 
         $this->assertEquals('credit_alphanum4', $response->getAssetType());
-        $this->assertEquals('USD', $response->getAssetCode());
-        $this->assertEquals('GBVOL67TMUQBGL4TZYNMY3ZQ5WGQYFPFD5VJRWXR72VA33VFNL225PL5', $response->getAssetIssuer());
+        $this->assertSame('USD', $response->getAssetCode());
+        $this->assertFalse((new \ReflectionMethod($response, 'getAssetCode'))->getReturnType()->allowsNull());
+        $this->assertFalse((new \ReflectionProperty($response, 'assetCode'))->hasDefaultValue());
+        $this->assertSame('GBVOL67TMUQBGL4TZYNMY3ZQ5WGQYFPFD5VJRWXR72VA33VFNL225PL5', $response->getAssetIssuer());
+        $this->assertFalse((new \ReflectionMethod($response, 'getAssetIssuer'))->getReturnType()->allowsNull());
+        $this->assertFalse((new \ReflectionProperty($response, 'assetIssuer'))->hasDefaultValue());
         $this->assertEquals('USD_GBVOL67TMUQBGL4TZYNMY3ZQ5WGQYFPFD5VJRWXR72VA33VFNL225PL5_credit_alphanum4', $response->getPagingToken());
         $this->assertEquals('100000.0000000', $response->getClaimableBalancesAmount());
         $this->assertEquals('250000.0000000', $response->getLiquidityPoolsAmount());
@@ -180,15 +186,17 @@ class AssetResponseTest extends TestCase
         $this->assertEquals(10, $response->getNumContracts());
     }
 
-    public function testAssetResponseFromJsonNative(): void
+    public function testAssetResponseFromJsonWithoutContracts(): void
     {
-        $json = $this->getNativeAssetJson();
+        $json = $this->getAssetWithoutContractsJson();
         $response = AssetResponse::fromJson($json);
 
-        $this->assertEquals('native', $response->getAssetType());
-        $this->assertNull($response->getAssetCode());
-        $this->assertNull($response->getAssetIssuer());
-        $this->assertEquals('native', $response->getPagingToken());
+        $this->assertEquals('credit_alphanum4', $response->getAssetType());
+        $this->assertSame('EUR', $response->getAssetCode());
+        $this->assertSame('GBVOL67TMUQBGL4TZYNMY3ZQ5WGQYFPFD5VJRWXR72VA33VFNL225PL5', $response->getAssetIssuer());
+        $this->assertEquals('EUR_GBVOL67TMUQBGL4TZYNMY3ZQ5WGQYFPFD5VJRWXR72VA33VFNL225PL5_credit_alphanum4', $response->getPagingToken());
+        $this->assertSame(0, $response->getNumContracts());
+        $this->assertSame('0.0000000', $response->getContractsAmount());
         $this->assertEquals('5000000.0000000', $response->getClaimableBalancesAmount());
         $this->assertEquals('10000000.0000000', $response->getLiquidityPoolsAmount());
         $this->assertEquals(1000, $response->getNumClaimableBalances());
@@ -326,49 +334,6 @@ class AssetResponseTest extends TestCase
         $this->assertSame(0, $response->getNumContracts());
         $this->assertSame('0.0000000', $response->getContractsAmount());
         $this->assertNull($response->getContractId());
-    }
-
-    public function testAssetResponseNativeOptionalFields(): void
-    {
-        $minimalNativeJson = [
-            'asset_type' => 'native',
-            'num_contracts' => 0,
-            'contracts_amount' => '0.0000000',
-            'paging_token' => 'native',
-            'accounts' => [
-                'authorized' => 10000,
-                'authorized_to_maintain_liabilities' => 1000,
-                'unauthorized' => 100
-            ],
-            'balances' => [
-                'authorized' => '100000000.0000000',
-                'authorized_to_maintain_liabilities' => '10000000.0000000',
-                'unauthorized' => '1000000.0000000'
-            ],
-            'claimable_balances_amount' => '1000000.0000000',
-            'liquidity_pools_amount' => '2000000.0000000',
-            'num_claimable_balances' => 200,
-            'num_liquidity_pools' => 100,
-            'flags' => [
-                'auth_required' => false,
-                'auth_revocable' => false,
-                'auth_immutable' => false,
-                'auth_clawback_enabled' => false
-            ],
-            '_links' => [
-                'toml' => [
-                    'href' => 'https://stellar.org/.well-known/stellar.toml'
-                ]
-            ]
-        ];
-
-        $response = AssetResponse::fromJson($minimalNativeJson);
-
-        $this->assertEquals('native', $response->getAssetType());
-        $this->assertNull($response->getAssetCode());
-        $this->assertNull($response->getAssetIssuer());
-        $this->assertSame(0, $response->getNumContracts());
-        $this->assertSame('0.0000000', $response->getContractsAmount());
     }
 
     // AssetAccountsResponse Tests
@@ -605,7 +570,7 @@ class AssetResponseTest extends TestCase
     {
         $asset1 = AssetResponse::fromJson($this->getCompleteAssetAlphanum4Json());
         $asset2 = AssetResponse::fromJson($this->getCompleteAssetAlphanum12Json());
-        $asset3 = AssetResponse::fromJson($this->getNativeAssetJson());
+        $asset3 = AssetResponse::fromJson($this->getAssetWithoutContractsJson());
 
         $assets = new AssetsResponse($asset1, $asset2, $asset3);
 
@@ -630,7 +595,7 @@ class AssetResponseTest extends TestCase
         $assets->add($asset2);
         $this->assertEquals(2, $assets->count());
 
-        $asset3 = AssetResponse::fromJson($this->getNativeAssetJson());
+        $asset3 = AssetResponse::fromJson($this->getAssetWithoutContractsJson());
         $assets->add($asset3);
         $this->assertEquals(3, $assets->count());
 
@@ -642,7 +607,7 @@ class AssetResponseTest extends TestCase
     {
         $asset1 = AssetResponse::fromJson($this->getCompleteAssetAlphanum4Json());
         $asset2 = AssetResponse::fromJson($this->getCompleteAssetAlphanum12Json());
-        $asset3 = AssetResponse::fromJson($this->getNativeAssetJson());
+        $asset3 = AssetResponse::fromJson($this->getAssetWithoutContractsJson());
 
         $assets = new AssetsResponse($asset1, $asset2, $asset3);
 
@@ -662,7 +627,7 @@ class AssetResponseTest extends TestCase
     {
         $asset1 = AssetResponse::fromJson($this->getCompleteAssetAlphanum4Json());
         $asset2 = AssetResponse::fromJson($this->getCompleteAssetAlphanum12Json());
-        $asset3 = AssetResponse::fromJson($this->getNativeAssetJson());
+        $asset3 = AssetResponse::fromJson($this->getAssetWithoutContractsJson());
 
         $assets = new AssetsResponse($asset1, $asset2, $asset3);
 
@@ -688,7 +653,7 @@ class AssetResponseTest extends TestCase
                 'records' => [
                     $this->getCompleteAssetAlphanum4Json(),
                     $this->getCompleteAssetAlphanum12Json(),
-                    $this->getNativeAssetJson()
+                    $this->getAssetWithoutContractsJson()
                 ]
             ]
         ];
@@ -704,7 +669,9 @@ class AssetResponseTest extends TestCase
         $this->assertEquals('USD', $assetsArray[0]->getAssetCode());
         $this->assertEquals('credit_alphanum12', $assetsArray[1]->getAssetType());
         $this->assertEquals('LONGASSETCODE', $assetsArray[1]->getAssetCode());
-        $this->assertEquals('native', $assetsArray[2]->getAssetType());
+        $this->assertEquals('credit_alphanum4', $assetsArray[2]->getAssetType());
+        $this->assertSame('EUR', $assetsArray[2]->getAssetCode());
+        $this->assertSame('GBVOL67TMUQBGL4TZYNMY3ZQ5WGQYFPFD5VJRWXR72VA33VFNL225PL5', $assetsArray[2]->getAssetIssuer());
     }
 
     public function testAssetsPageResponseEmpty(): void
@@ -762,7 +729,7 @@ class AssetResponseTest extends TestCase
                 'records' => [
                     $this->getCompleteAssetAlphanum4Json(),
                     $this->getCompleteAssetAlphanum12Json(),
-                    $this->getNativeAssetJson(),
+                    $this->getAssetWithoutContractsJson(),
                     $this->getCompleteAssetAlphanum4Json(),
                     $this->getCompleteAssetAlphanum12Json()
                 ]
@@ -813,14 +780,16 @@ class AssetResponseTest extends TestCase
         $this->assertEquals(5, $asset->getNumContracts());
     }
 
-    public function testAssetResponseNativeIntegration(): void
+    public function testAssetResponseWithoutContractsIntegration(): void
     {
-        $json = $this->getNativeAssetJson();
+        $json = $this->getAssetWithoutContractsJson();
         $asset = AssetResponse::fromJson($json);
 
-        $this->assertEquals('native', $asset->getAssetType());
-        $this->assertNull($asset->getAssetCode());
-        $this->assertNull($asset->getAssetIssuer());
+        $this->assertEquals('credit_alphanum4', $asset->getAssetType());
+        $this->assertSame('EUR', $asset->getAssetCode());
+        $this->assertSame('GBVOL67TMUQBGL4TZYNMY3ZQ5WGQYFPFD5VJRWXR72VA33VFNL225PL5', $asset->getAssetIssuer());
+        $this->assertSame(0, $asset->getNumContracts());
+        $this->assertSame('0.0000000', $asset->getContractsAmount());
 
         $accounts = $asset->getAccounts();
         $this->assertEquals(50000, $accounts->getAuthorized());
@@ -850,7 +819,7 @@ class AssetResponseTest extends TestCase
             ],
             '_embedded' => [
                 'records' => [
-                    $this->getNativeAssetJson(),
+                    $this->getAssetWithoutContractsJson(),
                     $this->getCompleteAssetAlphanum4Json(),
                     $this->getCompleteAssetAlphanum12Json()
                 ]
@@ -863,19 +832,19 @@ class AssetResponseTest extends TestCase
 
         $this->assertEquals(3, $assets->count());
 
-        $nativeAsset = $assetsArray[0];
-        $this->assertEquals('native', $nativeAsset->getAssetType());
-        $this->assertNull($nativeAsset->getAssetCode());
-        $this->assertNull($nativeAsset->getAssetIssuer());
+        $assetWithoutContracts = $assetsArray[0];
+        $this->assertEquals('credit_alphanum4', $assetWithoutContracts->getAssetType());
+        $this->assertSame('EUR', $assetWithoutContracts->getAssetCode());
+        $this->assertSame('GBVOL67TMUQBGL4TZYNMY3ZQ5WGQYFPFD5VJRWXR72VA33VFNL225PL5', $assetWithoutContracts->getAssetIssuer());
 
         $alphanum4Asset = $assetsArray[1];
         $this->assertEquals('credit_alphanum4', $alphanum4Asset->getAssetType());
         $this->assertEquals('USD', $alphanum4Asset->getAssetCode());
-        $this->assertNotNull($alphanum4Asset->getAssetIssuer());
+        $this->assertSame('GBVOL67TMUQBGL4TZYNMY3ZQ5WGQYFPFD5VJRWXR72VA33VFNL225PL5', $alphanum4Asset->getAssetIssuer());
 
         $alphanum12Asset = $assetsArray[2];
         $this->assertEquals('credit_alphanum12', $alphanum12Asset->getAssetType());
         $this->assertEquals('LONGASSETCODE', $alphanum12Asset->getAssetCode());
-        $this->assertNotNull($alphanum12Asset->getAssetIssuer());
+        $this->assertSame('GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7', $alphanum12Asset->getAssetIssuer());
     }
 }
