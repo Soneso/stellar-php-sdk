@@ -637,7 +637,7 @@ foreach ($records as $tx) {
 }
 
 // Next page — all page responses have getNextPage() / getPreviousPage()
-$nextPage = $page->getNextPage();   // returns null if no more pages
+$nextPage = $page->getNextPage();   // empty page after the last record; null when the page has no links or the next link is empty
 $prevPage = $page->getPreviousPage();
 
 // Alternative: manual cursor-based pagination
