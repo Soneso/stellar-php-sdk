@@ -107,4 +107,34 @@ class ClaimableBalancesTest extends TestCase
         $this->assertTrue($response->isSuccessful());
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
     }
+
+    public function testClaimableBalanceFlagsAndLinks(): void
+    {
+        $sourceKeyPair = KeyPair::random();
+        $sourceId = $sourceKeyPair->getAccountId();
+        TestUtils::fundTestAccountAndAwaitVisibility($sourceId, horizon: $this->sdk, useFuturenet: $this->testOn !== 'testnet');
+        $source = $this->sdk->requestAccount($sourceId);
+        $claimant = new Claimant($sourceId, Claimant::predicateUnconditional());
+        $transaction = (new TransactionBuilder($source))
+            ->addOperation((new CreateClaimableBalanceOperationBuilder([$claimant], Asset::native(), '1'))->build())
+            ->build();
+        $transaction->sign($sourceKeyPair, $this->network);
+        $submitted = $this->sdk->submitTransaction($transaction);
+        $this->assertTrue($submitted->isSuccessful());
+        $balanceId = $submitted->getCreatedClaimableBalanceId();
+        $this->assertNotNull($balanceId);
+        $balance = $this->sdk->claimableBalances()->claimableBalance($balanceId);
+        $this->assertFalse($balance->getFlags()->isClawbackEnabled());
+        $this->assertSame($sourceId, $balance->getSponsor());
+        $links = $balance->getLinks();
+        $path = '/claimable_balances/' . $balance->getBalanceId();
+        $this->assertStringEndsWith($path, $links->getSelf()->getHref());
+        $this->assertStringContainsString($path . '/transactions', $links->getTransactions()->getHref());
+        $this->assertStringContainsString($path . '/operations', $links->getOperations()->getHref());
+
+        $claim = (new TransactionBuilder($this->sdk->requestAccount($sourceId)))
+            ->addOperation((new ClaimClaimableBalanceOperationBuilder($balanceId))->build())->build();
+        $claim->sign($sourceKeyPair, $this->network);
+        $this->assertTrue($this->sdk->submitTransaction($claim)->isSuccessful());
+    }
 }

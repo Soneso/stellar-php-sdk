@@ -18,16 +18,16 @@ namespace Soneso\StellarSDK\Responses\Effects;
  */
 class AccountFlagsUpdatedEffectResponse extends EffectResponse
 {
-    private bool $authRequired;
-    private bool $authRevocable;
-    private bool $authImmutable;
+    private ?bool $authRequired = null;
+    private ?bool $authRevocable = null;
+    private ?bool $authImmutable = null;
 
     /**
      * Checks if authorization is required for this account
      *
-     * @return bool True if authorization is required
+     * @return bool|null True if authorization is required, or null when Horizon did not send the flag
      */
-    public function isAuthRequired(): bool
+    public function isAuthRequired(): ?bool
     {
         return $this->authRequired;
     }
@@ -35,9 +35,11 @@ class AccountFlagsUpdatedEffectResponse extends EffectResponse
     /**
      * Checks if authorization can be revoked for this account
      *
-     * @return bool True if authorization is revocable
+     * Horizon v30 does not deliver this flag because ingestion writes a different spelling than its response type reads.
+     *
+     * @return bool|null True if authorization is revocable, or null when Horizon did not send the flag
      */
-    public function isAuthRevocable(): bool
+    public function isAuthRevocable(): ?bool
     {
         return $this->authRevocable;
     }
@@ -45,16 +47,20 @@ class AccountFlagsUpdatedEffectResponse extends EffectResponse
     /**
      * Checks if this account's authorization flags are immutable
      *
-     * @return bool True if flags cannot be changed
+     * @deprecated Horizon's response does not expose the immutable flag.
+     *
+     * @return bool|null True if flags cannot be changed, or null when Horizon did not send the flag
      */
-    public function isAuthImmutable(): bool
+    public function isAuthImmutable(): ?bool
     {
         return $this->authImmutable;
     }
 
     protected function loadFromJson(array $json) : void {
-        if (isset($json['auth_required'])) $this->authRequired = $json['auth_required'];
-        if (isset($json['auth_revocable'])) $this->authRevocable = $json['auth_revocable'];
+        $this->authRequired = array_key_exists('auth_required_flag', $json)
+            ? $json['auth_required_flag'] : ($json['auth_required'] ?? null);
+        $this->authRevocable = array_key_exists('auth_revokable_flag', $json)
+            ? $json['auth_revokable_flag'] : ($json['auth_revocable'] ?? null);
         if (isset($json['auth_immutable'])) $this->authImmutable = $json['auth_immutable'];
         parent::loadFromJson($json);
     }

@@ -9,6 +9,7 @@ namespace Soneso\StellarSDKTests\Unit\Responses;
 use PHPUnit\Framework\TestCase;
 use Soneso\StellarSDK\Memo;
 use Soneso\StellarSDK\Responses\Transaction\SubmitTransactionResponse;
+use Soneso\StellarSDK\Responses\Transaction\SubmitTransactionResponseExtras;
 use Soneso\StellarSDK\Responses\Transaction\TransactionResponse;
 use Soneso\StellarSDK\Responses\Transaction\TransactionsPageResponse;
 use Soneso\StellarSDK\Responses\Transaction\TransactionPreconditionsResponse;
@@ -126,21 +127,21 @@ class TransactionResponseTest extends TestCase
         $this->assertSame($fee[0], $response->getFeeMetaXdr()[0]);
         $this->assertSame($fee[1], $response->getFeeMetaXdr()[1]);
 
-        $empty = TransactionResponse::fromJson(['fee_meta_xdr' => 'AAAAAA==']);
+        $empty = TransactionResponse::fromJson(['fee_charged' => '100', 'max_fee' => '100', 'fee_meta_xdr' => 'AAAAAA==']);
         $this->assertSame('AAAAAA==', $empty->getFeeMetaXdrBase64());
         $this->assertSame([], $empty->getFeeMetaXdr());
         $this->assertSame([], $empty->getFeeMetaXdr());
+
+        $this->assertFalse((new \ReflectionMethod($response, 'getFeeMetaXdr'))->getReturnType()->allowsNull());
     }
 
     public function testAbsentOptionalXdrFields(): void
     {
-        $response = TransactionResponse::fromJson([]);
+        $response = TransactionResponse::fromJson(['fee_charged' => '100', 'max_fee' => '100', 'fee_meta_xdr' => 'AAAAAA==']);
         $this->assertFalse($response->hasResultXdr());
         $this->assertNull($response->getResultMetaXdrBase64());
         $this->assertNull($response->getResultMetaXdr());
-        $this->assertNull($response->getFeeMetaXdrBase64());
-        $this->assertNull($response->getFeeMetaXdr());
-        $submission = SubmitTransactionResponse::fromJson([]);
+        $submission = SubmitTransactionResponse::fromJson(['fee_charged' => '100', 'max_fee' => '100', 'fee_meta_xdr' => 'AAAAAA==']);
         $this->assertFalse($submission->isSuccessful());
         $this->assertNull($submission->getCreatedClaimableBalanceId());
     }
@@ -168,6 +169,9 @@ class TransactionResponseTest extends TestCase
     public function testSubmissionConsumersDecodeResultLazily(): void
     {
         $response = SubmitTransactionResponse::fromJson([
+            'fee_charged' => '100',
+            'max_fee' => '100',
+            'fee_meta_xdr' => 'AAAAAA==',
             'result_xdr' => 'AAAAAAAAAMgAAAAAAAAAAgAAAAAAAAAOAAAAAAAAAAA/DDS/k60NmXHQTMyQ9wVRHIOKrZc0pKL7DXoD/H/omgAAAAAAAAAOAAAAAAAAAAD16n+z3hja6fEq+WzwdQdJAW+8umvwnpAqaeVFaHcdggAAAAA=',
             'result_meta_xdr' => 'AAAnDw==',
         ]);
@@ -180,7 +184,7 @@ class TransactionResponseTest extends TestCase
 
     public function testSubmissionConsumersKeepThrowingForMalformedResult(): void
     {
-        $response = SubmitTransactionResponse::fromJson(['result_xdr' => '***']);
+        $response = SubmitTransactionResponse::fromJson(['fee_charged' => '100', 'max_fee' => '100', 'fee_meta_xdr' => 'AAAAAA==', 'result_xdr' => '***']);
         $this->assertInstanceOf(SubmitTransactionResponse::class, $response);
         $this->assertTrue($response->hasResultXdr());
         foreach (['isSuccessful', 'getCreatedClaimableBalanceId'] as $method) {
@@ -491,7 +495,7 @@ class TransactionResponseTest extends TestCase
         $this->assertNotNull($response->getResultMetaXdr());
         $this->assertEquals($json['result_meta_xdr'], $response->getResultMetaXdrBase64());
         $this->assertEquals($json['fee_meta_xdr'], $response->getFeeMetaXdrBase64());
-        $this->assertNotNull($response->getFeeMetaXdr());
+        $this->assertCount(2, $response->getFeeMetaXdr());
 
         // Test memo
         $memo = $response->getMemo();
@@ -521,6 +525,10 @@ class TransactionResponseTest extends TestCase
         // Test fee-bump transaction fields are null for regular transaction
         $this->assertNull($response->getFeeBumpTransactionResponse());
         $this->assertNull($response->getInnerTransactionResponse());
+
+        $this->assertFalse((new \ReflectionMethod($response, 'getFeeCharged'))->getReturnType()->allowsNull());
+        $this->assertFalse((new \ReflectionMethod($response, 'getMaxFee'))->getReturnType()->allowsNull());
+        $this->assertFalse((new \ReflectionMethod($response, 'getFeeMetaXdrBase64'))->getReturnType()->allowsNull());
     }
 
     public function testGetCreatedClaimableBalanceIdReturnsTheStrkeyAtThePosition(): void
@@ -754,20 +762,22 @@ class TransactionResponseTest extends TestCase
 
         $response = PreconditionsTimeBoundsResponse::fromJson($json);
 
-        $this->assertEquals('0', $response->getMinTime());
+        $this->assertSame('0', $response->getMinTime());
         $this->assertEquals('1720158787', $response->getMaxTime());
+
+        $this->assertFalse((new \ReflectionMethod($response, 'getMinTime'))->getReturnType()->allowsNull());
     }
 
     /**
-     * Test PreconditionsTimeBoundsResponse with null values
+     * Test time bounds with no upper constraint
      */
-    public function testPreconditionsTimeBoundsResponseWithNullValues(): void
+    public function testPreconditionsTimeBoundsResponseWithoutMaximum(): void
     {
-        $json = [];
+        $json = ['min_time' => '0'];
 
         $response = PreconditionsTimeBoundsResponse::fromJson($json);
 
-        $this->assertNull($response->getMinTime());
+        $this->assertSame('0', $response->getMinTime());
         $this->assertNull($response->getMaxTime());
     }
 
@@ -1016,6 +1026,9 @@ class TransactionResponseTest extends TestCase
     public function testTransactionResponseWithMinimalFields(): void
     {
         $json = [
+            'fee_charged' => '0',
+            'max_fee' => '100',
+            'fee_meta_xdr' => 'AAAAAA==',
             'id' => 'minimal_tx',
             'paging_token' => '123',
             'successful' => true,
@@ -1047,8 +1060,8 @@ class TransactionResponseTest extends TestCase
         $this->assertTrue($response->isSuccessful());
         $this->assertEquals('minimal_hash', $response->getHash());
         $this->assertEquals(1, $response->getLedger());
-        $this->assertNull($response->getFeeCharged());
-        $this->assertNull($response->getMaxFee());
+        $this->assertSame('0', $response->getFeeCharged());
+        $this->assertSame('100', $response->getMaxFee());
         $this->assertNull($response->getResultMetaXdr());
         $this->assertInstanceOf(Memo::class, $response->getMemo());
     }
@@ -1059,6 +1072,8 @@ class TransactionResponseTest extends TestCase
     public function testTransactionResponseRejectsFeeMetaCountBeyondRemainingBytes(): void
     {
         $json = [
+            'fee_charged' => '100',
+            'max_fee' => '100',
             'id' => 'fee_meta_tx',
             'hash' => 'fee_meta_hash',
             'fee_meta_xdr' => base64_encode(pack('N', 1)),
@@ -1075,6 +1090,9 @@ class TransactionResponseTest extends TestCase
     public function testTextMemoDecodesNonUtf8MemoBytes(): void
     {
         $json = [
+            'fee_charged' => '100',
+            'max_fee' => '100',
+            'fee_meta_xdr' => 'AAAAAA==',
             'memo_type' => 'text',
             // 28 bytes of 0xFF, base64-encoded.
             'memo_bytes' => '/////////////////////////////////////w==',
@@ -1091,6 +1109,9 @@ class TransactionResponseTest extends TestCase
     public function testTextMemoDecodesMemoBytesWithNulByte(): void
     {
         $json = [
+            'fee_charged' => '100',
+            'max_fee' => '100',
+            'fee_meta_xdr' => 'AAAAAA==',
             'memo_type' => 'text',
             // Raw bytes "a\x00b", base64-encoded.
             'memo_bytes' => 'YQBi',
@@ -1108,6 +1129,9 @@ class TransactionResponseTest extends TestCase
     {
         $utf8Text = "hello caf\xC3\xA9";
         $withBoth = TransactionResponse::fromJson([
+            'fee_charged' => '100',
+            'max_fee' => '100',
+            'fee_meta_xdr' => 'AAAAAA==',
             'memo_type' => 'text',
             'memo_bytes' => 'aGVsbG8gY2Fmw6k=',
             'memo' => $utf8Text,
@@ -1116,6 +1140,9 @@ class TransactionResponseTest extends TestCase
         $this->assertSame($utf8Text, $withBoth->getValue());
 
         $memoOnly = TransactionResponse::fromJson([
+            'fee_charged' => '100',
+            'max_fee' => '100',
+            'fee_meta_xdr' => 'AAAAAA==',
             'memo_type' => 'text',
             'memo' => 'fallback text',
         ])->getMemo();
@@ -1123,6 +1150,9 @@ class TransactionResponseTest extends TestCase
         $this->assertSame('fallback text', $memoOnly->getValue());
 
         $emptyText = TransactionResponse::fromJson([
+            'fee_charged' => '100',
+            'max_fee' => '100',
+            'fee_meta_xdr' => 'AAAAAA==',
             'memo_type' => 'text',
         ])->getMemo();
         $this->assertSame(Memo::MEMO_TYPE_TEXT, $emptyText->getType());
@@ -1134,6 +1164,9 @@ class TransactionResponseTest extends TestCase
         $invalidBase64 = 'not!valid!base64';
         try {
             TransactionResponse::fromJson([
+                'fee_charged' => '100',
+                'max_fee' => '100',
+                'fee_meta_xdr' => 'AAAAAA==',
                 'memo_type' => 'text',
                 'memo_bytes' => $invalidBase64,
                 'memo' => 'ignored',
@@ -1146,6 +1179,9 @@ class TransactionResponseTest extends TestCase
 
         try {
             TransactionResponse::fromJson([
+                'fee_charged' => '100',
+                'max_fee' => '100',
+                'fee_meta_xdr' => 'AAAAAA==',
                 'memo_type' => 'text',
                 'memo_bytes' => 123,
                 'memo' => 'ignored',
@@ -1161,6 +1197,9 @@ class TransactionResponseTest extends TestCase
     {
         // Horizon removes NUL bytes from memo and omits it when nothing is left.
         $json = [
+            'fee_charged' => '100',
+            'max_fee' => '100',
+            'fee_meta_xdr' => 'AAAAAA==',
             'memo_type' => 'text',
             'memo_bytes' => 'AA==',
         ];
@@ -1174,6 +1213,9 @@ class TransactionResponseTest extends TestCase
     public function testTextMemoRejectsMemoBytesOverTextLimit(): void
     {
         $json = [
+            'fee_charged' => '100',
+            'max_fee' => '100',
+            'fee_meta_xdr' => 'AAAAAA==',
             'memo_type' => 'text',
             'memo_bytes' => 'YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE=',
         ];
@@ -1197,6 +1239,9 @@ class TransactionResponseTest extends TestCase
         ];
         foreach ($intCases as $case) {
             $memo = TransactionResponse::fromJson([
+                'fee_charged' => '100',
+                'max_fee' => '100',
+                'fee_meta_xdr' => 'AAAAAA==',
                 'memo_type' => 'id',
                 'memo' => $case['memo'],
             ])->getMemo();
@@ -1205,6 +1250,9 @@ class TransactionResponseTest extends TestCase
         }
 
         $maxUint64 = TransactionResponse::fromJson([
+            'fee_charged' => '100',
+            'max_fee' => '100',
+            'fee_meta_xdr' => 'AAAAAA==',
             'memo_type' => 'id',
             'memo' => '18446744073709551615',
         ])->getMemo();
@@ -1216,6 +1264,9 @@ class TransactionResponseTest extends TestCase
         );
 
         $firstAboveIntMax = TransactionResponse::fromJson([
+            'fee_charged' => '100',
+            'max_fee' => '100',
+            'fee_meta_xdr' => 'AAAAAA==',
             'memo_type' => 'id',
             'memo' => '9223372036854775808',
         ])->getMemo();
@@ -1278,11 +1329,87 @@ class TransactionResponseTest extends TestCase
 
         foreach ($cases as $label => $case) {
             try {
-                TransactionResponse::fromJson($case['json']);
+                TransactionResponse::fromJson($case['json'] + [
+                    'fee_charged' => '100', 'max_fee' => '100', 'fee_meta_xdr' => 'AAAAAA==',
+                ]);
                 $this->fail('Expected InvalidArgumentException for ' . $label);
             } catch (\InvalidArgumentException $e) {
                 $this->assertSame($case['message'], $e->getMessage(), $label);
             }
         }
+    }
+
+    public function testTransactionHorizonMuxedKeys(): void
+    {
+        $json = $this->getMuxedAccountTransactionJson();
+        $muxed = $json['source_account_muxed'];
+        $id = $json['source_account_muxed_id'];
+        unset($json['source_account_muxed'], $json['source_account_muxed_id']);
+        $json['account_muxed'] = $muxed;
+        $json['account_muxed_id'] = $id;
+        foreach ([TransactionResponse::class, SubmitTransactionResponse::class] as $class) {
+            $response = $class::fromJson($json);
+            $this->assertSame($muxed, $response->getSourceAccountMuxed());
+            $this->assertSame($id, $response->getSourceAccountMuxedId());
+            $response = $class::fromJson($json + ['source_account_muxed' => 'legacy', 'source_account_muxed_id' => '1']);
+            $this->assertSame($muxed, $response->getSourceAccountMuxed());
+            $this->assertSame($id, $response->getSourceAccountMuxedId());
+        }
+    }
+
+    public function testTransactionOptionalPreconditions(): void
+    {
+        $json = $this->getCompleteTransactionJson();
+        unset($json['preconditions']);
+        $this->assertNull(TransactionResponse::fromJson($json)->getPreconditions());
+        $json['preconditions'] = null;
+        $this->assertNull(TransactionResponse::fromJson($json)->getPreconditions());
+
+        $json['preconditions'] = ['ledgerbounds' => ['min_ledger' => 100, 'max_ledger' => 200]];
+        $this->assertNull(TransactionResponse::fromJson($json)->getPreconditions()->getTimeBounds());
+    }
+
+    public function testTransactionLinksAreDistinct(): void
+    {
+        $json = $this->getCompleteTransactionJson();
+        $getters = [
+            'account' => 'getAccount', 'ledger' => 'getLedger', 'operations' => 'getOperations',
+            'self' => 'getSelf', 'effects' => 'getEffects', 'precedes' => 'getPrecedes',
+            'succeeds' => 'getSucceeds', 'transaction' => 'getTransaction',
+        ];
+        foreach ($getters as $key => $getter) {
+            $json['_links'][$key] = ['href' => 'https://example.test/' . $key];
+        }
+        $links = TransactionResponse::fromJson($json)->getLinks();
+        foreach ($getters as $key => $getter) {
+            $this->assertSame($json['_links'][$key]['href'], $links->$getter()->getHref());
+            $this->assertFalse((new \ReflectionMethod($links, $getter))->getReturnType()->allowsNull());
+        }
+    }
+
+    public function testInnerTransactionResultCode(): void
+    {
+        foreach ([[], ['inner_transaction' => null], ['inner_transaction' => 'tx_failed']] as $fields) {
+            $response = SubmitTransactionResponseExtras::fromJson([
+                'result_codes' => $fields + ['transaction' => 'tx_fee_bump_inner_failed', 'operations' => ['op_underfunded']],
+            ]);
+            $codes = $response->getResultCodes();
+            $this->assertSame($fields['inner_transaction'] ?? null, $codes->getInnerTransactionResultCode());
+            $this->assertSame('tx_fee_bump_inner_failed', $codes->getTransactionResultCode());
+            $this->assertSame(['op_underfunded'], $codes->getOperationsResultCodes());
+        }
+    }
+
+    public function testTransactionMuxedNullDoesNotUseLegacyAlias(): void
+    {
+        $response = TransactionResponse::fromJson([
+            'fee_charged' => '100',
+            'max_fee' => '100',
+            'fee_meta_xdr' => 'AAAAAA==',
+            'account_muxed' => null, 'account_muxed_id' => null,
+            'source_account_muxed' => 'legacy', 'source_account_muxed_id' => '1',
+        ]);
+        $this->assertNull($response->getSourceAccountMuxed());
+        $this->assertNull($response->getSourceAccountMuxedId());
     }
 }

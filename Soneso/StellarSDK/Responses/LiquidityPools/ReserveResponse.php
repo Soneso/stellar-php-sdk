@@ -21,7 +21,7 @@ use Soneso\StellarSDK\Asset;
 class ReserveResponse
 {
     private string $amount;
-    private Asset $asset;
+    private ?Asset $asset = null;
 
     /**
      * Gets the amount of the asset in this reserve
@@ -36,9 +36,9 @@ class ReserveResponse
     /**
      * Gets the asset type for this reserve
      *
-     * @return Asset The asset object
+     * @return Asset|null The asset, or null when a failed operation cannot identify the reserve
      */
-    public function getAsset(): Asset
+    public function getAsset(): ?Asset
     {
         return $this->asset;
     }

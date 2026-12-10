@@ -21,18 +21,19 @@ namespace Soneso\StellarSDK\Responses\Effects;
  */
 class TrustlineEffectResponse extends EffectResponse
 {
-    private string $limit;
+    private ?string $limit = null;
     private string $assetType;
     private ?string $assetCode = null;
     private ?string $assetIssuer = null;
     private ?string $liquidityPoolId = null;
+    private ?string $trustor = null;
 
     /**
      * Gets the trustline limit
      *
-     * @return string The maximum amount of the asset the account trusts
+     * @return string|null The limit for created, updated and removed trustlines; null for authorization effects
      */
-    public function getLimit(): string
+    public function getLimit(): ?string
     {
         return $this->limit;
     }
@@ -77,12 +78,23 @@ class TrustlineEffectResponse extends EffectResponse
         return $this->liquidityPoolId;
     }
 
+    /**
+     * Gets the trustor Horizon sends on trustline authorization and deauthorization effects
+     *
+     * @return string|null The value reported by Horizon, or null when absent
+     */
+    public function getTrustor(): ?string
+    {
+        return $this->trustor;
+    }
+
     protected function loadFromJson(array $json) : void {
         if (isset($json['limit'])) $this->limit = $json['limit'];
         if (isset($json['asset_type'])) $this->assetType = $json['asset_type'];
         if (isset($json['asset_code'])) $this->assetCode = $json['asset_code'];
         if (isset($json['asset_issuer'])) $this->assetIssuer = $json['asset_issuer'];
         if (isset($json['liquidity_pool_id'])) $this->liquidityPoolId = $json['liquidity_pool_id'];
+        if (isset($json['trustor'])) $this->trustor = $json['trustor'];
         parent::loadFromJson($json);
     }
 

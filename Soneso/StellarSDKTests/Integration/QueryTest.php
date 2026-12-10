@@ -269,6 +269,9 @@ class QueryTest extends TestCase
         $r = round($offerPrice * $offerAmount);
         $this->assertTrue($r == intval($amountBuying));
         $this->assertTrue($offer->getSeller() == $buyerAccountId);
+        $this->assertSame($submitResponse->getLedger(), $offer->getLastModifiedLedger());
+        $this->assertIsString($offer->getLastModifiedTime());
+        $this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/', $offer->getLastModifiedTime());
 
         $offers = $this->sdk->offers()->forBuyingAsset($astroDollar)->execute()->getOffers();
         $this->assertTrue($offers->count() == 1);
@@ -290,6 +293,9 @@ class QueryTest extends TestCase
         $response = $this->sdk->root();
         $this->assertGreaterThan(17, $response->getCurrentProtocolVersion());
         $this->assertGreaterThan(17, $response->getCoreSupportedProtocolVersion());
+        $this->assertIsInt($response->getSupportedProtocolVersion());
+        $this->assertGreaterThan(0, $response->getSupportedProtocolVersion());
+        $this->assertSame($response->getCurrentProtocolVersion(), $response->getProtocolVersion());
         $this->assertMatchesRegularExpression('/^\d+\.\d+\.\d+/', $response->getHorizonVersion());
         $this->asserttrue(str_starts_with($response->getCoreVersion(), "stellar-core"));
         $this->assertGreaterThan(0, $response->getIngestLatestLedger());
@@ -302,6 +308,35 @@ class QueryTest extends TestCase
         } elseif($this->testOn == 'futurenet') {
             $this->assertEquals("Test SDF Future Network ; October 2022", $response->getNetworkPassphrase());
         }
+
+        $links = $response->getLinks();
+        $this->assertNotNull($links);
+        $this->assertNotEmpty($links->getAccount()->getHref());
+        $this->assertNotEmpty($links->getAccounts()->getHref());
+        $this->assertNotEmpty($links->getAccountTransactions()->getHref());
+        $this->assertNotEmpty($links->getClaimableBalances()->getHref());
+        $this->assertNotEmpty($links->getAssets()->getHref());
+        $this->assertNotEmpty($links->getEffects()->getHref());
+        $this->assertNotEmpty($links->getFeeStats()->getHref());
+        $this->assertNotEmpty($links->getFriendbot()->getHref());
+        $this->assertNotEmpty($links->getLedger()->getHref());
+        $this->assertNotEmpty($links->getLedgers()->getHref());
+        $this->assertNotEmpty($links->getLiquidityPools()->getHref());
+        $this->assertNotEmpty($links->getOffer()->getHref());
+        $this->assertNotEmpty($links->getOffers()->getHref());
+        $this->assertNotEmpty($links->getOperation()->getHref());
+        $this->assertNotEmpty($links->getOperations()->getHref());
+        $this->assertNotEmpty($links->getOrderBook()->getHref());
+        $this->assertNotEmpty($links->getPayments()->getHref());
+        $this->assertNotEmpty($links->getSelf()->getHref());
+        $this->assertNotEmpty($links->getStrictReceivePaths()->getHref());
+        $this->assertNotEmpty($links->getStrictSendPaths()->getHref());
+        $this->assertNotEmpty($links->getTradeAggregations()->getHref());
+        $this->assertNotEmpty($links->getTrades()->getHref());
+        $this->assertNotEmpty($links->getTransaction()->getHref());
+        $this->assertNotEmpty($links->getTransactions()->getHref());
+        $this->assertFalse($links->getSelf()->isTemplated());
+        $this->assertTrue($links->getAccount()->isTemplated());
 
     }
 
@@ -380,7 +415,6 @@ class QueryTest extends TestCase
         $count = $prev->getOperations()->count();
         $this->assertEquals($response->getOperations()->toArray()[0]->getOperationId(), $prev->getOperations()->toArray()[$count - 1]->getOperationId());
     }
-
 
     public function testStreamPayments():void {
         if (!function_exists('pcntl_fork')) {

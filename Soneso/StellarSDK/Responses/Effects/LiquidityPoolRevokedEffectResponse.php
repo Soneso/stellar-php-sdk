@@ -7,7 +7,7 @@
 
 namespace Soneso\StellarSDK\Responses\Effects;
 
-use Soneso\StellarSDK\Responses\LiquidityPools\ReserveResponse;
+use Soneso\StellarSDK\Responses\LiquidityPools\RevokedReserveResponse;
 use Soneso\StellarSDK\Responses\LiquidityPools\ReservesResponse;
 
 /**
@@ -40,7 +40,7 @@ class LiquidityPoolRevokedEffectResponse extends EffectResponse
     /**
      * Gets the reserves that were revoked
      *
-     * @return ReservesResponse The revoked reserves
+     * @return ReservesResponse The revoked reserves, containing RevokedReserveResponse records
      */
     public function getReservesRevoked(): ReservesResponse
     {
@@ -69,7 +69,7 @@ class LiquidityPoolRevokedEffectResponse extends EffectResponse
         if (isset($json['reserves_revoked'])) {
             $this->reservesRevoked = new ReservesResponse();
             foreach ($json['reserves_revoked'] as $jsonValue) {
-                $value = ReserveResponse::fromJson($jsonValue);
+                $value = RevokedReserveResponse::fromJson($jsonValue);
                 $this->reservesRevoked->add($value);
             }
         }

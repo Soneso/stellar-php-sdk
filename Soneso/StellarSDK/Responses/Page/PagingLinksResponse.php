@@ -17,8 +17,8 @@ use Soneso\StellarSDK\Responses\Link\LinkResponse;
  *
  * Links provided:
  * - self: URL for the current page
- * - next: URL for the next page (may be null if on last page)
- * - prev: URL for the previous page (may be null if on first page)
+ * - next: URL for the next page
+ * - prev: URL for the previous page, with an empty href for trade aggregations
  *
  * These links include the proper cursor and limit parameters, allowing seamless
  * navigation through result sets without manually constructing URLs. The SDK's
@@ -33,8 +33,8 @@ use Soneso\StellarSDK\Responses\Link\LinkResponse;
 class PagingLinksResponse
 {
     private LinkResponse $self;
-    private ?LinkResponse $next;
-    private ?LinkResponse $prev;
+    private LinkResponse $next;
+    private LinkResponse $prev;
 
     /**
      * Gets the link to the current page
@@ -52,13 +52,11 @@ class PagingLinksResponse
     /**
      * Gets the link to the next page of results
      *
-     * This link points to the next page in the collection. It will be null if the
-     * current page is the last page. The link includes the appropriate cursor value
-     * to fetch the next set of records.
+     * Horizon sends this link on every page; after the last record it leads to an empty page.
      *
-     * @return LinkResponse|null The next page link, or null if on last page
+     * @return LinkResponse The next page link
      */
-    public function getNext(): ?LinkResponse
+    public function getNext(): LinkResponse
     {
         return $this->next;
     }
@@ -66,13 +64,12 @@ class PagingLinksResponse
     /**
      * Gets the link to the previous page of results
      *
-     * This link points to the previous page in the collection. It will be null if the
-     * current page is the first page. The link includes the appropriate cursor value
-     * to fetch the previous set of records.
+     * The link includes the cursor for the previous set of records. Trade
+     * aggregations provide this link with an empty href.
      *
-     * @return LinkResponse|null The previous page link, or null if on first page
+     * @return LinkResponse The previous page link
      */
-    public function getPrev(): ?LinkResponse
+    public function getPrev(): LinkResponse
     {
         return $this->prev;
     }

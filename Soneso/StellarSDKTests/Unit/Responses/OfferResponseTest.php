@@ -116,6 +116,7 @@ class OfferResponseTest extends TestCase
     {
         $json = [
             'id' => '121693057',
+            'last_modified_ledger' => 54321987,
             'paging_token' => '121693057',
             'seller' => 'GCO2IP3MJNUOKS4PUDI4C7LGGMQDJGXG3COYX3WSB4HHNAHKYV5YL3VC',
             'selling' => [
@@ -152,6 +153,8 @@ class OfferResponseTest extends TestCase
         $this->assertEquals(1, $response->getPriceR()->getN());
         $this->assertEquals(2, $response->getPriceR()->getD());
         $this->assertNull($response->getSponsor());
+        $this->assertSame(54321987, $response->getLastModifiedLedger());
+        $this->assertNull($response->getLastModifiedTime());
     }
 
     public function testOfferResponseWithCreditAlphanum4Assets(): void
@@ -169,6 +172,8 @@ class OfferResponseTest extends TestCase
                 'asset_type' => 'native'
             ],
             'amount' => '500.0000000',
+            'last_modified_ledger' => 54321987,
+            'last_modified_time' => '2026-11-20T10:15:30Z',
             'price' => '1.2500000',
             'price_r' => [
                 'n' => 5,
@@ -192,11 +197,27 @@ class OfferResponseTest extends TestCase
         $this->assertEquals('1.2500000', $response->getPrice());
         $this->assertEquals(5, $response->getPriceR()->getN());
         $this->assertEquals(4, $response->getPriceR()->getD());
+        $this->assertSame(54321987, $response->getLastModifiedLedger());
+        $this->assertSame('2026-11-20T10:15:30Z', $response->getLastModifiedTime());
+
+        $this->assertFalse((new \ReflectionMethod($response, 'getLastModifiedLedger'))->getReturnType()->allowsNull());
+    }
+
+    public function testOfferResponseWithUnknownLastModifiedTime(): void
+    {
+        $response = OfferResponse::fromJson([
+            'last_modified_ledger' => 54321987,
+            'last_modified_time' => null
+        ]);
+
+        $this->assertSame(54321987, $response->getLastModifiedLedger());
+        $this->assertNull($response->getLastModifiedTime());
     }
 
     public function testOfferResponseWithCreditAlphanum12Assets(): void
     {
         $json = [
+            'last_modified_ledger' => 54321987,
             'id' => '121693059',
             'paging_token' => '121693059',
             'seller' => 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN',
@@ -239,6 +260,7 @@ class OfferResponseTest extends TestCase
     public function testOfferResponseWithSponsor(): void
     {
         $json = [
+            'last_modified_ledger' => 54321987,
             'id' => '121693060',
             'paging_token' => '121693060',
             'seller' => 'GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7',
@@ -275,6 +297,7 @@ class OfferResponseTest extends TestCase
     public function testOfferResponseWithLargeAmount(): void
     {
         $json = [
+            'last_modified_ledger' => 54321987,
             'id' => '121693061',
             'paging_token' => '121693061',
             'seller' => 'GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7',
@@ -304,6 +327,7 @@ class OfferResponseTest extends TestCase
     public function testOfferResponseWithVerySmallAmount(): void
     {
         $json = [
+            'last_modified_ledger' => 54321987,
             'id' => '121693062',
             'paging_token' => '121693062',
             'seller' => 'GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7',
@@ -333,6 +357,7 @@ class OfferResponseTest extends TestCase
     public function testOfferResponseWithHighPrice(): void
     {
         $json = [
+            'last_modified_ledger' => 54321987,
             'id' => '121693063',
             'paging_token' => '121693063',
             'seller' => 'GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7',
@@ -366,6 +391,7 @@ class OfferResponseTest extends TestCase
     public function testOfferResponseWithVeryLowPrice(): void
     {
         $json = [
+            'last_modified_ledger' => 54321987,
             'id' => '121693064',
             'paging_token' => '121693064',
             'seller' => 'GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7',
@@ -401,6 +427,7 @@ class OfferResponseTest extends TestCase
     public function testOffersResponseCollection(): void
     {
         $offer1 = OfferResponse::fromJson([
+            'last_modified_ledger' => 54321987,
             'id' => '1',
             'paging_token' => '1',
             'seller' => 'GA1',
@@ -416,6 +443,7 @@ class OfferResponseTest extends TestCase
         ]);
 
         $offer2 = OfferResponse::fromJson([
+            'last_modified_ledger' => 54321987,
             'id' => '2',
             'paging_token' => '2',
             'seller' => 'GA2',
@@ -442,6 +470,7 @@ class OfferResponseTest extends TestCase
         $this->assertEquals('2', $array[1]->getOfferId());
 
         $offer3 = OfferResponse::fromJson([
+            'last_modified_ledger' => 54321987,
             'id' => '3',
             'paging_token' => '3',
             'seller' => 'GA3',
@@ -477,6 +506,7 @@ class OfferResponseTest extends TestCase
     public function testOffersResponseIteration(): void
     {
         $offer1 = OfferResponse::fromJson([
+            'last_modified_ledger' => 54321987,
             'id' => '100',
             'paging_token' => '100',
             'seller' => 'GA100',
@@ -492,6 +522,7 @@ class OfferResponseTest extends TestCase
         ]);
 
         $offer2 = OfferResponse::fromJson([
+            'last_modified_ledger' => 54321987,
             'id' => '200',
             'paging_token' => '200',
             'seller' => 'GA200',
@@ -530,6 +561,7 @@ class OfferResponseTest extends TestCase
                 'records' => [
                     [
                         'id' => '121693057',
+                        'last_modified_ledger' => 54321987,
                         'paging_token' => '121693057',
                         'seller' => 'GCO2IP3MJNUOKS4PUDI4C7LGGMQDJGXG3COYX3WSB4HHNAHKYV5YL3VC',
                         'selling' => ['asset_type' => 'native'],
@@ -547,6 +579,7 @@ class OfferResponseTest extends TestCase
                         ]
                     ],
                     [
+                        'last_modified_ledger' => 54321987,
                         'id' => '121693058',
                         'paging_token' => '121693058',
                         'seller' => 'GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7',
@@ -620,6 +653,7 @@ class OfferResponseTest extends TestCase
                 'records' => [
                     [
                         'id' => '121693057',
+                        'last_modified_ledger' => 54321987,
                         'paging_token' => '121693057',
                         'seller' => 'GCO2IP3MJNUOKS4PUDI4C7LGGMQDJGXG3COYX3WSB4HHNAHKYV5YL3VC',
                         'selling' => ['asset_type' => 'native'],
@@ -660,6 +694,7 @@ class OfferResponseTest extends TestCase
             '_embedded' => [
                 'records' => [
                     [
+                        'last_modified_ledger' => 54321987,
                         'id' => '1',
                         'paging_token' => '1',
                         'seller' => 'GA1',
@@ -674,6 +709,7 @@ class OfferResponseTest extends TestCase
                         ]
                     ],
                     [
+                        'last_modified_ledger' => 54321987,
                         'id' => '2',
                         'paging_token' => '2',
                         'seller' => 'GA2',
@@ -692,6 +728,7 @@ class OfferResponseTest extends TestCase
                         ]
                     ],
                     [
+                        'last_modified_ledger' => 54321987,
                         'id' => '3',
                         'paging_token' => '3',
                         'seller' => 'GA3',

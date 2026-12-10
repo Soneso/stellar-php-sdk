@@ -42,7 +42,7 @@ class LedgerResponse extends Response
     private string $hash;
     private ?string $previousHash = null;
     private BigInteger $sequence;
-    private ?int $successfulTransactionCount = null;
+    private int $successfulTransactionCount;
     private ?int $failedTransactionCount = null;
     private int $operationCount;
     private ?int $txSetOperationCount = null;
@@ -109,9 +109,9 @@ class LedgerResponse extends Response
     /**
      * Gets the number of successful transactions in this ledger
      *
-     * @return int|null The count of successful transactions
+     * @return int The count of successful transactions
      */
-    public function getSuccessfulTransactionCount(): ?int
+    public function getSuccessfulTransactionCount(): int
     {
         return $this->successfulTransactionCount;
     }

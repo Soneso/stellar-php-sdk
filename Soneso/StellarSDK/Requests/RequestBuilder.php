@@ -148,10 +148,40 @@ abstract class RequestBuilder
      * @throws HorizonRequestException If the request fails or response cannot be parsed
      */
     public function executeRequest(string $url, string $requestType, ?string $requestMethod = "GET") : Response {
+        return $this->sendRequest($url, $requestType, $requestMethod, RequestBuilder::HEADERS);
+    }
 
+    /**
+     * Posts form fields to Horizon and returns a parsed response object.
+     *
+     * @param string $url The complete request URL
+     * @param string $requestType The expected response type for parsing
+     * @param array<string, string> $formParameters The fields to encode in the request body
+     * @return Response The parsed response object of the specified type
+     * @throws HorizonRequestException If the request fails or response cannot be parsed
+     */
+    protected function executeFormRequest(string $url, string $requestType, array $formParameters): Response {
+        $headers = RequestBuilder::HEADERS;
+        $headers['Content-Type'] = 'application/x-www-form-urlencoded';
+        $body = http_build_query($formParameters, '', '&');
+        return $this->sendRequest($url, $requestType, 'POST', $headers, $body);
+    }
+
+    /**
+     * Sends a request and handles Horizon responses and failures.
+     *
+     * @param string $url The complete request URL
+     * @param string $requestType The expected response type for parsing
+     * @param string|null $requestMethod The HTTP method
+     * @param array<string, string> $headers The request headers
+     * @param string|null $body The request body
+     * @return Response The parsed response object of the specified type
+     * @throws HorizonRequestException If the request fails or response cannot be parsed
+     */
+    private function sendRequest(string $url, string $requestType, ?string $requestMethod, array $headers, ?string $body = null): Response {
         $response = null;
         try {
-            $request = new Request($requestMethod, $url, RequestBuilder::HEADERS);
+            $request = new Request($requestMethod, $url, $headers, $body);
             $response = $this->httpClient->send($request);
         }
         catch (GuzzleException $e) {

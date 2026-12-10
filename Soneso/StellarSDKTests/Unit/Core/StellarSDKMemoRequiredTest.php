@@ -94,7 +94,12 @@ class StellarSDKMemoRequiredTest extends TestCase
             $encodedData[$k] = base64_encode($v);
         }
         return json_encode([
-            '_links' => ['self' => ['href' => 'https://horizon-testnet.stellar.org/accounts/' . $accountId]],
+            '_links' => [
+                'self' => ['href' => 'https://horizon-testnet.stellar.org/accounts/' . $accountId],
+                'payments' => ['href' => 'https://horizon-testnet.stellar.org/accounts/' . $accountId . '/payments'],
+                'trades' => ['href' => 'https://horizon-testnet.stellar.org/accounts/' . $accountId . '/trades'],
+                'data' => ['href' => 'https://horizon-testnet.stellar.org/accounts/' . $accountId . '/data/{key}', 'templated' => true],
+            ],
             'id' => $accountId,
             'account_id' => $accountId,
             'sequence' => '123456789012',
@@ -136,6 +141,9 @@ class StellarSDKMemoRequiredTest extends TestCase
     private function getSampleSubmitTransactionJson(): string
     {
         return json_encode([
+            'fee_charged' => '100',
+            'max_fee' => '100',
+            'fee_meta_xdr' => 'AAAAAA==',
             'hash' => self::TEST_TRANSACTION_HASH,
             'ledger' => 123456,
             'envelope_xdr' => 'AAAAAgAAAAAaZHhEv9fdQe8/WK1IeSdsMkpO1w6GVO7pRIMqFlLAXgAAAGQDHvLTAAABIwAAAAEAAAAAAAAAAAAAAABmh4pDAAAAAQAAABgwLDA3NSUgRGFpbHkgZm9yIEhvbGRlcnMAAAABAAAAAQAAAABDkt3qvAkFIBzwQNUTIuVYO6lakWIP/qYVmqhwqWJiJwAAAAEAAAAALKh2/uxMx/7OQG16N5OsdpWPl0ZGSeDIVpWQqsOV2wIAAAABSFVOAAAAAABiq8tUUivvOui45p7YvZkJysGWP0Yf8WEC8im2+3vr5AAAAABaG1GYAAAAAAAAAAKpYmInAAAAQLmth39Fjo8TC05wn5ZOAw4lou2rkxAaK6k16lHYXlEcsYHZ/d+ga5bCgO9KV/sbKaZAUCC9KvFIplXkXffBxQ0WUsBeAAAAQC2w45T3S24shkJ7uyRl/P5xD86Xfi7qTYxmb8uh8PEcwlb5oqbnJcTlUV2uJs2+gzMlijNtAbrCm6wO+1YsJQ4=',
@@ -270,7 +278,10 @@ class StellarSDKMemoRequiredTest extends TestCase
         $this->assertSame('POST', $request->getMethod());
         $this->assertSame($path, $request->getUri()->getPath());
         parse_str($request->getUri()->getQuery(), $query);
-        $this->assertSame(['tx' => $envelope], $query);
+        $this->assertArrayNotHasKey('tx', $query);
+        $this->assertSame('application/x-www-form-urlencoded', $request->getHeaderLine('Content-Type'));
+        parse_str((string) $request->getBody(), $form);
+        $this->assertSame(['tx' => $envelope], $form);
     }
 
     /**
@@ -395,13 +406,15 @@ class StellarSDKMemoRequiredTest extends TestCase
         $destination = KeyPair::random()->getAccountId();
         // Only the submit response is queued: a lookup would consume it as an account body and fail.
         $sdk = $this->createMockedSdk([$this->submitResponse()]);
+        $transaction = $this->paymentTransaction($source, $destination);
 
         $response = $sdk->submitTransaction(
-            $this->paymentTransaction($source, $destination),
+            $transaction,
             skipMemoRequiredCheck: true
         );
 
         $this->assertSame(self::TEST_TRANSACTION_HASH, $response->getHash());
+        $this->assertOnlySubmission('transactions', $transaction->toEnvelopeXdrBase64());
     }
 
     public function testSubmitTransactionMakesNoLookupWhenMemoPresent(): void
@@ -680,15 +693,17 @@ class StellarSDKMemoRequiredTest extends TestCase
         $source = KeyPair::random()->getAccountId();
         $destination = KeyPair::random()->getAccountId();
         $sdk = $this->createMockedSdk([$this->asyncSubmitResponse()]);
+        $transaction = $this->paymentTransaction($source, $destination);
 
         $response = $sdk->submitAsyncTransaction(
-            $this->paymentTransaction($source, $destination),
+            $transaction,
             skipMemoRequiredCheck: true
         );
 
         $this->assertInstanceOf(SubmitAsyncTransactionResponse::class, $response);
         $this->assertSame(self::TEST_TRANSACTION_HASH, $response->hash);
         $this->assertSame('PENDING', $response->txStatus);
+        $this->assertOnlySubmission('transactions_async', $transaction->toEnvelopeXdrBase64());
     }
 
     public function testSubmitTransactionEnvelopeXdrBase64ThrowsWhenDestinationRequiresMemo(): void

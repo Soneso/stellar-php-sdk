@@ -104,6 +104,9 @@ class AccountResponseTest extends TestCase
             'sponsor' => 'GBVOL67TMUQBGL4TZYNMY3ZQ5WGQYFPFD5VJRWXR72VA33VFNL225PL5',
             'paging_token' => '123456789012',
             '_links' => [
+                'payments' => ['href' => 'https://example.test/accounts/account/payments'],
+                'trades' => ['href' => 'https://example.test/accounts/account/trades'],
+                'data' => ['href' => 'https://example.test/accounts/account/data'],
                 'self' => ['href' => 'https://horizon.stellar.org/accounts/GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7'],
                 'transactions' => ['href' => 'https://horizon.stellar.org/accounts/GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7/transactions'],
                 'operations' => ['href' => 'https://horizon.stellar.org/accounts/GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7/operations'],
@@ -579,6 +582,21 @@ class AccountResponseTest extends TestCase
 
         $this->assertEquals('dGVzdCBkYXRh', $dataValue->getValue());
         $this->assertEquals('test data', $dataValue->getDecodedValue());
+        $this->assertNull($dataValue->getSponsor());
+
+        $constructed = new AccountDataValueResponse('dGVzdCBkYXRh');
+        $this->assertSame('dGVzdCBkYXRh', $constructed->getValue());
+        $this->assertNull($constructed->getSponsor());
+    }
+
+    public function testAccountDataValueResponseWithSponsor(): void
+    {
+        $dataValue = AccountDataValueResponse::fromJson([
+            'value' => 'dGVzdCBkYXRh',
+            'sponsor' => 'GBVKI23OQZCANDUZ2YYHMJJH2PPJZZWHE4PCOQJ7UFGMYPBPZVXCYPW6'
+        ]);
+
+        $this->assertSame('GBVKI23OQZCANDUZ2YYHMJJH2PPJZZWHE4PCOQJ7UFGMYPBPZVXCYPW6', $dataValue->getSponsor());
     }
 
     public function testAccountDataValueResponseEmptyValue(): void
@@ -588,5 +606,42 @@ class AccountResponseTest extends TestCase
         $dataValue = AccountDataValueResponse::fromJson($json);
 
         $this->assertEquals('', $dataValue->getValue());
+    }
+
+    public function testLastModifiedTimeUnavailable(): void
+    {
+        $json = $this->getCompleteAccountJson();
+        unset($json['last_modified_time']);
+        $this->assertNull(AccountResponse::fromJson($json)->getLastModifiedTime());
+        $json['last_modified_time'] = null;
+        $this->assertNull(AccountResponse::fromJson($json)->getLastModifiedTime());
+    }
+
+    public function testAllResourceLinks(): void
+    {
+        $json = $this->getCompleteAccountJson();
+        $json['_links'] = [
+            'effects' => ['href' => 'https://example.test/effects', 'templated' => true],
+            'offers' => ['href' => 'https://example.test/offers', 'templated' => true],
+            'operations' => ['href' => 'https://example.test/operations', 'templated' => true],
+            'self' => ['href' => 'https://example.test/self', 'templated' => true],
+            'transactions' => ['href' => 'https://example.test/transactions', 'templated' => true],
+            'payments' => ['href' => 'https://example.test/payments', 'templated' => true],
+            'trades' => ['href' => 'https://example.test/trades', 'templated' => true],
+            'data' => ['href' => 'https://example.test/data', 'templated' => true],
+        ];
+        $links = AccountResponse::fromJson($json)->getLinks();
+        $this->assertSame('https://example.test/effects', $links->getEffects()->getHref());
+        $this->assertSame('https://example.test/offers', $links->getOffers()->getHref());
+        $this->assertSame('https://example.test/operations', $links->getOperations()->getHref());
+        $this->assertSame('https://example.test/self', $links->getSelf()->getHref());
+        $this->assertSame('https://example.test/transactions', $links->getTransactions()->getHref());
+        $this->assertSame('https://example.test/payments', $links->getPayments()->getHref());
+        $this->assertSame('https://example.test/trades', $links->getTrades()->getHref());
+        $this->assertSame('https://example.test/data', $links->getData()->getHref());
+
+        $this->assertFalse((new \ReflectionMethod($links, 'getPayments'))->getReturnType()->allowsNull());
+        $this->assertFalse((new \ReflectionMethod($links, 'getTrades'))->getReturnType()->allowsNull());
+        $this->assertFalse((new \ReflectionMethod($links, 'getData'))->getReturnType()->allowsNull());
     }
 }

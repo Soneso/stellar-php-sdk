@@ -47,6 +47,8 @@ class OfferResponse extends Response
     private string $amount;
     private string $price;
     private OfferPriceResponse $priceR;
+    private int $lastModifiedLedger;
+    private ?string $lastModifiedTime = null;
     private ?string $sponsor = null;
 
     /**
@@ -140,6 +142,26 @@ class OfferResponse extends Response
     }
 
     /**
+     * Gets the sequence number of the ledger in which the offer was last modified
+     *
+     * @return int The ledger sequence number
+     */
+    public function getLastModifiedLedger(): int
+    {
+        return $this->lastModifiedLedger;
+    }
+
+    /**
+     * Gets the close time of the ledger in which the offer was last modified
+     *
+     * @return string|null The time as an ISO 8601 UTC string, or null if Horizon does not report it
+     */
+    public function getLastModifiedTime(): ?string
+    {
+        return $this->lastModifiedTime;
+    }
+
+    /**
      * Gets the account sponsoring the reserves for this offer
      *
      * @return string|null The sponsor account ID, or null if not sponsored
@@ -172,6 +194,8 @@ class OfferResponse extends Response
         if (isset($json['amount'])) $this->amount = $json['amount'];
         if (isset($json['price'])) $this->price = $json['price'];
         if (isset($json['price_r'])) $this->priceR = OfferPriceResponse::fromJson($json['price_r']);
+        if (isset($json['last_modified_ledger'])) $this->lastModifiedLedger = $json['last_modified_ledger'];
+        if (isset($json['last_modified_time'])) $this->lastModifiedTime = $json['last_modified_time'];
         if (isset($json['sponsor'])) $this->sponsor = $json['sponsor'];
 
     }

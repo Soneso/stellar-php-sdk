@@ -49,7 +49,7 @@ class AccountResponse extends Response implements TransactionBuilderAccount
     private ?string $inflationDestination = null;
     private ?string $homeDomain = null;
     private int $lastModifiedLedger;
-    private string $lastModifiedTime;
+    private ?string $lastModifiedTime = null;
     private AccountThresholdsResponse $thresholds;
     private AccountFlagsResponse $flags;
     private AccountBalancesResponse $balances;
@@ -128,9 +128,9 @@ class AccountResponse extends Response implements TransactionBuilderAccount
     /**
      * Gets the timestamp when this account was last modified
      *
-     * @return string The modification time in ISO 8601 format
+     * @return string|null The modification time in ISO 8601 format, or null when the ledger is unavailable
      */
-    public function getLastModifiedTime() : string {
+    public function getLastModifiedTime() : ?string {
         return $this->lastModifiedTime;
     }
 

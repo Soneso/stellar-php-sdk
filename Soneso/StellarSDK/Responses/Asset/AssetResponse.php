@@ -11,9 +11,9 @@ use Soneso\StellarSDK\Responses\Response;
 /**
  * Represents an asset issued on the Stellar network
  *
- * This response contains comprehensive asset details including asset type, code, and issuer,
- * account statistics, balance distributions, flags, and liquidity pool information. Assets can
- * be native (XLM) or issued by specific accounts. The response includes usage metrics across
+ * This response contains asset details including asset type, code, and issuer,
+ * account statistics, balance distributions, flags, and liquidity pool information. Horizon's
+ * /assets endpoint lists only issued assets. The response includes usage metrics across
  * accounts, claimable balances, liquidity pools, and smart contracts.
  *
  * Key fields:
@@ -25,7 +25,7 @@ use Soneso\StellarSDK\Responses\Response;
  * - Smart contract integration metrics
  *
  * Returned by Horizon endpoints:
- * - GET /assets - List of all assets
+ * - GET /assets - List of all issued assets
  * - GET /assets?asset_code={code}&asset_issuer={issuer} - Specific asset details
  *
  * @package Soneso\StellarSDK\Responses\Asset
@@ -38,8 +38,8 @@ use Soneso\StellarSDK\Responses\Response;
 class AssetResponse extends Response
 {
     private string $assetType;
-    private ?string $assetCode = null;
-    private ?string $assetIssuer = null;
+    private string $assetCode;
+    private string $assetIssuer;
     private string $pagingToken;
     private AssetAccountsResponse $accounts;
     private AssetBalancesResponse $balances;
@@ -47,13 +47,14 @@ class AssetResponse extends Response
     private string $liquidityPoolsAmount;
     private int $numClaimableBalances;
     private int $numLiquidityPools;
-    private ?int $numContracts = null;
-    private ?string $contractsAmount = null;
+    private int $numContracts;
+    private string $contractsAmount;
+    private ?string $contractId = null;
     private AssetFlagsResponse $flags;
     private AssetLinksResponse $links;
 
     /**
-     * Gets the asset type (native, credit_alphanum4, or credit_alphanum12)
+     * Gets the asset type (credit_alphanum4 or credit_alphanum12)
      *
      * @return string The asset type
      */
@@ -63,11 +64,13 @@ class AssetResponse extends Response
     }
 
     /**
-     * Gets the asset code for non-native assets
+     * Gets the asset code
      *
-     * @return string|null The asset code, or null for native assets
+     * Horizon sends the asset code for every asset in /assets.
+     *
+     * @return string The asset code
      */
-    public function getAssetCode(): ?string
+    public function getAssetCode(): string
     {
         return $this->assetCode;
     }
@@ -75,9 +78,11 @@ class AssetResponse extends Response
     /**
      * Gets the account address of the asset issuer
      *
-     * @return string|null The issuer account ID, or null for native assets
+     * Horizon sends the asset issuer for every asset in /assets.
+     *
+     * @return string The issuer account ID
      */
-    public function getAssetIssuer(): ?string
+    public function getAssetIssuer(): string
     {
         return $this->assetIssuer;
     }
@@ -175,9 +180,9 @@ class AssetResponse extends Response
     /**
      * Gets the number of smart contracts holding this asset
      *
-     * @return int|null The count of contracts, or null if not available
+     * @return int The count of contracts
      */
-    public function getNumContracts(): ?int
+    public function getNumContracts(): int
     {
         return $this->numContracts;
     }
@@ -185,10 +190,10 @@ class AssetResponse extends Response
     /**
      * Sets the number of smart contracts holding this asset
      *
-     * @param int|null $numContracts The count of contracts
+     * @param int $numContracts The count of contracts
      * @return void
      */
-    public function setNumContracts(?int $numContracts): void
+    public function setNumContracts(int $numContracts): void
     {
         $this->numContracts = $numContracts;
     }
@@ -196,9 +201,9 @@ class AssetResponse extends Response
     /**
      * Gets the total amount of this asset held in smart contracts
      *
-     * @return string|null The contracts amount, or null if not available
+     * @return string The contracts amount
      */
-    public function getContractsAmount(): ?string
+    public function getContractsAmount(): string
     {
         return $this->contractsAmount;
     }
@@ -206,12 +211,33 @@ class AssetResponse extends Response
     /**
      * Sets the total amount of this asset held in smart contracts
      *
-     * @param string|null $contractsAmount The contracts amount
+     * @param string $contractsAmount The contracts amount
      * @return void
      */
-    public function setContractsAmount(?string $contractsAmount): void
+    public function setContractsAmount(string $contractsAmount): void
     {
         $this->contractsAmount = $contractsAmount;
+    }
+
+    /**
+     * Gets the contract ID of the Stellar Asset Contract of this asset
+     *
+     * @return string|null The contract ID (C-address), or null if not available
+     */
+    public function getContractId(): ?string
+    {
+        return $this->contractId;
+    }
+
+    /**
+     * Sets the contract ID of the Stellar Asset Contract of this asset
+     *
+     * @param string|null $contractId The contract ID (C-address)
+     * @return void
+     */
+    public function setContractId(?string $contractId): void
+    {
+        $this->contractId = $contractId;
     }
 
     protected function loadFromJson(array $json) : void {
@@ -225,6 +251,7 @@ class AssetResponse extends Response
         if (isset($json['claimable_balances_amount'])) $this->claimableBalancesAmount = $json['claimable_balances_amount'];
         if (isset($json['liquidity_pools_amount'])) $this->liquidityPoolsAmount = $json['liquidity_pools_amount'];
         if (isset($json['contracts_amount'])) $this->contractsAmount = $json['contracts_amount'];
+        if (isset($json['contract_id'])) $this->contractId = $json['contract_id'];
         if (isset($json['num_claimable_balances'])) $this->numClaimableBalances = $json['num_claimable_balances'];
         if (isset($json['num_liquidity_pools'])) $this->numLiquidityPools = $json['num_liquidity_pools'];
         if (isset($json['num_contracts'])) $this->numContracts = $json['num_contracts'];

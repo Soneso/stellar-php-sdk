@@ -22,6 +22,7 @@ use Soneso\StellarSDK\ManageSellOfferOperationBuilder;
 use Soneso\StellarSDK\Memo;
 use Soneso\StellarSDK\Network;
 use Soneso\StellarSDK\PaymentOperationBuilder;
+use Soneso\StellarSDK\Responses\Operations\ManageDataOperationResponse;
 use Soneso\StellarSDK\RevokeSponsorshipOperationBuilder;
 use Soneso\StellarSDK\SetOptionsOperationBuilder;
 use Soneso\StellarSDK\StellarSDK;
@@ -103,5 +104,44 @@ class SponsorshipTest extends TestCase
         $response = $this->sdk->submitTransaction($transaction);
         $this->assertTrue($response->isSuccessful());
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
+    }
+
+    public function testSponsoredDataEntryReportsSponsor(): void
+    {
+        $sponsorKeyPair = KeyPair::random();
+        $sponsorId = $sponsorKeyPair->getAccountId();
+        TestUtils::fundTestAccountAndAwaitVisibility($sponsorId, horizon: $this->sdk, useFuturenet: $this->testOn !== 'testnet');
+
+        $accountKeyPair = KeyPair::random();
+        $accountId = $accountKeyPair->getAccountId();
+        TestUtils::fundTestAccountAndAwaitVisibility($accountId, horizon: $this->sdk, useFuturenet: $this->testOn !== 'testnet');
+
+        $dataKey = "sponsoredKey";
+        $dataValue = "sponsoredValue";
+        $beginSponsoringBuilder = new BeginSponsoringFutureReservesOperationBuilder($accountId);
+        $manageDataBuilder = (new ManageDataOperationBuilder($dataKey, $dataValue))->setSourceAccount($accountId);
+        $endSponsorshipBuilder = (new EndSponsoringFutureReservesOperationBuilder())->setSourceAccount($accountId);
+
+        $sponsorAccount = $this->sdk->requestAccount($sponsorId);
+        $transaction = (new TransactionBuilder($sponsorAccount))
+            ->addOperation($beginSponsoringBuilder->build())
+            ->addOperation($manageDataBuilder->build())
+            ->addOperation($endSponsorshipBuilder->build())
+            ->build();
+        $transaction->sign($sponsorKeyPair, $this->network);
+        $transaction->sign($accountKeyPair, $this->network);
+
+        $response = $this->sdk->submitTransaction($transaction);
+        $this->assertTrue($response->isSuccessful());
+
+        $dataResponse = $this->sdk->accounts()->accountData($accountId, $dataKey);
+        $this->assertSame($sponsorId, $dataResponse->getSponsor());
+        $this->assertSame($dataValue, $dataResponse->getDecodedValue());
+        $operations = $this->sdk->operations()->forTransaction($response->getHash())->execute()->getOperations()->toArray();
+        $this->assertCount(3, $operations);
+        $this->assertNull($operations[0]->getSponsor());
+        $this->assertInstanceOf(ManageDataOperationResponse::class, $operations[1]);
+        $this->assertSame($sponsorId, $operations[1]->getSponsor());
+        $this->assertNull($operations[2]->getSponsor());
     }
 }

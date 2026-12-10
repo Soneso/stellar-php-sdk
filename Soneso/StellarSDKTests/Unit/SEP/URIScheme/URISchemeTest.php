@@ -68,6 +68,9 @@ class URISchemeTest extends TestCase
     private function getSampleSubmitTransactionJson(): string
     {
         return (string)json_encode([
+            'fee_charged' => '100',
+            'max_fee' => '100',
+            'fee_meta_xdr' => 'AAAAAA==',
             'hash' => 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2',
             'ledger' => 123456,
             'envelope_xdr' => 'AAAAAgAAAAAaZHhEv9fdQe8/WK1IeSdsMkpO1w6GVO7pRIMqFlLAXgAAAGQDHvLTAAABIwAAAAEAAAAAAAAAAAAAAABmh4pDAAAAAQAAABgwLDA3NSUgRGFpbHkgZm9yIEhvbGRlcnMAAAABAAAAAQAAAABDkt3qvAkFIBzwQNUTIuVYO6lakWIP/qYVmqhwqWJiJwAAAAEAAAAALKh2/uxMx/7OQG16N5OsdpWPl0ZGSeDIVpWQqsOV2wIAAAABSFVOAAAAAABiq8tUUivvOui45p7YvZkJysGWP0Yf8WEC8im2+3vr5AAAAABaG1GYAAAAAAAAAAKpYmInAAAAQLmth39Fjo8TC05wn5ZOAw4lou2rkxAaK6k16lHYXlEcsYHZ/d+ga5bCgO9KV/sbKaZAUCC9KvFIplXkXffBxQ0WUsBeAAAAQC2w45T3S24shkJ7uyRl/P5xD86Xfi7qTYxmb8uh8PEcwlb5oqbnJcTlUV2uJs2+gzMlijNtAbrCm6wO+1YsJQ4=',
@@ -174,10 +177,12 @@ class URISchemeTest extends TestCase
         $this->assertSame('/transactions', $requestUri->getPath());
 
         parse_str($requestUri->getQuery(), $query);
-        $this->assertIsString($query['tx'] ?? null);
+        $this->assertArrayNotHasKey('tx', $query);
+        $this->assertSame('application/x-www-form-urlencoded', $request->getHeaderLine('Content-Type'));
+        parse_str((string) $request->getBody(), $form);
 
         $expectedBase64 = $this->computeExpectedSignedV1EnvelopeBase64(self::TEST_XDR, $signer, $expectedPassphrase);
-        $this->assertSame($expectedBase64, $query['tx']);
+        $this->assertSame(['tx' => $expectedBase64], $form);
     }
 
     // ==================== URIScheme Constructor Tests ====================
@@ -806,7 +811,9 @@ class URISchemeTest extends TestCase
         $this->assertSame('/transactions', $requestUri->getPath());
 
         parse_str($requestUri->getQuery(), $query);
-        $this->assertIsString($query['tx'] ?? null);
+        $this->assertArrayNotHasKey('tx', $query);
+        $this->assertSame('application/x-www-form-urlencoded', $request->getHeaderLine('Content-Type'));
+        parse_str((string) $request->getBody(), $form);
 
         $publicPassphrase = 'Public Global Stellar Network ; September 2015';
         $feeBumpHash = hash(
@@ -820,7 +827,7 @@ class URISchemeTest extends TestCase
             . pack('N', 64)
             . $signer->sign($feeBumpHash);
 
-        $this->assertSame(base64_encode($expectedSignedFeeBump), $query['tx']);
+        $this->assertSame(['tx' => base64_encode($expectedSignedFeeBump)], $form);
     }
 
     public function testGetParameterValueAndSignAndSubmitHandleMissingQueryAndUnparseableUri(): void

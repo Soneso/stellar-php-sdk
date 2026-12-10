@@ -20,6 +20,7 @@ namespace Soneso\StellarSDK\Responses\Effects;
 class ClaimableBalanceSponsorshipCreatedEffectResponse extends EffectResponse
 {
     private string $sponsor;
+    private string $balanceId;
 
     /**
      * Gets the account ID of the sponsor
@@ -32,14 +33,24 @@ class ClaimableBalanceSponsorshipCreatedEffectResponse extends EffectResponse
     }
 
     /**
+     * Gets the balance ID Horizon sends for claimable balance sponsorship changes
+     *
+     * @return string The value reported by Horizon
+     */
+    public function getBalanceId(): string
+    {
+        return $this->balanceId;
+    }
+
+    /**
      * Loads object data from JSON array
      *
      * @param array $json JSON data array
      * @return void
      */
     protected function loadFromJson(array $json) : void {
-
         if (isset($json['sponsor'])) $this->sponsor = $json['sponsor'];
+        if (isset($json['balance_id'])) $this->balanceId = $json['balance_id'];
         parent::loadFromJson($json);
     }
 

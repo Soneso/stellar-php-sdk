@@ -21,6 +21,7 @@ use Soneso\StellarSDK\Responses\Response;
  * - Current protocol version supported by the network
  * - Latest ledger numbers and timestamps for history and ingestion
  * - Elder ledger indicating oldest available historical data
+ * - Links to Horizon endpoints and optional Friendbot service
  *
  * This endpoint is typically the first API call made by clients to verify connectivity,
  * determine network type (mainnet, testnet, etc.), check version compatibility, and assess
@@ -43,9 +44,11 @@ class RootResponse extends Response
     private int $historyElderLedger;
     private int $coreLatestLedger;
     private string $networkPassphrase;
-    private int $protocolVersion;
+    private ?int $protocolVersion = null;
     private int $currentProtocolVersion;
+    private int $supportedProtocolVersion;
     private int $coreSupportedProtocolVersion;
+    private RootLinksResponse $links;
     
 
     /**
@@ -121,12 +124,17 @@ class RootResponse extends Response
     }
 
     /**
-     * Gets the protocol version supported by the network
+     * Gets the current protocol version of the network
      *
+     * Returns Horizon's `protocol_version` when the response carries it, otherwise the
+     * value of `current_protocol_version`.
+     *
+     * @deprecated Use getCurrentProtocolVersion(). Horizon's root response carries
+     *             `current_protocol_version` in place of `protocol_version`.
      * @return int The protocol version number
      */
     public function getProtocolVersion() : int {
-        return $this->protocolVersion;
+        return $this->protocolVersion ?? $this->currentProtocolVersion;
     }
 
     /**
@@ -139,12 +147,31 @@ class RootResponse extends Response
     }
 
     /**
+     * Gets the maximum protocol version this Horizon instance supports
+     *
+     * @return int The supported protocol version
+     */
+    public function getSupportedProtocolVersion() : int {
+        return $this->supportedProtocolVersion;
+    }
+
+    /**
      * Gets the maximum protocol version supported by Stellar Core
      *
      * @return int The core supported protocol version number
      */
     public function getCoreSupportedProtocolVersion() : int {
         return $this->coreSupportedProtocolVersion;
+    }
+
+    /**
+     * Gets the links Horizon sends with the root resource
+     *
+     * @return RootLinksResponse The value reported by Horizon
+     */
+    public function getLinks(): RootLinksResponse
+    {
+        return $this->links;
     }
 
     protected function loadFromJson(array $json) : void {
@@ -158,7 +185,9 @@ class RootResponse extends Response
         if (isset($json['network_passphrase']))$this->networkPassphrase = $json['network_passphrase'];
         if (isset($json['protocol_version'])) $this->protocolVersion = $json['protocol_version'];
         if (isset($json['current_protocol_version'])) $this->currentProtocolVersion = $json['current_protocol_version'];
+        if (isset($json['supported_protocol_version'])) $this->supportedProtocolVersion = $json['supported_protocol_version'];
         if (isset($json['core_supported_protocol_version'])) $this->coreSupportedProtocolVersion = $json['core_supported_protocol_version'];
+        if (isset($json['_links'])) $this->links = RootLinksResponse::fromJson($json['_links']);
         
         parent::loadFromJson($json);
     }

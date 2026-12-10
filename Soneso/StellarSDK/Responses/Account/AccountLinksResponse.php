@@ -21,6 +21,9 @@ use Soneso\StellarSDK\Responses\Link\LinkResponse;
  * - operations: Link to operations involving this account
  * - transactions: Link to transactions submitted by this account
  * - self: Link to this account resource
+ * - payments: Link to payments involving this account
+ * - trades: Link to trades involving this account
+ * - data: Templated link to a data entry on this account
  *
  * This response is included in AccountResponse as part of the account details.
  *
@@ -37,6 +40,9 @@ class AccountLinksResponse
     private LinkResponse $operations;
     private LinkResponse $self;
     private LinkResponse $transactions;
+    private LinkResponse $payments;
+    private LinkResponse $trades;
+    private LinkResponse $data;
 
     /**
      * Gets the link to effects involving this account
@@ -83,6 +89,36 @@ class AccountLinksResponse
         return $this->transactions;
     }
 
+    /**
+     * Gets the payments link Horizon sends with this resource
+     *
+     * @return LinkResponse The value reported by Horizon
+     */
+    public function getPayments(): LinkResponse
+    {
+        return $this->payments;
+    }
+
+    /**
+     * Gets the trades link Horizon sends with this resource
+     *
+     * @return LinkResponse The value reported by Horizon
+     */
+    public function getTrades(): LinkResponse
+    {
+        return $this->trades;
+    }
+
+    /**
+     * Gets the data link Horizon sends with this resource
+     *
+     * @return LinkResponse The value reported by Horizon
+     */
+    public function getData(): LinkResponse
+    {
+        return $this->data;
+    }
+
     protected function loadFromJson(array $json) : void {
 
         if (isset($json['effects'])) $this->effects = LinkResponse::fromJson($json['effects']);
@@ -90,6 +126,9 @@ class AccountLinksResponse
         if (isset($json['operations'])) $this->operations = LinkResponse::fromJson($json['operations']);
         if (isset($json['self'])) $this->self = LinkResponse::fromJson($json['self']);
         if (isset($json['transactions'])) $this->transactions = LinkResponse::fromJson($json['transactions']);
+        if (isset($json['payments'])) $this->payments = LinkResponse::fromJson($json['payments']);
+        if (isset($json['trades'])) $this->trades = LinkResponse::fromJson($json['trades']);
+        if (isset($json['data'])) $this->data = LinkResponse::fromJson($json['data']);
     }
 
     /**

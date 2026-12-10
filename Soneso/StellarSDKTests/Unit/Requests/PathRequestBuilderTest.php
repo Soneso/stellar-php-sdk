@@ -22,11 +22,6 @@ class PathRequestBuilderTest extends TestCase
 {
     private string $pathsPageResponse = <<<JSON
 {
-  "_links": {
-    "self": {
-      "href": "https://horizon-testnet.stellar.org/paths/strict-receive"
-    }
-  },
   "_embedded": {
     "records": [
       {

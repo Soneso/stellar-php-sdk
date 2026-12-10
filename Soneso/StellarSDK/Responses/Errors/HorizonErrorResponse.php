@@ -25,7 +25,8 @@ class HorizonErrorResponse extends Response
     public string $type;
     public string $title;
     public int $status;
-    public string $detail;
+    /** @var string|null Error details, omitted by Horizon for some problem types. */
+    public ?string $detail = null;
     public ?string $instance = null;
     public ?HorizonErrorResponseExtras $extras = null;
     /**
@@ -70,9 +71,9 @@ class HorizonErrorResponse extends Response
     /**
      * Gets details about the error
      *
-     * @return string The error details
+     * @return string|null The error details, or null when Horizon omits them
      */
-    public function getDetail(): string
+    public function getDetail(): ?string
     {
         return $this->detail;
     }

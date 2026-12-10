@@ -19,7 +19,7 @@ namespace Soneso\StellarSDK\Responses\Link;
 class LinkResponse {
 
     private string $href;
-    private bool $templated;
+    private bool $templated = false;
 
     /**
      * Gets the link href URL
@@ -33,7 +33,7 @@ class LinkResponse {
     /**
      * Checks if the link is templated
      *
-     * @return bool True if the href contains URI template variables
+     * @return bool True if the href contains URI template variables; omitted means false in HAL
      */
     public function isTemplated() : bool {
         return $this->templated;

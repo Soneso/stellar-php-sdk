@@ -33,6 +33,7 @@ class ClaimableBalanceResponseTest extends TestCase
     private function getCompleteClaimableBalanceJson(): array
     {
         return [
+            'flags' => ['clawback_enabled' => false],
             'id' => '00000000929b20b72e5890ab51c24f1cc46fa01c4f318d8d33367d24dd614cfdf5491072',
             'asset' => 'native',
             'amount' => '1000.0000000',
@@ -49,6 +50,8 @@ class ClaimableBalanceResponseTest extends TestCase
                 ]
             ],
             '_links' => [
+                'transactions' => ['href' => 'https://example.test/claimable_balances/balance/transactions'],
+                'operations' => ['href' => 'https://example.test/claimable_balances/balance/operations'],
                 'self' => [
                     'href' => 'https://horizon.stellar.org/claimable_balances/00000000929b20b72e5890ab51c24f1cc46fa01c4f318d8d33367d24dd614cfdf5491072'
                 ]
@@ -62,6 +65,7 @@ class ClaimableBalanceResponseTest extends TestCase
     private function getClaimableBalanceWithAlphanum4Json(): array
     {
         return [
+            'flags' => ['clawback_enabled' => false],
             'id' => '00000000178826fbfe339e1f5c53417c6fedfe2c05e8bec14303143ec46b38981b09c3f9',
             'asset' => 'USD:GBVOL67TMUQBGL4TZYNMY3ZQ5WGQYFPFD5VJRWXR72VA33VFNL225PL5',
             'amount' => '500.5000000',
@@ -78,6 +82,8 @@ class ClaimableBalanceResponseTest extends TestCase
                 ]
             ],
             '_links' => [
+                'transactions' => ['href' => 'https://example.test/claimable_balances/balance/transactions'],
+                'operations' => ['href' => 'https://example.test/claimable_balances/balance/operations'],
                 'self' => [
                     'href' => 'https://horizon.stellar.org/claimable_balances/00000000178826fbfe339e1f5c53417c6fedfe2c05e8bec14303143ec46b38981b09c3f9'
                 ]
@@ -91,6 +97,7 @@ class ClaimableBalanceResponseTest extends TestCase
     private function getClaimableBalanceWithAlphanum12Json(): array
     {
         return [
+            'flags' => ['clawback_enabled' => false],
             'id' => '00000000a8e0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8',
             'asset' => 'LONGASSET123:GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7',
             'amount' => '2500.0000000',
@@ -106,6 +113,8 @@ class ClaimableBalanceResponseTest extends TestCase
                 ]
             ],
             '_links' => [
+                'transactions' => ['href' => 'https://example.test/claimable_balances/balance/transactions'],
+                'operations' => ['href' => 'https://example.test/claimable_balances/balance/operations'],
                 'self' => [
                     'href' => 'https://horizon.stellar.org/claimable_balances/00000000a8e0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8'
                 ]
@@ -119,6 +128,7 @@ class ClaimableBalanceResponseTest extends TestCase
     private function getClaimableBalanceWithMultipleClaimantsJson(): array
     {
         return [
+            'flags' => ['clawback_enabled' => false],
             'id' => '00000000b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9',
             'asset' => 'native',
             'amount' => '10000.0000000',
@@ -146,6 +156,8 @@ class ClaimableBalanceResponseTest extends TestCase
                 ]
             ],
             '_links' => [
+                'transactions' => ['href' => 'https://example.test/claimable_balances/balance/transactions'],
+                'operations' => ['href' => 'https://example.test/claimable_balances/balance/operations'],
                 'self' => [
                     'href' => 'https://horizon.stellar.org/claimable_balances/00000000b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9'
                 ]
@@ -159,6 +171,7 @@ class ClaimableBalanceResponseTest extends TestCase
     private function getClaimableBalanceWithoutLastModifiedTimeJson(): array
     {
         return [
+            'flags' => ['clawback_enabled' => false],
             'id' => '00000000c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0',
             'asset' => 'native',
             'amount' => '100.0000000',
@@ -174,6 +187,8 @@ class ClaimableBalanceResponseTest extends TestCase
                 ]
             ],
             '_links' => [
+                'transactions' => ['href' => 'https://example.test/claimable_balances/balance/transactions'],
+                'operations' => ['href' => 'https://example.test/claimable_balances/balance/operations'],
                 'self' => [
                     'href' => 'https://horizon.stellar.org/claimable_balances/00000000c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0'
                 ]
@@ -193,6 +208,7 @@ class ClaimableBalanceResponseTest extends TestCase
         $this->assertEquals('native', $response->getAsset()->getType());
         $this->assertEquals('1000.0000000', $response->getAmount());
         $this->assertEquals('GBVOL67TMUQBGL4TZYNMY3ZQ5WGQYFPFD5VJRWXR72VA33VFNL225PL5', $response->getSponsor());
+        $this->assertFalse((new \ReflectionMethod($response, 'getSponsor'))->getReturnType()->allowsNull());
         $this->assertEquals(123456, $response->getLastModifiedLedger());
         $this->assertEquals('2021-08-04T20:01:00Z', $response->getLastModifiedTime());
         $this->assertEquals('123456-00000000929b20b72e5890ab51c24f1cc46fa01c4f318d8d33367d24dd614cfdf5491072', $response->getPagingToken());
@@ -633,6 +649,8 @@ class ClaimableBalanceResponseTest extends TestCase
     public function testClaimableBalanceLinksResponseFromJson(): void
     {
         $json = [
+            'transactions' => ['href' => 'https://example.test/claimable_balances/balance/transactions'],
+            'operations' => ['href' => 'https://example.test/claimable_balances/balance/operations'],
             'self' => [
                 'href' => 'https://horizon.stellar.org/claimable_balances/00000000929b20b72e5890ab51c24f1cc46fa01c4f318d8d33367d24dd614cfdf5491072'
             ]
@@ -646,6 +664,8 @@ class ClaimableBalanceResponseTest extends TestCase
     public function testClaimableBalanceLinksResponseDifferentUrl(): void
     {
         $json = [
+            'transactions' => ['href' => 'https://example.test/claimable_balances/balance/transactions'],
+            'operations' => ['href' => 'https://example.test/claimable_balances/balance/operations'],
             'self' => [
                 'href' => 'https://horizon-testnet.stellar.org/claimable_balances/test-id'
             ]
@@ -1113,5 +1133,35 @@ class ClaimableBalanceResponseTest extends TestCase
 
         $unconditionalPredicate = $orPredicates[1];
         $this->assertTrue($unconditionalPredicate->getUnconditional());
+    }
+
+    public function testClaimableBalanceFlags(): void
+    {
+        $json = $this->getCompleteClaimableBalanceJson();
+        foreach ([true, false] as $enabled) {
+            $json['flags'] = ['clawback_enabled' => $enabled];
+            $response = ClaimableBalanceResponse::fromJson($json);
+            $this->assertSame($enabled, $response->getFlags()->isClawbackEnabled());
+        }
+
+        $this->assertFalse((new \ReflectionMethod($response->getFlags(), 'isClawbackEnabled'))->getReturnType()->allowsNull());
+        $this->assertFalse((new \ReflectionMethod($response, 'getFlags'))->getReturnType()->allowsNull());
+    }
+
+    public function testAllResourceLinks(): void
+    {
+        $json = $this->getCompleteClaimableBalanceJson();
+        $json['_links'] = [
+            'self' => ['href' => 'https://example.test/self', 'templated' => true],
+            'transactions' => ['href' => 'https://example.test/transactions', 'templated' => true],
+            'operations' => ['href' => 'https://example.test/operations', 'templated' => true],
+        ];
+        $links = ClaimableBalanceResponse::fromJson($json)->getLinks();
+        $this->assertSame('https://example.test/self', $links->getSelf()->getHref());
+        $this->assertSame('https://example.test/transactions', $links->getTransactions()->getHref());
+        $this->assertSame('https://example.test/operations', $links->getOperations()->getHref());
+
+        $this->assertFalse((new \ReflectionMethod($links, 'getTransactions'))->getReturnType()->allowsNull());
+        $this->assertFalse((new \ReflectionMethod($links, 'getOperations'))->getReturnType()->allowsNull());
     }
 }
