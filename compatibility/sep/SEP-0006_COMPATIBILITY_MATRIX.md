@@ -3,8 +3,8 @@
 **Status:** ✅ Supported  
 **SEP Version:** 4.3.0  
 **SEP Status:** Active (Interactive components are deprecated in favor of SEP-24)  
-**SDK Version:** 1.19.0  
-**Generated:** 2026-11-26 14:10 UTC  
+**SDK Version:** 1.20.0  
+**Generated:** 2026-12-10 11:52 UTC  
 **Spec:** [https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0006.md](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0006.md)
 
 ## Overall Coverage

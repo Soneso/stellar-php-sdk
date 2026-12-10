@@ -4,9 +4,9 @@ description: Guides Stellar blockchain development in PHP with the soneso/stella
 license: Apache 2.0
 compatibility: Requires PHP 8.1+, ext-bcmath, ext-gmp, ext-mbstring, ext-sodium, and Composer
 metadata:
-  version: "1.11.0"
-  sdk_version: "1.19.0"
-  last_updated: "2026-11-26"
+  version: "1.12.0"
+  sdk_version: "1.20.0"
+  last_updated: "2026-12-10"
 ---
 
 # Stellar SDK for PHP

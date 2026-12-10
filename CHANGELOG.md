@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.20.0] - 2026-12-10
+
 ### Added
 - `SubmitAsyncTransactionResponse::getErrorResultXdr()` returns the result XDR of an asynchronous submission with status `ERROR`.
 - `HorizonErrorResponseExtras` exposes `getResultCodesInnerTransaction()`, `getDiagnosticEvents()`, `getError()`, `getInvalidField()`, and `getReason()`. `ExtrasResultCodes::getInnerTransactionResultCode()` returns the inner result code of a fee bump transaction.
@@ -25,13 +27,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Some Horizon response getters return non-nullable types because Horizon always sends their values: assets, `AssetResponse::getNumContracts()`, `getContractsAmount()`, `getAssetCode()`, and `getAssetIssuer()`; effects, `SignerEffectResponse::getKey()`, `TrustlineFlagsUpdatedEffectResponse::getTrustor()`, and `getAssetType()` on `TrustlineSponsorshipCreatedEffectResponse`, `TrustlineSponsorshipRemovedEffectResponse`, and `TrustlineSponsorshipUpdatedEffectResponse`; ledgers, `LedgerResponse::getSuccessfulTransactionCount()`; operations, `AllowTrustOperationResponse::getAuthorizeToMaintainLiabilities()`, `getAssetCode()`, `getAssetIssuer()`, `ChangeTrustOperationResponse::getLimit()`, `SetTrustlineFlagsOperationResponse::getAssetCode()`, and `getAssetIssuer()`; paging, `PagingLinksResponse::getNext()` and `getPrev()`; time bounds, `PreconditionsTimeBoundsResponse::getMinTime()`; transactions, `TransactionResponse::getFeeCharged()`, `getMaxFee()`, `getFeeMetaXdrBase64()`, and `getFeeMetaXdr()`. They returned nullable types in 1.19.0, and code that calls them needs no change. `AssetResponse::setNumContracts()` takes `int`, and `setContractsAmount()` takes `string`; a call with null throws a `TypeError`.
-- Breaking: `HorizonErrorResponse::getDetail()` and the public `$detail` property are nullable strings.
-- Breaking: `AccountFlagsUpdatedEffectResponse::isAuthRequired()`, `isAuthRevocable()`, and `isAuthImmutable()` return nullable booleans, null for a flag Horizon does not send. With Horizon 30, `isAuthRevocable()` returns null for every effect.
-- Breaking: `TrustlineEffectResponse::getLimit()`, `AccountResponse::getLastModifiedTime()`, and `LiquidityPoolResponse::getLastModifiedTime()` return nullable strings.
-- Breaking: `PathResponse::getLinks()` and `PageResponse::getLinks()` return nullable link objects.
-- Breaking: `CreateClaimableBalanceOperationResponse::getSponsor()`, `EndSponsoringFutureReservesOperationResponse::getBeginSponsor()`, and `ReserveResponse::getAsset()` return nullable values.
+- `HorizonErrorResponse::getDetail()` and the public `$detail` property are nullable strings.
+- `AccountFlagsUpdatedEffectResponse::isAuthRequired()`, `isAuthRevocable()`, and `isAuthImmutable()` return nullable booleans, null for a flag Horizon does not send. With Horizon 30, `isAuthRevocable()` returns null for every effect.
+- `TrustlineEffectResponse::getLimit()`, `AccountResponse::getLastModifiedTime()`, and `LiquidityPoolResponse::getLastModifiedTime()` return nullable strings.
+- `PathResponse::getLinks()` and `PageResponse::getLinks()` return nullable link objects.
+- `CreateClaimableBalanceOperationResponse::getSponsor()`, `EndSponsoringFutureReservesOperationResponse::getBeginSponsor()`, and `ReserveResponse::getAsset()` return nullable values.
 - Breaking: `SubmitTransactionRequestBuilder::buildUrl()` and `SubmitAsyncTransactionRequestBuilder::buildUrl()` return the URL without the `tx` query parameter. Code that submits with `request($builder->buildUrl())` must call `execute()` instead. In 1.19.0, the URL held `tx`.
 - Breaking: `SubmitTransactionRequestBuilder::execute()` and `SubmitAsyncTransactionRequestBuilder::execute()` send submissions without calling `request()`. A subclass that overrides `request()` to intercept submissions must override `execute()` instead. In 1.19.0, `execute()` called `request()`.
+- The agent skill describes when `getNextPage()` returns an empty page and when it returns null.
 
 ### Deprecated
 - `AccountFlagsUpdatedEffectResponse::isAuthImmutable()`: Horizon's response does not expose the immutable flag.
