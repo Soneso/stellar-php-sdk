@@ -2082,6 +2082,107 @@ class AssembledTransactionTest extends TestCase
         $this->assertSame(0, $mock->count());
     }
 
+    public function testRepeatedSimulateReplacesPreviousResourceFee(): void
+    {
+        $history = [];
+        $first = $this->sorobanData(11085, [self::ZERO_ACCOUNT_ID]);
+        $second = $this->sorobanData(12345, [self::TEST_ACCOUNT_ID]);
+        $mock = new MockHandler([
+            $this->accountResponse(self::TEST_ACCOUNT_ID, 123456789),
+            $this->simulation($first, [$this->authEntry('first')]),
+            $this->simulation($second, [$this->authEntry('second')]),
+        ]);
+
+        $tx = AssembledTransaction::build($this->restoreOptions($mock, $history, new MethodOptions(fee: 250)));
+        $this->assertSame(11335, $tx->tx?->getFee());
+        $this->assertSame($first->toBase64Xdr(), $tx->tx?->getSorobanTransactionData()?->toBase64Xdr());
+
+        $tx->simulate();
+
+        $this->assertSame(['getLedgerEntries', 'simulateTransaction', 'simulateTransaction'],
+            $this->readOnlyRequestMethods($history));
+        $this->assertSame(0, $mock->count());
+        $this->assertSame(12595, $tx->tx?->getFee());
+        $this->assertSame($second->toBase64Xdr(), $tx->tx?->getSorobanTransactionData()?->toBase64Xdr());
+        $this->assertSame([$this->authEntry('second')->toBase64Xdr()], $this->authOf($tx->tx));
+    }
+
+    public function testRepeatedSimulateTreatsSetFeeAsTotalAndSubtractsCoveredResourceFee(): void
+    {
+        $history = [];
+        $mock = new MockHandler([
+            $this->accountResponse(self::TEST_ACCOUNT_ID, 123456789),
+            $this->simulation($this->sorobanData(11000, [self::ZERO_ACCOUNT_ID])),
+            $this->simulation($this->sorobanData(13000, [self::TEST_ACCOUNT_ID])),
+            $this->simulation($this->sorobanData(14000, [self::TEST_ACCOUNT_ID])),
+        ]);
+
+        $tx = AssembledTransaction::build($this->restoreOptions($mock, $history, new MethodOptions()));
+        $this->assertSame(11100, $tx->tx?->getFee());
+
+        $tx->tx?->setFee(15000);
+        $tx->simulate();
+        $this->assertSame(17000, $tx->tx?->getFee());
+
+        $tx->tx?->setFee(500);
+        $tx->simulate();
+        $this->assertSame(14500, $tx->tx?->getFee());
+        $this->assertSame(0, $mock->count());
+    }
+
+    public function testFailedSecondSimulateKeepsFeeAndDataAndThirdSimulateReplacesResourceFee(): void
+    {
+        $history = [];
+        $first = $this->sorobanData(11085, [self::ZERO_ACCOUNT_ID]);
+        $third = $this->sorobanData(13500, [self::TEST_ACCOUNT_ID]);
+        $mock = new MockHandler([
+            $this->accountResponse(self::TEST_ACCOUNT_ID, 123456789),
+            $this->simulation($first, [$this->authEntry('first')]),
+            new Response(200, [], json_encode(['jsonrpc' => '2.0', 'id' => 1,
+                'result' => ['error' => 'HostError: Error(Contract, #1)', 'latestLedger' => 1001]])),
+            $this->simulation($third, [$this->authEntry('third')]),
+        ]);
+
+        $tx = AssembledTransaction::build($this->restoreOptions($mock, $history, new MethodOptions(fee: 250)));
+        $this->assertSame(11335, $tx->tx?->getFee());
+        $this->assertSame($first->toBase64Xdr(), $tx->tx?->getSorobanTransactionData()?->toBase64Xdr());
+
+        $tx->simulate();
+        $this->assertSame(11335, $tx->tx?->getFee());
+        $this->assertSame($first->toBase64Xdr(), $tx->tx?->getSorobanTransactionData()?->toBase64Xdr());
+
+        $tx->simulate();
+        $this->assertSame(['getLedgerEntries', 'simulateTransaction', 'simulateTransaction', 'simulateTransaction'],
+            $this->readOnlyRequestMethods($history));
+        $this->assertSame(0, $mock->count());
+        $this->assertSame(13750, $tx->tx?->getFee());
+        $this->assertSame($third->toBase64Xdr(), $tx->tx?->getSorobanTransactionData()?->toBase64Xdr());
+        $this->assertSame([$this->authEntry('third')->toBase64Xdr()], $this->authOf($tx->tx));
+    }
+
+    public function testAutomaticRestoreSubmitsWithMethodOptionsFeePlusSimulatedResourceFee(): void
+    {
+        $history = [];
+        $restoreData = $this->sorobanData(50, [], [self::TEST_ACCOUNT_ID]);
+        $mock = new MockHandler([
+            $this->accountResponse(self::TEST_ACCOUNT_ID, 123456789),
+            $this->simulation($this->sorobanData(11000, [self::ZERO_ACCOUNT_ID]), [], true),
+            ...$this->restoreResponses(123456789),
+            $this->simulation($this->sorobanData(12000, [self::TEST_ACCOUNT_ID])),
+        ]);
+
+        $tx = AssembledTransaction::build($this->restoreOptions($mock, $history, new MethodOptions(fee: 300)));
+
+        $this->assertSame(['getLedgerEntries', 'simulateTransaction', ...self::RESTORE_REQUESTS, 'simulateTransaction'],
+            $this->readOnlyRequestMethods($history));
+        $this->assertSame(0, $mock->count());
+        $submittedRestore = $this->requestedTransaction($history, 4);
+        $this->assertInstanceOf(RestoreFootprintOperation::class, $submittedRestore->getOperations()[0]);
+        $this->assertSame(350, $submittedRestore->getFee());
+        $this->assertSame($restoreData->toBase64Xdr(), $submittedRestore->getSorobanTransactionData()?->toBase64Xdr());
+        $this->assertSame(12300, $tx->tx?->getFee());
+    }
+
     private function restoreOptions(MockHandler $mock, array &$history, MethodOptions $methodOptions,
                                     string $contractId = self::TEST_CONTRACT_ID,
                                     string $method = 'test'): AssembledTransactionOptions
@@ -2133,7 +2234,7 @@ class AssembledTransactionTest extends TestCase
                 'xdr' => XdrSCVal::forVoid()->toBase64Xdr()]],
         ];
         if ($restorePreamble) {
-            $result['restorePreamble'] = ['transactionData' => $this->createMockTransactionData()->toBase64Xdr(),
+            $result['restorePreamble'] = ['transactionData' => $this->sorobanData(5000, [])->toBase64Xdr(),
                 'minResourceFee' => '5000'];
         }
         return new Response(200, [], json_encode(['jsonrpc' => '2.0', 'id' => 1, 'result' => $result]));
