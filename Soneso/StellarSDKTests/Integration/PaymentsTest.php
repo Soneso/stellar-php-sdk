@@ -138,7 +138,6 @@ class PaymentsTest extends TestCase
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
 
         $txHash = $response->getHash();
-        //print($txHash);
         $trans = $this->sdk->requestTransaction($txHash);
         $this->assertNotNull($trans->getPreconditions());
         $conds = $trans->getPreconditions();
@@ -591,6 +590,12 @@ class PaymentsTest extends TestCase
             ->forSourceAmount("10")
             ->forDestinationAccount($accountEId)
             ->execute();
+        $alternatePaths = $this->sdk->findStrictSendPaths()
+            ->forSourceAsset($iomAsset)
+            ->forSourceAmount("10")
+            ->forDestinationAssets($destinationAssets)
+            ->execute();
+        $this->assertEquals($strictSendPaths->getPaths()->toArray(), $alternatePaths->getPaths()->toArray());
         $this->assertTrue($strictSendPaths->getPaths()->count() > 0);
         $pathArr = array();
         foreach($strictSendPaths->getPaths() as $path) {
@@ -653,6 +658,12 @@ class PaymentsTest extends TestCase
             ->forDestinationAmount("8")
             ->forSourceAssets($sourceAssets)
             ->execute();
+        $alternatePaths = $this->sdk->findStrictReceivePaths()
+            ->forDestinationAsset($moonAsset)
+            ->forDestinationAmount("8")
+            ->forSourceAccount($accountCId)
+            ->execute();
+        $this->assertEquals($strictReceivePaths->getPaths()->toArray(), $alternatePaths->getPaths()->toArray());
         $this->assertTrue($strictReceivePaths->getPaths()->count() > 0);
 
         $pathArr = array();
@@ -872,7 +883,6 @@ class PaymentsTest extends TestCase
         $this->assertNotNull($transactionResponse->getLedger());
         $payments = $this->sdk->payments()->forLedger(strval($transactionResponse->getLedger()))->order("desc")->execute();
         $this->assertTrue($payments->getOperations()->count() > 0);
-
     }
 
     public function testCheckMemoRequirements(): void

@@ -54,16 +54,13 @@ class SEP045Test extends TestCase
     {
         // Step 1: Create and fund test account
         $sourceKeyPair = KeyPair::random();
-        print("Created test account: " . $sourceKeyPair->getAccountId() . PHP_EOL);
 
         // The wasm install and the contract deployment below source from this account through the RPC.
         $rpc = new SorobanServer("https://soroban-testnet.stellar.org");
         TestUtils::fundTestAccountAndAwaitVisibility($sourceKeyPair->getAccountId(), rpc: $rpc);
-        print("Funded test account via Friendbot" . PHP_EOL);
 
         // Step 2: Create signer keypair (used for both constructor and authentication)
         $signerKeyPair = KeyPair::random();
-        print("Created signer keypair: " . $signerKeyPair->getAccountId() . PHP_EOL);
 
         // Step 3: Upload wasm
         $wasmPath = __DIR__ . '/../wasm/sep_45_account.wasm';
@@ -82,7 +79,6 @@ class SEP045Test extends TestCase
         );
 
         $wasmHash = SorobanClient::install($installRequest);
-        print("Uploaded wasm, hash: {$wasmHash}" . PHP_EOL);
 
         // Step 4: Build constructor arguments
         $adminAddress = Address::fromAccountId($sourceKeyPair->getAccountId())->toXdrSCVal();
@@ -100,7 +96,6 @@ class SEP045Test extends TestCase
 
         $client = SorobanClient::deploy($deployRequest);
         $contractId = $client->getContractId();
-        print("Deployed contract ID: {$contractId}" . PHP_EOL);
 
         // Verify contract ID format
         $this->assertStringStartsWith('C', $contractId);
@@ -109,7 +104,6 @@ class SEP045Test extends TestCase
         // Step 6: Test SEP-45 authentication with deployed contract
         $webAuth = WebAuthForContracts::fromDomain("testanchor.stellar.org", Network::testnet());
 
-        print("Authenticating with testanchor.stellar.org..." . PHP_EOL);
         // signatureExpirationLedger will be auto-filled
         $jwt = $webAuth->jwtToken(
             $contractId,
@@ -118,7 +112,6 @@ class SEP045Test extends TestCase
 
         // Success - we received a real JWT token
         $this->assertNotEmpty($jwt);
-        print("Successfully received JWT token" . PHP_EOL);
     }
 
     /**
@@ -139,16 +132,13 @@ class SEP045Test extends TestCase
     {
         // Step 1: Create and fund test account
         $sourceKeyPair = KeyPair::random();
-        print("Created test account: " . $sourceKeyPair->getAccountId() . PHP_EOL);
 
         // The wasm install and the contract deployment below source from this account through the RPC.
         $rpc = new SorobanServer("https://soroban-testnet.stellar.org");
         TestUtils::fundTestAccountAndAwaitVisibility($sourceKeyPair->getAccountId(), rpc: $rpc);
-        print("Funded test account via Friendbot" . PHP_EOL);
 
         // Step 2: Create signer keypair (used for both constructor and authentication)
         $signerKeyPair = KeyPair::random();
-        print("Created signer keypair: " . $signerKeyPair->getAccountId() . PHP_EOL);
 
         // Step 3: Upload wasm
         $wasmPath = __DIR__ . '/../wasm/sep_45_account.wasm';
@@ -167,7 +157,6 @@ class SEP045Test extends TestCase
         );
 
         $wasmHash = SorobanClient::install($installRequest);
-        print("Uploaded wasm, hash: {$wasmHash}" . PHP_EOL);
 
         // Step 4: Build constructor arguments
         $adminAddress = Address::fromAccountId($sourceKeyPair->getAccountId())->toXdrSCVal();
@@ -185,7 +174,6 @@ class SEP045Test extends TestCase
 
         $client = SorobanClient::deploy($deployRequest);
         $contractId = $client->getContractId();
-        print("Deployed contract ID: {$contractId}" . PHP_EOL);
 
         // Verify contract ID format
         $this->assertStringStartsWith('C', $contractId);
@@ -210,7 +198,6 @@ class SEP045Test extends TestCase
             &$callbackInvoked
         ): SorobanAuthorizationEntry {
             $callbackInvoked = true;
-            print("Callback invoked, sending entry to remote signing server..." . PHP_EOL);
 
             // Encode single entry to base64 XDR
             $base64Xdr = $entry->toBase64Xdr();
@@ -232,13 +219,10 @@ class SEP045Test extends TestCase
                 throw new \Exception("Invalid server response: " . $content);
             }
 
-            print("Remote signing server returned signed entry" . PHP_EOL);
-
             // Decode response back to SorobanAuthorizationEntry
             return SorobanAuthorizationEntry::fromBase64Xdr($jsonData['authorization_entry']);
         };
 
-        print("Authenticating with testanchor.stellar.org using client domain: {$clientDomain}..." . PHP_EOL);
         $jwt = $webAuth->jwtToken(
             $contractId,
             [$signerKeyPair],
@@ -249,7 +233,6 @@ class SEP045Test extends TestCase
         // Success - we received a real JWT token
         $this->assertNotEmpty($jwt);
         $this->assertTrue($callbackInvoked, 'Client domain signing callback should have been invoked');
-        print("Successfully received JWT token with client domain support" . PHP_EOL);
     }
 
 }

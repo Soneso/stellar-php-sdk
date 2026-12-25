@@ -8,10 +8,12 @@ namespace Soneso\StellarSDKTests;
 
 use Exception;
 use GuzzleHttp\Exception\GuzzleException;
+use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Soneso\StellarSDK\AbstractTransaction;
 use Soneso\StellarSDK\Responses\Transaction\SubmitTransactionResponse;
+use Soneso\StellarSDK\Soroban\Responses\GetTransactionResponse;
 use Soneso\StellarSDK\Soroban\SorobanServer;
 use Soneso\StellarSDK\StellarSDK;
 use Soneso\StellarSDK\Util\FriendBot;
@@ -22,6 +24,8 @@ use function PHPUnit\Framework\assertEquals;
 
 class TestUtils
 {
+    private const POLL_INTERVAL_SECONDS = 3;
+    private const TRANSACTION_TIMEOUT_SECONDS = 60;
 
     /**
      * Builds a wasm module with custom sections after the supplied header and code sections.
@@ -172,6 +176,35 @@ class TestUtils
             }
             sleep($roundOk ? $confirmationIntervalSeconds : $pollIntervalSeconds);
         }
+    }
+
+    /**
+     * Fails for a failed transaction or when the deadline expires before success.
+     *
+     * @param SorobanServer $server RPC endpoint that received the transaction
+     * @param string $transactionId Submitted transaction hash
+     * @return GetTransactionResponse Confirmed transaction with result and metadata
+     * @throws GuzzleException On transport failure
+     */
+    public static function waitForSuccessfulTransaction(SorobanServer $server, string $transactionId): GetTransactionResponse
+    {
+        $deadline = microtime(true) + self::TRANSACTION_TIMEOUT_SECONDS;
+        do {
+            $response = $server->getTransactionWithTimeout($transactionId, $deadline - microtime(true));
+            Assert::assertNull($response->error, $response->error->message ?? '');
+            Assert::assertNotNull($response->status);
+            if ($response->status === GetTransactionResponse::STATUS_FAILED) {
+                Assert::fail("Transaction $transactionId failed with result XDR $response->resultXdr");
+            }
+            if ($response->status === GetTransactionResponse::STATUS_SUCCESS) {
+                Assert::assertNotNull($response->resultXdr);
+                Assert::assertNotNull($response->resultMetaXdr);
+                return $response;
+            }
+            sleep(self::POLL_INTERVAL_SECONDS);
+            // With less time left, the request itself would time out and hide the last status.
+        } while ($deadline - microtime(true) > self::POLL_INTERVAL_SECONDS);
+        Assert::fail("Transaction $transactionId timed out, last status $response->status");
     }
 
     public static function resultDeAndEncodingTest(TestCase $testCase, AbstractTransaction $transaction, SubmitTransactionResponse $response) {

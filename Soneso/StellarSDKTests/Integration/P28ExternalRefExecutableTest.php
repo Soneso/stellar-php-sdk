@@ -21,7 +21,6 @@ use Soneso\StellarSDK\Xdr\XdrContractDataDurability;
 use Soneso\StellarSDK\Xdr\XdrContractExecutableExternalRef;
 use Soneso\StellarSDK\Xdr\XdrContractExecutableType;
 use Soneso\StellarSDK\Xdr\XdrSCVal;
-use Soneso\StellarSDKTests\PrintLogger;
 use Soneso\StellarSDKTests\TestUtils;
 use Throwable;
 
@@ -72,7 +71,6 @@ class P28ExternalRefExecutableTest extends TestCase
             $this->markTestSkipped("Unsupported testOn value '{$this->testOn}'.");
         }
         $this->server = new SorobanServer($this->rpcUrl);
-        $this->server->setLogger(new PrintLogger());
 
         try {
             $protocolVersion = $this->server->getNetwork()->getProtocolVersion();

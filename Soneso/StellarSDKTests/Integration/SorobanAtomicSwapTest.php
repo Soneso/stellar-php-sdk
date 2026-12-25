@@ -8,7 +8,6 @@ namespace Soneso\StellarSDKTests\Integration;
 
 use PHPUnit\Framework\TestCase;
 use Soneso\StellarSDK\CreateContractWithConstructorHostFunction;
-use Soneso\StellarSDK\Crypto\StrKey;
 use Soneso\StellarSDK\CreateContractHostFunction;
 use Soneso\StellarSDK\Crypto\KeyPair;
 use Soneso\StellarSDK\InvokeContractHostFunction;
@@ -17,13 +16,11 @@ use Soneso\StellarSDK\Network;
 use Soneso\StellarSDK\Soroban\Address;
 use Soneso\StellarSDK\Soroban\Requests\SimulateTransactionRequest;
 use Soneso\StellarSDK\Soroban\SorobanAuthorizationEntry;
-use Soneso\StellarSDK\Soroban\Responses\GetTransactionResponse;
 use Soneso\StellarSDK\Soroban\Responses\SendTransactionResponse;
 use Soneso\StellarSDK\Soroban\SorobanServer;
 use Soneso\StellarSDK\Transaction;
 use Soneso\StellarSDK\TransactionBuilder;
 use Soneso\StellarSDK\UploadContractWasmHostFunction;
-use Soneso\StellarSDKTests\PrintLogger;
 use Soneso\StellarSDKTests\TestUtils;
 use Soneso\StellarSDK\Xdr\XdrInt128Parts;
 use Soneso\StellarSDK\Xdr\XdrSCVal;
@@ -52,17 +49,14 @@ class SorobanAtomicSwapTest extends TestCase
         if ($this->testOn === 'testnet') {
             $this->network = Network::testnet();
             $this->server = new SorobanServer(self::TESTNET_SERVER_URL);
-            $this->server->setLogger(new PrintLogger());
         } elseif ($this->testOn === 'futurenet') {
             $this->network = Network::futurenet();
             $this->server = new SorobanServer(self::FUTURENET_SERVER_URL);
-            $this->server->setLogger(new PrintLogger());
         }
         sleep(5);
     }
 
     public function testAtomicSwap() {
-
 
         $adminKeyPair = KeyPair::random();
         $adminId = $adminKeyPair->getAccountId();
@@ -87,12 +81,7 @@ class SorobanAtomicSwapTest extends TestCase
             useFuturenet: $this->testOn !== 'testnet',
         );
 
-        print("admin: " . $adminKeyPair->getSecretSeed() .  " : " . $adminKeyPair->getAccountId(). PHP_EOL);
-        print("alice: " . $aliceKeyPair->getSecretSeed() .  " : " . $aliceKeyPair->getAccountId(). PHP_EOL);
-        print("bob: " . $bobKeyPair->getSecretSeed() .  " : " . $bobKeyPair->getAccountId(). PHP_EOL);
-
         $atomicSwapContractId = $this->deployContract($this->server,self::SWAP_CONTRACT_PATH, $adminKeyPair);
-        print("atomic swap cid: " . StrKey::encodeContractIdHex($atomicSwapContractId) . PHP_EOL);
 
         $contractInfo = $this->server->loadContractInfoForContractId($atomicSwapContractId);
         $this->assertNotNull($contractInfo);
@@ -106,13 +95,11 @@ class SorobanAtomicSwapTest extends TestCase
 
         $tokenAContractId = $this->deployContract($this->server,self::TOKEN_CONTRACT_PATH, $adminKeyPair,
             constructorArgs: [$adminAddress, $decimal, $tokenName, $tokenSymbol]);
-        print("token a cid: " . StrKey::encodeContractIdHex($tokenAContractId) . PHP_EOL);
 
         $tokenName = XdrSCVal::forString("TokenB");
         $tokenSymbol = XdrSCVal::forString("TokenB");
         $tokenBContractId = $this->deployContract($this->server,self::TOKEN_CONTRACT_PATH, $adminKeyPair,
             constructorArgs: [$adminAddress, $decimal, $tokenName, $tokenSymbol]);
-        print("token b cid: " . StrKey::encodeContractIdHex($tokenBContractId) . PHP_EOL);
 
         $contractInfo = $this->server->loadContractInfoForContractId($tokenBContractId);
         $this->assertNotNull($contractInfo);
@@ -127,7 +114,6 @@ class SorobanAtomicSwapTest extends TestCase
 
         $bobTokenBBalance = $this->balance($this->server, $adminKeyPair, $tokenBContractId, $bobId);
         $this->assertEquals(10000000000000, $bobTokenBBalance);
-
 
         $addressAlice = Address::fromAccountId($aliceId)->toXdrSCVal();
         $addressBob = Address::fromAccountId($bobId)->toXdrSCVal();
@@ -203,10 +189,7 @@ class SorobanAtomicSwapTest extends TestCase
         $this->assertNull($sendResponse->error);
         $this->assertNotEquals(SendTransactionResponse::STATUS_ERROR, $sendResponse->status);
 
-        // poll until status is success or error
-        $statusResponse = $this->pollStatus($this->server, $sendResponse->hash);
-        $this->assertNotNull($statusResponse);
-        $this->assertEquals(GetTransactionResponse::STATUS_SUCCESS, $statusResponse->status);
+        $statusResponse = TestUtils::waitForSuccessfulTransaction($this->server, $sendResponse->hash);
         $this->assertNotNull($statusResponse->getResultValue());
         $result = $statusResponse->getResultValue();
         $this->assertEquals(XdrSCValType::SCV_VOID, $result->type->value);
@@ -232,7 +215,6 @@ class SorobanAtomicSwapTest extends TestCase
         $request = new SimulateTransactionRequest($transaction);
         $simulateResponse = $server->simulateTransaction($request);
 
-
         // set the transaction data + fee and sign
         $transaction->setSorobanTransactionData($simulateResponse->getTransactionData());
         $transaction->addResourceFee($simulateResponse->minResourceFee);
@@ -242,9 +224,7 @@ class SorobanAtomicSwapTest extends TestCase
         $sendResponse = $server->sendTransaction($transaction);
         $this->assertNotEquals(SendTransactionResponse::STATUS_ERROR, $sendResponse->status);
 
-        // poll until status is success or error
-        $statusResponse = $this->pollStatus($server, $sendResponse->hash);
-        $this->assertNotNull($statusResponse);
+        $statusResponse = TestUtils::waitForSuccessfulTransaction($server, $sendResponse->hash);
         $wasmId = $statusResponse->getWasmId();
         $this->assertNotNull($wasmId);
 
@@ -278,9 +258,7 @@ class SorobanAtomicSwapTest extends TestCase
         $sendResponse = $server->sendTransaction($transaction);
         $this->assertNotEquals(SendTransactionResponse::STATUS_ERROR, $sendResponse->status);
 
-        // poll until status is success or error
-        $statusResponse = $this->pollStatus($server, $sendResponse->hash);
-        $this->assertNotNull($statusResponse);
+        $statusResponse = TestUtils::waitForSuccessfulTransaction($server, $sendResponse->hash);
         $contractId = $statusResponse->getCreatedContractId();
         $this->assertNotNull($contractId);
         return $contractId;
@@ -292,7 +270,6 @@ class SorobanAtomicSwapTest extends TestCase
 
         // see https://soroban.stellar.org/docs/reference/interfaces/token-interface
         $submitterId = $submitterKp->getAccountId();
-
 
         $adminAddress = Address::fromAccountId($submitterId)->toXdrSCVal();
         $toAddress = Address::fromAccountId($toAccountId)->toXdrSCVal();
@@ -318,14 +295,11 @@ class SorobanAtomicSwapTest extends TestCase
         $transaction->setSorobanAuth($simulateResponse->getSorobanAuth());
         $transaction->sign($submitterKp, $this->network);
 
-
         // send the transaction
         $sendResponse = $server->sendTransaction($transaction);
         $this->assertNotEquals(SendTransactionResponse::STATUS_ERROR, $sendResponse->status);
 
-        // poll until status is success or error
-        $statusResponse = $this->pollStatus($server, $sendResponse->hash);
-        $this->assertEquals(GetTransactionResponse::STATUS_SUCCESS, $statusResponse->status);
+        TestUtils::waitForSuccessfulTransaction($server, $sendResponse->hash);
     }
 
     private function balance(SorobanServer $server, Keypair $submitterKp, String $contractId, String $accountId) : int
@@ -360,34 +334,11 @@ class SorobanAtomicSwapTest extends TestCase
         $sendResponse = $server->sendTransaction($transaction);
         $this->assertNotEquals(SendTransactionResponse::STATUS_ERROR, $sendResponse->status);
 
-        // poll until status is success or error
-        $statusResponse = $this->pollStatus($server, $sendResponse->hash);
-        $this->assertEquals(GetTransactionResponse::STATUS_SUCCESS, $statusResponse->status);
+        $statusResponse = TestUtils::waitForSuccessfulTransaction($server, $sendResponse->hash);
         $this->assertNotNull($statusResponse->getResultValue());
         $resultVal = $statusResponse->getResultValue();
         $this->assertNotNull($resultVal->getI128());
         return $resultVal->getI128()->lo;
     }
 
-    private function pollStatus(SorobanServer $server, string $transactionId) : ?GetTransactionResponse {
-        $statusResponse = null;
-        $status = GetTransactionResponse::STATUS_NOT_FOUND;
-        $count = 15;
-        while ($status == GetTransactionResponse::STATUS_NOT_FOUND) {
-            sleep(3);
-            $statusResponse = $server->getTransaction($transactionId);
-            $this->assertNull($statusResponse->error);
-            $this->assertNotNull($statusResponse->status);
-            $status = $statusResponse->status;
-            if ($status == GetTransactionResponse::STATUS_FAILED) {
-                $this->assertNotNull($statusResponse->resultXdr);
-            } else if ($status == GetTransactionResponse::STATUS_SUCCESS) {
-                $this->assertNotNull($statusResponse->resultXdr);
-                $this->assertNotNull($statusResponse->resultMetaXdr);
-            }
-            $count -= 1;
-            $this->assertGreaterThan(0, $count);
-        }
-        return $statusResponse;
-    }
 }

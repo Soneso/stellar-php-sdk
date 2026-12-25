@@ -7,7 +7,9 @@
 namespace Soneso\StellarSDKTests\Integration;
 
 use Exception;
+use Soneso\StellarSDKTests\StreamTestHelper;
 use Soneso\StellarSDKTests\TestUtils;
+use Soneso\StellarSDK\Responses\Account\AccountDataValueResponse;
 use phpseclib3\Math\BigInteger;
 use PHPUnit\Framework\TestCase;
 use Soneso\StellarSDK\AccountFlag;
@@ -39,6 +41,10 @@ use function PHPUnit\Framework\assertTrue;
 
 final class AccountTest extends TestCase
 {
+
+    use StreamTestAccounts;
+
+    private const STREAM_KEY = 'stream_test_key';
 
     private string $testOn = 'testnet'; // 'futurenet'
     private Network $network;
@@ -107,7 +113,6 @@ final class AccountTest extends TestCase
         $response = $this->sdk->submitTransaction($transaction);
 
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
-
 
         $this->assertTrue($response->isSuccessful());
 
@@ -448,12 +453,11 @@ final class AccountTest extends TestCase
         } catch (HorizonRequestException $e) {
             $horizonResponse = $e->getHorizonErrorResponse();
             assertNotNull($horizonResponse);
-            print($horizonResponse->title . ':' . $horizonResponse->detail . PHP_EOL);
+            $this->assertSame('Bad Request', $horizonResponse->title);
+            $this->assertSame('The request you sent was invalid in some way.', $horizonResponse->detail);
             $extras = $horizonResponse->getExtrasJson();
-            assertNotNull($extras);
-            foreach ($extras as $key => $value) {
-                print($key . " = " . $value . PHP_EOL);
-            }
+            $this->assertSame('account_id', $extras['invalid_field']);
+            $this->assertSame('Account ID must start with `G` and contain 56 alphanum characters', $extras['reason']);
             $thrown = true;
         }
         assertTrue($thrown);
@@ -535,226 +539,50 @@ final class AccountTest extends TestCase
         $this->assertTrue($thrown);
     }
 
-    public function testStreamAccount(): void {
-        if (!function_exists('pcntl_fork')) {
-            $this->markTestSkipped('pcntl extension required for this test (Unix only).');
-        }
-
-        // Create and fund test account
-        $keyPair = KeyPair::random();
-        $accountId = $keyPair->getAccountId();
-
-        TestUtils::fundTestAccountAndAwaitVisibility(
-            $accountId,
-            horizon: $this->sdk,
-            useFuturenet: $this->testOn !== 'testnet',
-        );
-
-        // Get initial account state
-        $initialAccount = $this->sdk->requestAccount($accountId);
-        $initialSequence = $initialAccount->getSequenceNumber();
-
-        $pid = pcntl_fork();
-
-        if ($pid == 0) {
-            // Child process - stream account changes
-            try {
-                $streamSdk = $this->testOn === 'testnet'
-                    ? StellarSDK::getTestNetInstance()
-                    : StellarSDK::getFutureNetInstance();
-
-                $updateCount = 0;
-
-                $streamSdk->accounts()->streamAccount($accountId, function($account) use ($initialSequence, &$updateCount) {
-                    $updateCount++;
-
-                    // Skip initial state
-                    if ($updateCount == 1) {
-                        return;
-                    }
-
-                    // Check if sequence number increased (transaction processed)
-                    if ($account->getSequenceNumber()->compare($initialSequence) > 0) {
-                        // print("Success" .PHP_EOL);
-                        exit(1); // Success
-                    }
-                });
-            } catch (Exception $e) {
-                exit(0); // Failure
-            }
-        } else {
-            // Parent process - wait for stream to initialize
-            sleep(8);
-
-            // Submit transaction to trigger account update
-            $account = $this->sdk->requestAccount($accountId);
-            $manageDataOp = (new ManageDataOperationBuilder("test_stream", "streaming_test"))->build();
-            $transaction = (new TransactionBuilder($account))
-                ->addOperation($manageDataOp)
-                ->build();
-
-            $transaction->sign($keyPair, $this->network);
-            $response = $this->sdk->submitTransaction($transaction);
-            $this->assertTrue($response->isSuccessful());
-
-            // Wait for child to detect update (max 60 seconds for Horizon polling)
-            $timeout = 60;
-            $elapsed = 0;
-            $status = 0;
-
-            while ($elapsed < $timeout) {
-                $result = pcntl_waitpid($pid, $status, WNOHANG);
-                if ($result > 0) {
-                    break;
-                }
-                sleep(1);
-                $elapsed++;
-            }
-
-            // print("ELAPSED: " . $elapsed . PHP_EOL);
-            if ($elapsed >= $timeout) {
-                posix_kill($pid, SIGKILL);
-                pcntl_waitpid($pid, $status);
-                $this->fail('Stream test timed out - Horizon did not detect account update');
-            }
-
-            $exitStatus = pcntl_wexitstatus($status);
-            $this->assertEquals(1, $exitStatus, 'Stream should have detected account update');
-        }
+    private function setStreamData(KeyPair $key, ?string $value): void
+    {
+        $this->submitStreamOperations($key, (new ManageDataOperationBuilder(self::STREAM_KEY, $value))->build());
     }
 
-    public function testStreamAccountData(): void {
-        if (!function_exists('pcntl_fork')) {
-            $this->markTestSkipped('pcntl extension required for this test (Unix only).');
-        }
-
-        // Create and fund test account
-        $keyPair = KeyPair::random();
-        $accountId = $keyPair->getAccountId();
-
-        TestUtils::fundTestAccountAndAwaitVisibility(
-            $accountId,
-            horizon: $this->sdk,
-            useFuturenet: $this->testOn !== 'testnet',
+    public function testStreamAccount(): void
+    {
+        $key = $this->fundedStreamAccount();
+        $id = $key->getAccountId();
+        $initial = $this->sdk->requestAccount($id)->getSequenceNumber();
+        StreamTestHelper::run(
+            $this->testOn,
+            static fn(StellarSDK $sdk, callable $send) => $sdk->accounts()->streamAccount(
+                $id,
+                static fn($account) => $send($account->getSequenceNumber()->toString()),
+            ),
+            function (callable $read) use ($key, $initial): void {
+                $this->assertSame($initial->toString(), $read('initial account sequence'));
+                $this->setStreamData($key, 'streaming_test');
+                $this->assertSame($initial->add(new BigInteger(1))->toString(), $read('updated account sequence'));
+            },
         );
+    }
 
-        // Load account and create initial data entry
-        $account = $this->sdk->requestAccount($accountId);
-        $dataKey = "stream_test_key";
-        $initialValue = "initial_value";
-
-        $manageDataOp = (new ManageDataOperationBuilder($dataKey, $initialValue))->build();
-        $transaction = (new TransactionBuilder($account))
-            ->addOperation($manageDataOp)
-            ->build();
-
-        $transaction->sign($keyPair, $this->network);
-        $response = $this->sdk->submitTransaction($transaction);
-        $this->assertTrue($response->isSuccessful());
-
-        // Wait for transaction to be processed
-        sleep(5);
-
-        // Verify initial data entry exists
-        $initialData = $this->sdk->accounts()->accountData($accountId, $dataKey);
-        $this->assertEquals($initialValue, $initialData->getDecodedValue());
-
-        $pid = pcntl_fork();
-
-        if ($pid == 0) {
-            // Child process - stream account data changes
-            try {
-                $streamSdk = $this->testOn === 'testnet'
-                    ? StellarSDK::getTestNetInstance()
-                    : StellarSDK::getFutureNetInstance();
-
-                $updateCount = 0;
-                $expectedUpdatedValue = "updated_value";
-
-                $streamSdk->accounts()->streamAccountData($accountId, $dataKey, function($dataResponse) use ($expectedUpdatedValue, &$updateCount) {
-                    $updateCount++;
-
-                    // Validate response type and structure
-                    if (!($dataResponse instanceof \Soneso\StellarSDK\Responses\Account\AccountDataValueResponse)) {
-                        exit(0); // Failure - wrong response type
-                    }
-
-                    // Validate response has value
-                    $value = $dataResponse->getValue();
-                    if (empty($value)) {
-                        exit(0); // Failure - empty value
-                    }
-
-                    // Skip initial state
-                    if ($updateCount == 1) {
-                        return;
-                    }
-
-                    // Check if value was updated to expected value
-                    $decodedValue = $dataResponse->getDecodedValue();
-                    if ($decodedValue === $expectedUpdatedValue) {
-                        // print("Stream detected update: " . $decodedValue . PHP_EOL);
-                        exit(1); // Success
-                    }
-                });
-            } catch (Exception $e) {
-                // print("Stream error: " . $e->getMessage() . PHP_EOL);
-                exit(0); // Failure
-            }
-        } else {
-            // Parent process - wait for stream to initialize
-            sleep(8);
-
-            // Submit transaction to update data entry
-            $account = $this->sdk->requestAccount($accountId);
-            $updatedValue = "updated_value";
-            $updateDataOp = (new ManageDataOperationBuilder($dataKey, $updatedValue))->build();
-            $transaction = (new TransactionBuilder($account))
-                ->addOperation($updateDataOp)
-                ->build();
-
-            $transaction->sign($keyPair, $this->network);
-            $response = $this->sdk->submitTransaction($transaction);
-            $this->assertTrue($response->isSuccessful());
-
-            // Wait for child to detect update (max 60 seconds for Horizon polling)
-            $timeout = 60;
-            $elapsed = 0;
-            $status = 0;
-
-            while ($elapsed < $timeout) {
-                $result = pcntl_waitpid($pid, $status, WNOHANG);
-                if ($result > 0) {
-                    break;
-                }
-                sleep(1);
-                $elapsed++;
-            }
-
-            // print("ELAPSED: " . $elapsed . PHP_EOL);
-            if ($elapsed >= $timeout) {
-                posix_kill($pid, SIGKILL);
-                pcntl_waitpid($pid, $status);
-                $this->fail('Stream test timed out - Horizon did not detect account data update');
-            }
-
-            $exitStatus = pcntl_wexitstatus($status);
-            $this->assertEquals(1, $exitStatus, 'Stream should have detected account data update');
-
-            // Clean up: verify final state and delete data entry
-            $finalData = $this->sdk->accounts()->accountData($accountId, $dataKey);
-            $this->assertEquals($updatedValue, $finalData->getDecodedValue());
-
-            $account = $this->sdk->requestAccount($accountId);
-            $deleteDataOp = (new ManageDataOperationBuilder($dataKey, null))->build();
-            $transaction = (new TransactionBuilder($account))
-                ->addOperation($deleteDataOp)
-                ->build();
-
-            $transaction->sign($keyPair, $this->network);
-            $response = $this->sdk->submitTransaction($transaction);
-            $this->assertTrue($response->isSuccessful());
-        }
+    public function testStreamAccountData(): void
+    {
+        $key = $this->fundedStreamAccount();
+        $id = $key->getAccountId();
+        $this->setStreamData($key, 'initial_value');
+        StreamTestHelper::run(
+            $this->testOn,
+            static fn(StellarSDK $sdk, callable $send) => $sdk->accounts()->streamAccountData(
+                $id,
+                self::STREAM_KEY,
+                static fn(AccountDataValueResponse $data) => $send($data->getDecodedValue()),
+            ),
+            function (callable $read) use ($key): void {
+                $this->assertSame('initial_value', $read('initial account data'));
+                $this->setStreamData($key, 'updated_value');
+                $this->assertSame('updated_value', $read('updated account data'));
+            },
+        );
+        $final = $this->sdk->accounts()->accountData($id, self::STREAM_KEY);
+        $this->assertSame('updated_value', $final->getDecodedValue());
+        $this->setStreamData($key, null);
     }
 }
-

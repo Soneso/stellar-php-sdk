@@ -170,7 +170,6 @@ class TrustTest  extends TestCase
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
 
         $issuerAccount = $this->sdk->requestAccount($issuerAccountId);
-        print($issuerAccountId);
         $this->assertTrue($issuerAccount->getFlags()->isAuthRequired());
         $this->assertTrue($issuerAccount->getFlags()->isAuthRevocable());
         $this->assertFalse($issuerAccount->getFlags()->isAuthImmutable());
@@ -299,7 +298,6 @@ class TrustTest  extends TestCase
         $response = $requestBuilder->execute();
         $this->assertTrue($response->getOffers()->count() == 1);
 
-
         $allowTrustOperation = (new AllowTrustOperationBuilder($trustorAccountId, $astroDollar->getCode(), false, true))->build();
         $transaction = (new TransactionBuilder($issuerAccount))
             ->addOperation($allowTrustOperation)
@@ -325,6 +323,5 @@ class TrustTest  extends TestCase
             $ex = true;
         }
         $this->assertTrue($ex); // not authorized.
-
     }
 }

@@ -6,7 +6,6 @@
 
 namespace Soneso\StellarSDKTests\Integration;
 
-use Exception;
 use GuzzleHttp\Exception\GuzzleException;
 use PHPUnit\Framework\TestCase;
 use Soneso\StellarSDK\Crypto\KeyPair;
@@ -18,9 +17,9 @@ use Soneso\StellarSDK\Soroban\Contract\DeployRequest;
 use Soneso\StellarSDK\Soroban\Contract\InstallRequest;
 use Soneso\StellarSDK\Soroban\Contract\NativeUnionVal;
 use Soneso\StellarSDK\Soroban\Contract\SorobanClient;
+use Soneso\StellarSDK\Soroban\Exceptions\SorobanSignaturesRequiredException;
 use Soneso\StellarSDK\Soroban\SorobanAuthorizationEntry;
 use Soneso\StellarSDK\Soroban\SorobanServer;
-use Soneso\StellarSDKTests\PrintLogger;
 use Soneso\StellarSDKTests\TestUtils;
 use Soneso\StellarSDK\Xdr\XdrInt128Parts;
 use Soneso\StellarSDK\Xdr\XdrInt256Parts;
@@ -69,7 +68,6 @@ class SorobanClientTest  extends TestCase
         // Turn on error reporting
         error_reporting(E_ALL);
         $this->sourceAccountKeyPair = KeyPair::random();
-        print("Signer seed: " . $this->sourceAccountKeyPair->getSecretSeed() . PHP_EOL);
         if ($this->testOn === 'testnet') {
             $this->network = Network::testnet();
         } elseif ($this->testOn === 'futurenet') {
@@ -87,10 +85,8 @@ class SorobanClientTest  extends TestCase
     public function testHelloContract() {
 
         $helloContractWasmHash = $this->installContract(self::HELLO_CONTRACT_PATH);
-        print("Installed hello contract wasm hash: {$helloContractWasmHash}" . PHP_EOL);
 
         $client = $this->deployContract($helloContractWasmHash);
-        print("Deployed hello contract contract id: {$client->getContractId()}" . PHP_EOL);
 
         $methodNames = $client->getMethodNames();
         self::assertCount(1, $methodNames);
@@ -116,10 +112,8 @@ class SorobanClientTest  extends TestCase
     public function testAuthContract()
     {
         $authContractWasmHash = $this->installContract(self::AUTH_CONTRACT_PATH);
-        print("Installed auth contract wasm hash: {$authContractWasmHash}" . PHP_EOL);
 
         $deployedClient = $this->deployContract($authContractWasmHash);
-        print("Deployed auth contract contract id: {$deployedClient->getContractId()}" . PHP_EOL);
 
         // just a small test to check if it can load by contract id
         $rpcUrl = $this->testOn == "testnet" ? self::TESTNET_RPC_URL: self::FUTURENET_RPC_URL;
@@ -128,8 +122,7 @@ class SorobanClientTest  extends TestCase
             contractId: $deployedClient->getContractId(),
             network: $this->network,
             rpcUrl: $rpcUrl,
-            logger: new PrintLogger())
-        );
+        ));
         assertEquals($deployedClient->getContractId(), $client->getContractId());
 
         $methodName = "increment";
@@ -164,8 +157,8 @@ class SorobanClientTest  extends TestCase
         try {
             $client->invokeMethod(name: $methodName, args: $args);
             self::fail("should not reach here!");
-        } catch (Exception $e) {
-            print($e->getMessage() . PHP_EOL);
+        } catch (SorobanSignaturesRequiredException $e) {
+            self::assertStringContainsString('requires signatures from multiple signers', $e->getMessage());
         }
 
         $tx = $client->buildInvokeMethodTx(name: $methodName, args: $args);
@@ -175,16 +168,13 @@ class SorobanClientTest  extends TestCase
         $result = $response->getResultValue();
         assertNotNull($result);
         assertEquals(4, $result->u32);
-
     }
 
     public function testAtomicSwap()
     {
         $swapContractWasmHash = $this->installContract(self::SWAP_CONTRACT_PATH);
-        print("Installed swap contract wasm hash: {$swapContractWasmHash}" . PHP_EOL);
 
         $tokenContractWasmHash = $this->installContract(self::TOKEN_CONTRACT_PATH);
-        print("Installed token contract wasm hash: {$tokenContractWasmHash}" . PHP_EOL);
 
         $adminKeyPair = KeyPair::random();
         $aliceKeyPair = KeyPair::random();
@@ -197,12 +187,7 @@ class SorobanClientTest  extends TestCase
         TestUtils::fundTestAccountAndAwaitVisibility($aliceId, rpc: $this->server, useFuturenet: $useFuturenet);
         TestUtils::fundTestAccountAndAwaitVisibility($bobId, rpc: $this->server, useFuturenet: $useFuturenet);
 
-        print("admin: " . $adminKeyPair->getSecretSeed() .  " : " . $adminKeyPair->getAccountId(). PHP_EOL);
-        print("alice: " . $aliceKeyPair->getSecretSeed() .  " : " . $aliceKeyPair->getAccountId(). PHP_EOL);
-        print("bob: " . $bobKeyPair->getSecretSeed() .  " : " . $bobKeyPair->getAccountId(). PHP_EOL);
-
         $atomicSwapClient = $this->deployContract($swapContractWasmHash);
-        print("Deployed atomic swap contract contract id: {$atomicSwapClient->getContractId()}" . PHP_EOL);
 
         $adminAddress = Address::fromAccountId($adminKeyPair->getAccountId())->toXdrSCVal();
         $tokenName = XdrSCVal::forString("TokenA");
@@ -211,17 +196,14 @@ class SorobanClientTest  extends TestCase
 
         $tokenAClient = $this->deployContract($tokenContractWasmHash, constructorArgs: [$adminAddress, $decimal, $tokenName, $tokenSymbol]);
         $tokenAContractId = $tokenAClient->getContractId();
-        print("Deployed token A contract contract id: {$tokenAContractId}" . PHP_EOL);
 
         $tokenName = XdrSCVal::forString("TokenB");
         $tokenSymbol = XdrSCVal::forString("TokenB");
         $tokenBClient = $this->deployContract($tokenContractWasmHash, constructorArgs: [$adminAddress, $decimal, $tokenName, $tokenSymbol]);
         $tokenBContractId = $tokenBClient->getContractId();
-        print("Deployed token B contract contract id: {$tokenBContractId}" . PHP_EOL);
 
         $this->mint($tokenAClient, $adminKeyPair, $aliceId, 10000000000000);
         $this->mint($tokenBClient, $adminKeyPair, $bobId, 10000000000000);
-        print("Alice and Bob funded");
 
         $aliceTokenABalance = $this->readBalance($aliceId, $tokenAClient);
         $this->assertEquals(10000000000000, $aliceTokenABalance);
@@ -251,12 +233,10 @@ class SorobanClientTest  extends TestCase
         self::assertContains($bobId, $whoElseNeedsToSign);
 
         $tx->signAuthEntries(signerKeyPair: $aliceKeyPair);
-        print("Signed by Alice");
 
         // test signing via callback
         $bobPublicKeyKeyPair = KeyPair::fromAccountId($bobId);
         $tx->signAuthEntries(signerKeyPair: $bobPublicKeyKeyPair, authorizeEntryCallback: function (SorobanAuthorizationEntry $entry, Network $network) use ($bobKeyPair): SorobanAuthorizationEntry  {
-                print("Bob is signing");
                 // You can send it to some other server for signing by encoding it as a base64xdr string
                 $base64Entry = $entry->toBase64Xdr();
                 // send for signing ...
@@ -266,16 +246,13 @@ class SorobanClientTest  extends TestCase
                 $entryToSign->sign($bobKeyPair, $network);
                 // encode as a base64xdr string and send it back
                 $signedBase64Entry = $entryToSign->toBase64Xdr();
-                print("Bob signed");
                 // here you can now decode it and return it
                 return SorobanAuthorizationEntry::fromBase64Xdr($signedBase64Entry);
             },
         );
-        print("Signed by Bob");
         $response = $tx->signAndSend();
         $result = $response->getResultValue();
         $this->assertEquals(XdrSCValType::SCV_VOID, $result->type->value);
-        print("Swap done");
 
         // small spec functions test
         $spec = new ContractSpec($tokenAClient->getSpecEntries());
@@ -481,7 +458,6 @@ class SorobanClientTest  extends TestCase
         $this->assertCount(3, $val->vec); // key + 2 values (a,4)
 
         // Test BigInt functionality for U128
-        print(PHP_EOL . "=== Testing BigInt functionality ===" . PHP_EOL);
         
         // U128 - test with small integer
         $def = XdrSCSpecTypeDef::U128();
@@ -489,7 +465,6 @@ class SorobanClientTest  extends TestCase
         $this->assertEquals(XdrSCValType::SCV_U128, $val->type->value);
         $this->assertEquals(0, $val->u128->hi);
         $this->assertEquals(42, $val->u128->lo);
-        print("✓ U128 with small integer" . PHP_EOL);
         
         // U128 - test with string BigInt
         $bigValue = "340282366920938463463374607431768211455"; // Max U128
@@ -497,7 +472,6 @@ class SorobanClientTest  extends TestCase
         $this->assertEquals(XdrSCValType::SCV_U128, $val->type->value);
         $bigInt = $val->toBigInt();
         $this->assertEquals($bigValue, gmp_strval($bigInt));
-        print("✓ U128 with max value string" . PHP_EOL);
         
         // U128 - test with GMP object
         $gmpValue = gmp_init("123456789012345678901234567890");
@@ -505,7 +479,6 @@ class SorobanClientTest  extends TestCase
         $this->assertEquals(XdrSCValType::SCV_U128, $val->type->value);
         $bigInt = $val->toBigInt();
         $this->assertEquals("123456789012345678901234567890", gmp_strval($bigInt));
-        print("✓ U128 with GMP object" . PHP_EOL);
         
         // I128 - test with negative value
         $def = XdrSCSpecTypeDef::I128();
@@ -513,7 +486,6 @@ class SorobanClientTest  extends TestCase
         $this->assertEquals(XdrSCValType::SCV_I128, $val->type->value);
         $bigInt = $val->toBigInt();
         $this->assertEquals("-12345", gmp_strval($bigInt));
-        print("✓ I128 with negative integer" . PHP_EOL);
         
         // I128 - test with large negative string
         $negativeValue = "-85070591730234615865843651857942052863";
@@ -521,7 +493,6 @@ class SorobanClientTest  extends TestCase
         $this->assertEquals(XdrSCValType::SCV_I128, $val->type->value);
         $bigInt = $val->toBigInt();
         $this->assertEquals($negativeValue, gmp_strval($bigInt));
-        print("✓ I128 with large negative string" . PHP_EOL);
         
         // U256 - test with small integer
         $def = XdrSCSpecTypeDef::U256();
@@ -531,7 +502,6 @@ class SorobanClientTest  extends TestCase
         $this->assertEquals(0, $val->u256->hiLo);
         $this->assertEquals(0, $val->u256->loHi);
         $this->assertEquals(999, $val->u256->loLo);
-        print("✓ U256 with small integer" . PHP_EOL);
         
         // U256 - test with huge string value
         $hugeValue = "99999999999999999999999999999999999999999999999999999999999999999999999999";
@@ -539,7 +509,6 @@ class SorobanClientTest  extends TestCase
         $this->assertEquals(XdrSCValType::SCV_U256, $val->type->value);
         $bigInt = $val->toBigInt();
         $this->assertEquals($hugeValue, gmp_strval($bigInt));
-        print("✓ U256 with huge string value" . PHP_EOL);
         
         // U256 - test with GMP power of 2
         $powerOf2 = gmp_pow(2, 200);
@@ -547,7 +516,6 @@ class SorobanClientTest  extends TestCase
         $this->assertEquals(XdrSCValType::SCV_U256, $val->type->value);
         $bigInt = $val->toBigInt();
         $this->assertEquals(gmp_strval($powerOf2), gmp_strval($bigInt));
-        print("✓ U256 with GMP 2^200" . PHP_EOL);
         
         // I256 - test with negative value
         $def = XdrSCSpecTypeDef::I256();
@@ -555,7 +523,6 @@ class SorobanClientTest  extends TestCase
         $this->assertEquals(XdrSCValType::SCV_I256, $val->type->value);
         $bigInt = $val->toBigInt();
         $this->assertEquals("-999999", gmp_strval($bigInt));
-        print("✓ I256 with negative integer" . PHP_EOL);
         
         // I256 - test with large negative GMP
         $largeNegative = gmp_neg(gmp_pow(2, 200));
@@ -563,7 +530,6 @@ class SorobanClientTest  extends TestCase
         $this->assertEquals(XdrSCValType::SCV_I256, $val->type->value);
         $bigInt = $val->toBigInt();
         $this->assertEquals(gmp_strval($largeNegative), gmp_strval($bigInt));
-        print("✓ I256 with negative GMP 2^200" . PHP_EOL);
         
         // Test backward compatibility with XdrUInt128Parts
         $def = XdrSCSpecTypeDef::U128();
@@ -572,7 +538,6 @@ class SorobanClientTest  extends TestCase
         $this->assertEquals(XdrSCValType::SCV_U128, $val->type->value);
         $this->assertEquals(12345, $val->u128->hi);
         $this->assertEquals(67890, $val->u128->lo);
-        print("✓ Backward compatibility with XdrUInt128Parts" . PHP_EOL);
         
         // Test backward compatibility with XdrInt256Parts
         $def = XdrSCSpecTypeDef::I256();
@@ -583,7 +548,6 @@ class SorobanClientTest  extends TestCase
         $this->assertEquals(2, $val->i256->hiLo);
         $this->assertEquals(3, $val->i256->loHi);
         $this->assertEquals(4, $val->i256->loLo);
-        print("✓ Backward compatibility with XdrInt256Parts" . PHP_EOL);
         
         // Test roundtrip conversion
         $def = XdrSCSpecTypeDef::U128();
@@ -591,7 +555,6 @@ class SorobanClientTest  extends TestCase
         $val = $spec->nativeToXdrSCVal($originalValue, $def);
         $roundtrip = $val->toBigInt();
         $this->assertEquals($originalValue, gmp_strval($roundtrip));
-        print("✓ Roundtrip conversion for U128" . PHP_EOL);
         
         // Test error handling - this should work now with BigInt support
         $def = XdrSCSpecTypeDef::I128();
@@ -600,9 +563,7 @@ class SorobanClientTest  extends TestCase
         $this->assertEquals(XdrSCValType::SCV_I128, $val->type->value);
         $bigInt = $val->toBigInt();
         $this->assertEquals($largeStringValue, gmp_strval($bigInt));
-        print("✓ Large string values now work with BigInt support" . PHP_EOL);
         
-        print("=== All BigInt tests passed! ===" . PHP_EOL);
     }
 
     /**
@@ -617,7 +578,6 @@ class SorobanClientTest  extends TestCase
             rpcUrl: $rpcUrl,
             network: $this->network,
             sourceAccountKeyPair: $this->sourceAccountKeyPair,
-            logger: new PrintLogger()
         );
 
         return SorobanClient::install($installRequest);
@@ -637,7 +597,6 @@ class SorobanClientTest  extends TestCase
             sourceAccountKeyPair: $this->sourceAccountKeyPair,
             wasmHash: $wasmHash,
             constructorArgs: $constructorArgs,
-            logger: new PrintLogger()
         );
         return SorobanClient::deploy($deployRequest);
     }
@@ -648,10 +607,8 @@ class SorobanClientTest  extends TestCase
      */
     public function testHelloContractWithContractSpec() {
         $helloContractWasmHash = $this->installContract(self::HELLO_CONTRACT_PATH);
-        print("Installed hello contract wasm hash: {$helloContractWasmHash}" . PHP_EOL);
 
         $client = $this->deployContract($helloContractWasmHash);
-        print("Deployed hello contract contract id: {$client->getContractId()}" . PHP_EOL);
 
         $methodNames = $client->getMethodNames();
         self::assertCount(1, $methodNames);
@@ -662,12 +619,12 @@ class SorobanClientTest  extends TestCase
         
         // Demonstrate ContractSpec capabilities
         $functions = $contractSpec->funcs();
-        print("Contract functions: " . implode(", ", array_map(fn($f) => $f->name, $functions)) . PHP_EOL);
+        self::assertSame(["hello"], array_map(static fn($function) => $function->name, $functions));
         
         $helloFunc = $contractSpec->getFunc("hello");
         assertNotNull($helloFunc);
         assertEquals("hello", $helloFunc->name);
-        print("Found hello function with " . count($helloFunc->inputs) . " inputs" . PHP_EOL);
+        self::assertCount(1, $helloFunc->inputs);
         
         // Convert arguments using ContractSpec - this is the key improvement!
         // Instead of: [XdrSCVal::forSymbol("Maria")]
@@ -682,7 +639,6 @@ class SorobanClientTest  extends TestCase
         $resultValue = $result->vec[0]->sym . ", " . $result->vec[1]->sym;
         assertEquals("Hello, Maria", $resultValue);
         
-        print("✓ Hello contract test with ContractSpec passed!" . PHP_EOL);
     }
 
     /**
@@ -691,10 +647,8 @@ class SorobanClientTest  extends TestCase
      */
     public function testHelloContractWithBinding() {
         $helloContractWasmHash = $this->installContract(self::HELLO_CONTRACT_PATH);
-        print("Installed hello contract wasm hash: {$helloContractWasmHash}" . PHP_EOL);
         
         $deployedClient = $this->deployContract($helloContractWasmHash);
-        print("Deployed hello contract contract id: {$deployedClient->getContractId()}" . PHP_EOL);
         
         // Create HelloContract instance using the contract binding
         $rpcUrl = $this->testOn == "testnet" ? self::TESTNET_RPC_URL : self::FUTURENET_RPC_URL;
@@ -703,7 +657,6 @@ class SorobanClientTest  extends TestCase
             contractId: $deployedClient->getContractId(),
             network: $this->network,
             rpcUrl: $rpcUrl,
-            logger: new PrintLogger()
         ));
         
         // Verify contract ID matches
@@ -717,8 +670,6 @@ class SorobanClientTest  extends TestCase
         $resultValue = $result[0] . ", " . $result[1];
         assertEquals("Hello, ContractBinding", $resultValue);
         
-        print("✓ HelloContract binding successfully invoked hello method" . PHP_EOL);
-        print("✓ Result: {$resultValue}" . PHP_EOL);
     }
 
     /**
@@ -727,10 +678,8 @@ class SorobanClientTest  extends TestCase
      */
     public function testAuthContractWithContractSpec() {
         $authContractWasmHash = $this->installContract(self::AUTH_CONTRACT_PATH);
-        print("Installed auth contract wasm hash: {$authContractWasmHash}" . PHP_EOL);
 
         $client = $this->deployContract($authContractWasmHash);
-        print("Deployed auth contract contract id: {$client->getContractId()}" . PHP_EOL);
 
         $methodNames = $client->getMethodNames();
         self::assertCount(1, $methodNames);
@@ -738,18 +687,13 @@ class SorobanClientTest  extends TestCase
 
         // Demonstrate ContractSpec usage with auth contract
         $contractSpec = $client->getContractSpec();
-        
         // Show the difference between manual and ContractSpec approach
-        print("=== Manual XdrSCVal Creation (Original) ===" . PHP_EOL);
         $invokerAddress = Address::fromAccountId($this->sourceAccountKeyPair->getAccountId());
         $manualArgs = [$invokerAddress->toXdrSCVal(), XdrSCVal::forU32(5)];
         $manualResult = $client->invokeMethod(name: "increment", args: $manualArgs);
         assertNotNull($manualResult->u32);
         assertEquals(5, $manualResult->u32);
-        print("Manual result: {$manualResult->u32}" . PHP_EOL);
 
-        print("=== ContractSpec Approach (New) ===" . PHP_EOL);
-        // Much simpler and more readable!
         $specArgs = $contractSpec->funcArgsToXdrSCValues("increment", [
             "user" => $this->sourceAccountKeyPair->getAccountId(),  // String account ID -> automatically converts to Address
             "value" => 7                                            // int -> automatically converts to u32
@@ -757,10 +701,6 @@ class SorobanClientTest  extends TestCase
         $specResult = $client->invokeMethod(name: "increment", args: $specArgs);
         assertNotNull($specResult->u32);
         assertEquals(12, $specResult->u32); // 5 + 7
-        print("ContractSpec result: {$specResult->u32}" . PHP_EOL);
-        
-        print("✓ Auth contract test with ContractSpec passed!" . PHP_EOL);
-        print("✓ ContractSpec made the code cleaner and more intuitive!" . PHP_EOL);
     }
 
     /**
@@ -769,10 +709,8 @@ class SorobanClientTest  extends TestCase
      */
     public function testAuthContractWithBinding() {
         $authContractWasmHash = $this->installContract(self::AUTH_CONTRACT_PATH);
-        print("Installed auth contract wasm hash: {$authContractWasmHash}" . PHP_EOL);
         
         $deployedClient = $this->deployContract($authContractWasmHash);
-        print("Deployed auth contract contract id: {$deployedClient->getContractId()}" . PHP_EOL);
         
         // Create AuthContract instance using the contract binding
         $rpcUrl = $this->testOn == "testnet" ? self::TESTNET_RPC_URL : self::FUTURENET_RPC_URL;
@@ -781,7 +719,6 @@ class SorobanClientTest  extends TestCase
             contractId: $deployedClient->getContractId(),
             network: $this->network,
             rpcUrl: $rpcUrl,
-            logger: new PrintLogger()
         ));
         
         // Verify contract ID matches
@@ -793,15 +730,12 @@ class SorobanClientTest  extends TestCase
         $result = $authContract->increment(user: $user, value: $value);
         
         assertEquals(5, $result);
-        print("✓ First increment: {$result}" . PHP_EOL);
         
         // Test 2: increment again
         $result2 = $authContract->increment(user: $user, value: 7);
         
         assertEquals(12, $result2); // 5 + 7
-        print("✓ Second increment: {$result2}" . PHP_EOL);
         
-        print("✓ AuthContract binding successfully tested!" . PHP_EOL);
     }
 
     /**
@@ -810,10 +744,8 @@ class SorobanClientTest  extends TestCase
      */
     public function testAtomicSwapWithContractSpec() {
         $swapContractWasmHash = $this->installContract(self::SWAP_CONTRACT_PATH);
-        print("Installed swap contract wasm hash: {$swapContractWasmHash}" . PHP_EOL);
 
         $tokenContractWasmHash = $this->installContract(self::TOKEN_CONTRACT_PATH);
-        print("Installed token contract wasm hash: {$tokenContractWasmHash}" . PHP_EOL);
 
         $adminKeyPair = KeyPair::random();
         $aliceKeyPair = KeyPair::random();
@@ -827,7 +759,6 @@ class SorobanClientTest  extends TestCase
         TestUtils::fundTestAccountAndAwaitVisibility($bobId, rpc: $this->server, useFuturenet: $useFuturenet);
 
         $atomicSwapClient = $this->deployContract($swapContractWasmHash);
-        print("Deployed atomic swap contract contract id: {$atomicSwapClient->getContractId()}" . PHP_EOL);
 
         $adminAddress = Address::fromAccountId($adminKeyPair->getAccountId())->toXdrSCVal();
         $tokenName = XdrSCVal::forString("TokenA");
@@ -836,30 +767,23 @@ class SorobanClientTest  extends TestCase
 
         $tokenAClient = $this->deployContract($tokenContractWasmHash, constructorArgs: [$adminAddress, $decimal, $tokenName, $tokenSymbol]);
         $tokenAContractId = $tokenAClient->getContractId();
-        print("Deployed token A contract contract id: {$tokenAContractId}" . PHP_EOL);
 
         $tokenName = XdrSCVal::forString("TokenB");
         $tokenSymbol = XdrSCVal::forString("TokenB");
         $tokenBClient = $this->deployContract($tokenContractWasmHash, constructorArgs: [$adminAddress, $decimal, $tokenName, $tokenSymbol]);
         $tokenBContractId = $tokenBClient->getContractId();
-        print("Deployed token B contract contract id: {$tokenBContractId}" . PHP_EOL);
 
         // Use ContractSpec for token operations
 
-        print("=== Minting tokens with ContractSpec ===" . PHP_EOL);
         $this->mintWithSpec($tokenAClient, $adminKeyPair, $aliceId, "10000000000000");
         $this->mintWithSpec($tokenBClient, $adminKeyPair, $bobId, "10000000000000");
-        print("✓ Alice and Bob funded using ContractSpec" . PHP_EOL);
 
         $aliceTokenABalance = $this->readBalanceWithSpec($aliceId, $tokenAClient);
         assertEquals("10000000000000", $aliceTokenABalance);
 
         $bobTokenBBalance = $this->readBalanceWithSpec($bobId, $tokenBClient);
         assertEquals("10000000000000", $bobTokenBBalance);
-        print("✓ Balances verified using ContractSpec" . PHP_EOL);
 
-        print("=== Demonstrating ContractSpec for complex atomic swap ===" . PHP_EOL);
-        print("--- Manual XdrSCVal creation (original approach) ---" . PHP_EOL);
         $manualAmountA = XdrSCVal::forI128BigInt(1000);
         $manualMinBForA = XdrSCVal::forI128BigInt(4500);
         $manualAmountB = XdrSCVal::forI128BigInt(5000);
@@ -875,10 +799,7 @@ class SorobanClientTest  extends TestCase
             $manualAmountB,
             $manualMinAForB
         ];
-        print("Manual args count: " . count($manualArgs) . PHP_EOL);
 
-        print("--- ContractSpec approach (new approach) ---" . PHP_EOL);
-        // This is MUCH cleaner and more readable!
         $contractSpec = $atomicSwapClient->getContractSpec();
         $specArgs = $contractSpec->funcArgsToXdrSCValues("swap", [
             "a" => $aliceId,                    // String -> Address (automatic)
@@ -890,8 +811,9 @@ class SorobanClientTest  extends TestCase
             "amount_b" => 5000,                 // int -> i128 (automatic)
             "min_a_for_b" => 950                // int -> i128 (automatic)
         ]);
-        print("ContractSpec args count: " . count($specArgs) . PHP_EOL);
-        print("✓ ContractSpec automatically converted 8 parameters with correct types" . PHP_EOL);
+        self::assertCount(8, $specArgs);
+        $encode = static fn(XdrSCVal $arg): string => $arg->toBase64Xdr();
+        self::assertSame(array_map($encode, $manualArgs), array_map($encode, $specArgs));
 
         // Build and execute the transaction using ContractSpec args
         $tx = $atomicSwapClient->buildInvokeMethodTx(name: "swap", args: $specArgs);
@@ -902,18 +824,14 @@ class SorobanClientTest  extends TestCase
         self::assertContains($bobId, $whoElseNeedsToSign);
 
         $tx->signAuthEntries(signerKeyPair: $aliceKeyPair);
-        print("✓ Signed by Alice" . PHP_EOL);
 
         $tx->signAuthEntries(signerKeyPair: $bobKeyPair);
-        print("✓ Signed by Bob" . PHP_EOL);
 
         $response = $tx->signAndSend();
         $result = $response->getResultValue();
         assertNotNull($result);
         assertEquals(XdrSCValType::SCV_VOID, $result->type->value);
         
-        print("✓ Atomic swap completed successfully using ContractSpec!" . PHP_EOL);
-        print("✓ ContractSpec made complex contract invocation much simpler and more readable" . PHP_EOL);
     }
 
     /**
@@ -923,10 +841,8 @@ class SorobanClientTest  extends TestCase
      */
     public function testAtomicSwapContractWithBinding() {
         $swapContractWasmHash = $this->installContract(self::SWAP_CONTRACT_PATH);
-        print("Installed swap contract wasm hash: {$swapContractWasmHash}" . PHP_EOL);
         
         $tokenContractWasmHash = $this->installContract(self::TOKEN_CONTRACT_PATH);
-        print("Installed token contract wasm hash: {$tokenContractWasmHash}" . PHP_EOL);
         
         $adminKeyPair = KeyPair::random();
         $aliceKeyPair = KeyPair::random();
@@ -941,7 +857,6 @@ class SorobanClientTest  extends TestCase
         
         // Deploy contracts
         $atomicSwapDeployed = $this->deployContract($swapContractWasmHash);
-        print("Deployed atomic swap contract contract id: {$atomicSwapDeployed->getContractId()}" . PHP_EOL);
 
         $adminAddress = Address::fromAccountId($adminKeyPair->getAccountId())->toXdrSCVal();
         $tokenName = XdrSCVal::forString("TokenA");
@@ -950,13 +865,11 @@ class SorobanClientTest  extends TestCase
 
         $tokenADeployed = $this->deployContract($tokenContractWasmHash, constructorArgs: [$adminAddress, $decimal, $tokenName, $tokenSymbol]);
         $tokenAContractId = $tokenADeployed->getContractId();
-        print("Deployed token A contract contract id: {$tokenAContractId}" . PHP_EOL);
 
         $tokenName = XdrSCVal::forString("TokenB");
         $tokenSymbol = XdrSCVal::forString("TokenB");
         $tokenBDeployed = $this->deployContract($tokenContractWasmHash, constructorArgs: [$adminAddress, $decimal, $tokenName, $tokenSymbol]);
         $tokenBContractId = $tokenBDeployed->getContractId();
-        print("Deployed token B contract contract id: {$tokenBContractId}" . PHP_EOL);
         
         // Create contract binding instances
         $rpcUrl = $this->testOn == "testnet" ? self::TESTNET_RPC_URL : self::FUTURENET_RPC_URL;
@@ -966,7 +879,6 @@ class SorobanClientTest  extends TestCase
             contractId: $atomicSwapDeployed->getContractId(),
             network: $this->network,
             rpcUrl: $rpcUrl,
-            logger: new PrintLogger()
         ));
         
         $tokenAContract = TokenContract::forClientOptions(new ClientOptions(
@@ -974,7 +886,6 @@ class SorobanClientTest  extends TestCase
             contractId: $tokenAContractId,
             network: $this->network,
             rpcUrl: $rpcUrl,
-            logger: new PrintLogger()
         ));
         
         $tokenBContract = TokenContract::forClientOptions(new ClientOptions(
@@ -982,11 +893,9 @@ class SorobanClientTest  extends TestCase
             contractId: $tokenBContractId,
             network: $this->network,
             rpcUrl: $rpcUrl,
-            logger: new PrintLogger()
         ));
         
         // Mint tokens using bindings with build methods
-        print("=== Minting tokens using build methods ===" . PHP_EOL);
         $aliceAddress = Address::fromAccountId($aliceId);
         $bobAddress = Address::fromAccountId($bobId);
         
@@ -995,10 +904,7 @@ class SorobanClientTest  extends TestCase
             to: $aliceAddress,
             amount: "10000000000000"
         );
-        // The build method allows inspection and manipulation before sending
-        print("✓ Built mint transaction for Alice using buildMintTx()" . PHP_EOL);
         $mintAliceTx->signAndSend();
-        print("✓ Minted Token A to Alice" . PHP_EOL);
         
         // Build mint transaction for Bob
         $mintBobTx = $tokenBContract->buildMintTx(
@@ -1006,24 +912,15 @@ class SorobanClientTest  extends TestCase
             amount: "10000000000000"
         );
         $mintBobTx->signAndSend();
-        print("✓ Minted Token B to Bob" . PHP_EOL);
         
         sleep(5); // Wait for state to settle
-        
-        // Check balances using bindings
-        print("=== Checking balances ===" . PHP_EOL);
         
         // Check with direct method
         $aliceTokenABalance = $tokenAContract->balance(id: $aliceAddress);
         assertEquals("10000000000000", $aliceTokenABalance);
-        print("✓ Alice Token A balance: 10000000000000" . PHP_EOL);
         
         $bobTokenBBalance = $tokenBContract->balance(id: $bobAddress);
         assertEquals("10000000000000", $bobTokenBBalance);
-        print("✓ Bob Token B balance: 10000000000000" . PHP_EOL);
-        
-        // Perform atomic swap using NEW build method
-        print("=== Performing atomic swap with buildSwapTx method ===" . PHP_EOL);
         
         // Prepare addresses for the swap
         $tokenAAddress = Address::fromContractId($tokenAContractId);
@@ -1041,21 +938,16 @@ class SorobanClientTest  extends TestCase
             min_a_for_b: "950"
         );
         
-        print("✓ Built swap transaction using buildSwapTx()" . PHP_EOL);
-        
         // Check who needs to sign
         $whoElseNeedsToSign = $swapTx->needsNonInvokerSigningBy();
         self::assertCount(2, $whoElseNeedsToSign);
         self::assertContains($aliceId, $whoElseNeedsToSign);
         self::assertContains($bobId, $whoElseNeedsToSign);
-        print("✓ Transaction requires signatures from Alice and Bob" . PHP_EOL);
         
         // Sign auth entries
         $swapTx->signAuthEntries(signerKeyPair: $aliceKeyPair);
-        print("✓ Signed by Alice" . PHP_EOL);
         
         $swapTx->signAuthEntries(signerKeyPair: $bobKeyPair);
-        print("✓ Signed by Bob" . PHP_EOL);
         
         // Send the transaction
         $response = $swapTx->signAndSend();
@@ -1063,43 +955,27 @@ class SorobanClientTest  extends TestCase
         assertNotNull($result);
         assertEquals(XdrSCValType::SCV_VOID, $result->type->value);
         
-        print("✓ Atomic swap completed successfully using buildSwapTx()!" . PHP_EOL);
-        
         sleep(5); // Wait for state to settle
-        
-        // Verify final balances after swap
-        print("=== Verifying final balances after swap ===" . PHP_EOL);
         
         // Alice should have received Token B
         $aliceTokenBBalance = $tokenBContract->balance(id: $aliceAddress);
         $aliceTokenBExpected = gmp_strval(gmp_sub(gmp_init("4500"), gmp_init("0"))); // 5000 Token B
         assertEquals($aliceTokenBExpected, $aliceTokenBBalance);
-        print("✓ Alice Token B balance after swap: {$aliceTokenBBalance}" . PHP_EOL);
         
         // Bob should have received Token A
         $bobTokenABalance = $tokenAContract->balance(id: $bobAddress);
         $bobTokenAExpected = gmp_strval(gmp_sub(gmp_init("950"), gmp_init("0"))); // 1000 Token A
         assertEquals($bobTokenAExpected, $bobTokenABalance);
-        print("✓ Bob Token A balance after swap: {$bobTokenABalance}" . PHP_EOL);
         
         // Alice's Token A should be reduced
         $aliceTokenAFinal = $tokenAContract->balance(id: $aliceAddress);
         $aliceTokenAExpected = gmp_strval(gmp_sub(gmp_init("10000000000000"), gmp_init("950")));
         assertEquals($aliceTokenAExpected, $aliceTokenAFinal);
-        print("✓ Alice Token A balance reduced to: {$aliceTokenAFinal}" . PHP_EOL);
         
         // Bob's Token B should be reduced
         $bobTokenBFinal = $tokenBContract->balance(id: $bobAddress);
         $bobTokenBExpected = gmp_strval(gmp_sub(gmp_init("10000000000000"), gmp_init("4500")));
         assertEquals($bobTokenBExpected, $bobTokenBFinal);
-        print("✓ Bob Token B balance reduced to: {$bobTokenBFinal}" . PHP_EOL);
-        
-        print("=== Summary ===" . PHP_EOL);
-        print("✓ Successfully demonstrated buildSwapTx() method" . PHP_EOL);
-        print("✓ Transaction inspection before sending" . PHP_EOL);
-        print("✓ Multi-party authorization handling" . PHP_EOL);
-        print("✓ Contract bindings provide type-safe, clean interface" . PHP_EOL);
-        print("✓ Build methods enable advanced transaction workflows" . PHP_EOL);
     }
 
     /**
@@ -1150,7 +1026,6 @@ class SorobanClientTest  extends TestCase
         $tx = $tokenClient->buildInvokeMethodTx(name: $methodName, args: $args);
         $tx->signAuthEntries(signerKeyPair: $adminKp);
         $tx->signAndSend();
-
     }
 
     private function readBalance(String $forAccountId, SorobanClient $tokenClient) : int

@@ -18,12 +18,10 @@ use Soneso\StellarSDK\Soroban\Contract\DeployRequest;
 use Soneso\StellarSDK\Soroban\Contract\InstallRequest;
 use Soneso\StellarSDK\Soroban\Contract\SorobanClient;
 use Soneso\StellarSDK\Soroban\Requests\SimulateTransactionRequest;
-use Soneso\StellarSDK\Soroban\Responses\GetTransactionResponse;
 use Soneso\StellarSDK\Soroban\SorobanAuthorizationEntry;
 use Soneso\StellarSDK\Soroban\SorobanDelegateDescriptor;
 use Soneso\StellarSDK\Soroban\SorobanServer;
 use Soneso\StellarSDK\TransactionBuilder;
-use Soneso\StellarSDKTests\PrintLogger;
 use Soneso\StellarSDKTests\TestUtils;
 use Soneso\StellarSDK\Xdr\XdrSCVal;
 use Soneso\StellarSDK\Xdr\XdrSorobanCredentialsType;
@@ -67,7 +65,6 @@ class P27WithDelegatesRoundTripTest extends TestCase
         if ($this->testOn === 'testnet') {
             $this->network = Network::testnet();
             $this->server  = new SorobanServer(self::TESTNET_SERVER_URL);
-            $this->server->setLogger(new PrintLogger());
         }
     }
 
@@ -219,7 +216,7 @@ class P27WithDelegatesRoundTripTest extends TestCase
         $sendResponse = $this->server->sendTransaction($transaction);
         $this->assertNull($sendResponse->error);
 
-        $statusResponse = $this->pollStatus($this->server, $sendResponse->hash);
+        $statusResponse = TestUtils::waitForSuccessfulTransaction($this->server, $sendResponse->hash);
         $resVal = $statusResponse->getResultValue();
         $this->assertNotNull($resVal);
         // increment returns the modular account's accumulated counter; a fresh account starts at 0,
@@ -227,14 +224,4 @@ class P27WithDelegatesRoundTripTest extends TestCase
         $this->assertEquals(1, $resVal->u32);
     }
 
-    private function pollStatus(SorobanServer $server, string $transactionId): GetTransactionResponse
-    {
-        $statusResponse = $server->getTransaction($transactionId);
-        $count = 15;
-        while ($count-- > 0 && $statusResponse->status === GetTransactionResponse::STATUS_NOT_FOUND) {
-            sleep(3);
-            $statusResponse = $server->getTransaction($transactionId);
-        }
-        return $statusResponse;
-    }
 }

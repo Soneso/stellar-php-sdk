@@ -18,14 +18,12 @@ use Soneso\StellarSDK\Soroban\Address;
 use Soneso\StellarSDK\Soroban\Requests\SimulateTransactionRequest;
 use Soneso\StellarSDK\Soroban\SorobanAuthorizationEntry;
 use Soneso\StellarSDK\Soroban\Responses\GetHealthResponse;
-use Soneso\StellarSDK\Soroban\Responses\GetTransactionResponse;
 use Soneso\StellarSDK\Soroban\Responses\SendTransactionResponse;
 use Soneso\StellarSDK\Soroban\SorobanServer;
 use Soneso\StellarSDK\StellarSDK;
 use Soneso\StellarSDK\Transaction;
 use Soneso\StellarSDK\TransactionBuilder;
 use Soneso\StellarSDK\UploadContractWasmHostFunction;
-use Soneso\StellarSDKTests\PrintLogger;
 use Soneso\StellarSDKTests\TestUtils;
 use Soneso\StellarSDK\Xdr\XdrSCVal;
 use Soneso\StellarSDK\Xdr\XdrTransactionMeta;
@@ -53,12 +51,10 @@ class SorobanAuthTest extends TestCase
         if ($this->testOn === 'testnet') {
             $this->network = Network::testnet();
             $this->server = new SorobanServer(self::TESTNET_SERVER_URL);
-            $this->server->setLogger(new PrintLogger());
             $this->sdk = StellarSDK::getTestNetInstance();
         } elseif ($this->testOn === 'futurenet') {
             $this->network = Network::futurenet();
             $this->server = new SorobanServer(self::FUTURENET_SERVER_URL);
-            $this->server->setLogger(new PrintLogger());
             $this->sdk = StellarSDK::getFutureNetInstance();
         }
     }
@@ -117,7 +113,6 @@ class SorobanAuthTest extends TestCase
         $this->assertNotNull($simulateResponse->transactionData);
         $this->assertNotNull($simulateResponse->minResourceFee);
 
-
         $transactionData = $simulateResponse->getTransactionData();
 
         // set the transaction data + fee and sign
@@ -136,9 +131,7 @@ class SorobanAuthTest extends TestCase
         $this->assertNull($sendResponse->error);
         $this->assertNotEquals(SendTransactionResponse::STATUS_ERROR, $sendResponse->status);
 
-        // poll until status is success or error
-        $statusResponse = $this->pollStatus($this->server, $sendResponse->hash);
-        $this->assertNotNull($statusResponse);
+        $statusResponse = TestUtils::waitForSuccessfulTransaction($this->server, $sendResponse->hash);
         $this->assertNotNull($statusResponse->getResultValue());
 
         $resVal = $statusResponse->getResultValue();
@@ -256,9 +249,7 @@ class SorobanAuthTest extends TestCase
         $this->assertNull($sendResponse->error);
         $this->assertNotEquals(SendTransactionResponse::STATUS_ERROR, $sendResponse->status);
 
-        // poll until status is success or error
-        $statusResponse = $this->pollStatus($this->server, $sendResponse->hash);
-        $this->assertNotNull($statusResponse);
+        $statusResponse = TestUtils::waitForSuccessfulTransaction($this->server, $sendResponse->hash);
         $this->assertNotNull($statusResponse->getResultValue());
 
         $resVal = $statusResponse->getResultValue();
@@ -277,26 +268,6 @@ class SorobanAuthTest extends TestCase
             $metaXdr = XdrTransactionMeta::fromBase64Xdr($meta);
             $this->assertEquals($meta, $metaXdr->toBase64Xdr());
         }
-    }
-
-
-    private function pollStatus(SorobanServer $server, string $transactionId) : ?GetTransactionResponse {
-        $statusResponse = null;
-        $status = GetTransactionResponse::STATUS_NOT_FOUND;
-        while ($status == GetTransactionResponse::STATUS_NOT_FOUND) {
-            sleep(3);
-            $statusResponse = $server->getTransaction($transactionId);
-            $this->assertNull($statusResponse->error);
-            $this->assertNotNull($statusResponse->status);
-            $status = $statusResponse->status;
-            if ($status == GetTransactionResponse::STATUS_FAILED) {
-                $this->assertNotNull($statusResponse->resultXdr);
-            } else if ($status == GetTransactionResponse::STATUS_SUCCESS) {
-                $this->assertNotNull($statusResponse->resultXdr);
-                $this->assertNotNull($statusResponse->resultMetaXdr);
-            }
-        }
-        return $statusResponse;
     }
 
     private function deployContract(SorobanServer $server, String $pathToCode, KeyPair $submitterKp) : String {
@@ -319,7 +290,6 @@ class SorobanAuthTest extends TestCase
         $request = new SimulateTransactionRequest($transaction);
         $simulateResponse = $server->simulateTransaction($request);
 
-
         // set the transaction data + fee and sign
         $transaction->setSorobanTransactionData($simulateResponse->getTransactionData());
         $transaction->addResourceFee($simulateResponse->minResourceFee);
@@ -329,9 +299,7 @@ class SorobanAuthTest extends TestCase
         $sendResponse = $server->sendTransaction($transaction);
         $this->assertNotEquals(SendTransactionResponse::STATUS_ERROR, $sendResponse->status);
 
-        // poll until status is success or error
-        $statusResponse = $this->pollStatus($server, $sendResponse->hash);
-        $this->assertNotNull($statusResponse);
+        $statusResponse = TestUtils::waitForSuccessfulTransaction($server, $sendResponse->hash);
         $wasmId = $statusResponse->getWasmId();
         $this->assertNotNull($wasmId);
 
@@ -360,9 +328,7 @@ class SorobanAuthTest extends TestCase
         $sendResponse = $server->sendTransaction($transaction);
         $this->assertNotEquals(SendTransactionResponse::STATUS_ERROR, $sendResponse->status);
 
-        // poll until status is success or error
-        $statusResponse = $this->pollStatus($server, $sendResponse->hash);
-        $this->assertNotNull($statusResponse);
+        $statusResponse = TestUtils::waitForSuccessfulTransaction($server, $sendResponse->hash);
         $contractId = $statusResponse->getCreatedContractId();
         $this->assertNotNull($contractId);
         return $contractId;

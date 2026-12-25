@@ -4,10 +4,12 @@
 // Use of this source code is governed by a license that can be
 // found in the LICENSE file.
 
-
 namespace Soneso\StellarSDKTests\Integration;
 
-use Exception;
+use Soneso\StellarSDKTests\StreamTestHelper;
+use Soneso\StellarSDK\ManageSellOfferOperationBuilder;
+use Soneso\StellarSDK\Responses\Offers\OfferResponse;
+use Soneso\StellarSDK\Responses\Trades\TradeResponse;
 use Soneso\StellarSDKTests\TestUtils;
 use PHPUnit\Framework\TestCase;
 use Soneso\StellarSDK\Asset;
@@ -18,10 +20,9 @@ use Soneso\StellarSDK\Crypto\KeyPair;
 use Soneso\StellarSDK\ManageBuyOfferOperationBuilder;
 use Soneso\StellarSDK\Network;
 use Soneso\StellarSDK\PaymentOperationBuilder;
+use Soneso\StellarSDK\Responses\Effects\AccountCreditedEffectResponse;
 use Soneso\StellarSDK\Responses\Effects\EffectResponse;
 use Soneso\StellarSDK\Responses\Ledger\LedgerResponse;
-use Soneso\StellarSDK\Responses\Operations\CreateAccountOperationResponse;
-use Soneso\StellarSDK\Responses\Operations\OperationResponse;
 use Soneso\StellarSDK\Responses\Operations\PaymentOperationResponse;
 use Soneso\StellarSDK\Responses\Transaction\TransactionResponse;
 use Soneso\StellarSDK\SetOptionsOperationBuilder;
@@ -30,6 +31,15 @@ use Soneso\StellarSDK\TransactionBuilder;
 
 class QueryTest extends TestCase
 {
+    use StreamTestAccounts;
+
+    private const PAYMENT_AMOUNT = '100.0000000';
+    private const OFFER_AMOUNT = '5.0000000';
+    /** Lumens per unit of the offered asset; other than 1, so that the two amounts of a trade differ. */
+    private const OFFER_PRICE = '2';
+    /** OFFER_AMOUNT times OFFER_PRICE */
+    private const OFFER_COST = '10.0000000';
+
     private string $testOn = 'testnet'; // 'futurenet'
     private Network $network;
     private StellarSDK $sdk;
@@ -47,7 +57,6 @@ class QueryTest extends TestCase
 
     public function testQueryAccounts(): void
     {
-
 
         $accountKeyPair = KeyPair::random();
         $accountId = $accountKeyPair->getAccountId();
@@ -337,7 +346,6 @@ class QueryTest extends TestCase
         $this->assertNotEmpty($links->getTransactions()->getHref());
         $this->assertFalse($links->getSelf()->isTemplated());
         $this->assertTrue($links->getAccount()->isTemplated());
-
     }
 
     public function testQueryFeeStats(): void
@@ -416,154 +424,158 @@ class QueryTest extends TestCase
         $this->assertEquals($response->getOperations()->toArray()[0]->getOperationId(), $prev->getOperations()->toArray()[$count - 1]->getOperationId());
     }
 
-    public function testStreamPayments():void {
-        if (!function_exists('pcntl_fork')) {
-            $this->markTestSkipped('pcntl extension required for this test (Unix only).');
-        }
-
-        $keypair1 = KeyPair::random();
-        $keypair2 = KeyPair::random();
-        $acc1Id = $keypair1->getAccountId();
-        $acc2Id = $keypair2->getAccountId();
-        TestUtils::fundTestAccountAndAwaitVisibility($acc1Id, horizon: $this->sdk, useFuturenet: $this->testOn !== 'testnet');
-        TestUtils::fundTestAccountAndAwaitVisibility($acc2Id, horizon: $this->sdk, useFuturenet: $this->testOn !== 'testnet');
-
-        $pid = pcntl_fork();
-
-        if ($pid == 0) {
-            $this->sdk->payments()->forAccount($acc2Id)->cursor("now")->stream(function(OperationResponse $payment) {
-                printf('Payment operation %s id %s' . PHP_EOL, get_class($payment), $payment->getOperationId());
-                if ($payment instanceof PaymentOperationResponse && floatval($payment->getAmount()) == 100.00) {
-                    exit(1);
-                }
-            });
-        }
-
-        $acc1 = $this->sdk->requestAccount($acc1Id);
-        $paymentOperation = (new PaymentOperationBuilder($acc2Id, Asset::native(), "100"))->build();
-        $transaction = (new TransactionBuilder($acc1))
-            ->addOperation($paymentOperation)
-            ->build();
-        $transaction->sign($keypair1, $this->network);
-        $response = $this->sdk->submitTransaction($transaction);
-        $this->assertTrue($response->isSuccessful());
-
-        while (pcntl_waitpid(0, $status) != -1) {
-            $status = pcntl_wexitstatus($status);
-            echo "Completed with status: $status \n";
-            $this->assertTrue($status == 1);
-        }
+    public function testStreamPayments(): void
+    {
+        $this->checkPaymentHashStream(
+            static fn(StellarSDK $sdk) => $sdk->payments(),
+            static fn(PaymentOperationResponse $payment) => $payment->getTransactionHash(),
+        );
     }
 
     public function testStreamOperations(): void
     {
-
-        $found = false;
-        try {
-            $this->sdk->operations()->cursor("now")->stream(function(OperationResponse $operation) {
-                printf('Operation id %s' . PHP_EOL, $operation->getOperationId());
-                if ($operation instanceof CreateAccountOperationResponse) {
-                    throw new Exception("stop");
-                }
-            });
-        } catch (Exception $e) {
-            if ($e->getMessage() == "stop") {
-                $found = true;
-            }
-        }
-        $this->assertTrue($found);
+        $this->checkPaymentHashStream(
+            static fn(StellarSDK $sdk) => $sdk->operations(),
+            static fn(PaymentOperationResponse $payment) => $payment->getTransactionHash(),
+        );
     }
-
-    public function testStreamLedgers(): void
-    {
-
-        $found = false;
-        try {
-            $this->sdk->ledgers()->cursor("now")->stream(function(LedgerResponse $ledger) {
-                printf('Ledger sequence %s' . PHP_EOL, $ledger->getSequence()->toString());
-                throw new Exception("stop");
-            });
-        } catch (Exception $e) {
-            if ($e->getMessage() == "stop") {
-                $found = true;
-            }
-        }
-        $this->assertTrue($found);
-    }
-
-    //
 
     public function testStreamTransactions(): void
     {
-
-        $found = false;
-        try {
-            $this->sdk->transactions()->cursor("now")->stream(function(TransactionResponse $transaction) {
-                printf('transaction hash %s' . PHP_EOL, $transaction->getHash());
-                throw new Exception("stop");
-            });
-        } catch (Exception $e) {
-            if ($e->getMessage() == "stop") {
-                $found = true;
-            }
-        }
-        $this->assertTrue($found);
+        $this->checkPaymentHashStream(
+            static fn(StellarSDK $sdk) => $sdk->transactions(),
+            static fn(TransactionResponse $transaction) => $transaction->getHash(),
+        );
     }
 
     public function testStreamEffects(): void
     {
+        $sender = $this->fundedStreamAccount();
+        $recipient = $this->fundedStreamAccount()->getAccountId();
+        $cursor = $this->latestOperationCursor($recipient);
+        StreamTestHelper::run(
+            $this->testOn,
+            static fn(StellarSDK $sdk, callable $send) => $sdk->effects()->forAccount($recipient)->cursor($cursor)->stream(
+                static fn(AccountCreditedEffectResponse $effect) => $send([
+                    $effect->getAmount(), Asset::canonicalForm($effect->getAsset()),
+                ]),
+            ),
+            function (callable $read) use ($sender, $recipient): void {
+                $hash = $this->submitStreamPayment($sender, $recipient);
+                $this->assertSame(
+                    [self::PAYMENT_AMOUNT, Asset::canonicalForm(Asset::native())],
+                    $read("effect of payment $hash"),
+                );
+            },
+        );
+    }
 
-        $found = false;
-        try {
-            $this->sdk->effects()->cursor("now")->stream(function(EffectResponse $effect) {
-                printf('Effect id %s' . PHP_EOL, $effect->getEffectId());
-                throw new Exception("stop");
-            });
-        } catch (Exception $e) {
-            if ($e->getMessage() == "stop") {
-                $found = true;
-            }
-        }
-        $this->assertTrue($found);
+    /**
+     * Checks that a stream delivers a new payment, identified by its transaction hash.
+     *
+     * @param callable $request Creates the request builder to stream from
+     * @param callable $hash Reads the transaction hash from a streamed record
+     * @return void
+     */
+    private function checkPaymentHashStream(callable $request, callable $hash): void
+    {
+        $sender = $this->fundedStreamAccount();
+        $recipient = $this->fundedStreamAccount()->getAccountId();
+        $cursor = $this->latestOperationCursor($recipient);
+        StreamTestHelper::run(
+            $this->testOn,
+            static fn(StellarSDK $sdk, callable $send) => $request($sdk)->forAccount($recipient)->cursor($cursor)
+                ->stream(static fn($record) => $send($hash($record))),
+            function (callable $read) use ($sender, $recipient): void {
+                $expected = $this->submitStreamPayment($sender, $recipient);
+                $this->assertSame($expected, $read("payment $expected"));
+            },
+        );
+    }
+
+    /**
+     * The paging tokens of operations, transactions and effects share one order in Horizon,
+     * so this cursor skips the existing records in each of these streams.
+     *
+     * @param string $accountId Account with at least one operation
+     * @return string Paging token of the latest operation
+     */
+    private function latestOperationCursor(string $accountId): string
+    {
+        $page = $this->sdk->operations()->forAccount($accountId)->order('desc')->limit(1)->execute();
+        return $page->getOperations()->toArray()[0]->getPagingToken();
+    }
+
+    private function submitStreamPayment(KeyPair $sender, string $recipient): string
+    {
+        $payment = new PaymentOperationBuilder($recipient, Asset::native(), self::PAYMENT_AMOUNT);
+        return $this->submitStreamOperations($sender, $payment->build());
+    }
+
+    public function testStreamLedgers(): void
+    {
+        $latest = $this->sdk->ledgers()->order('desc')->limit(1)->execute()->getLedgers()->toArray()[0];
+        StreamTestHelper::run(
+            $this->testOn,
+            static fn(StellarSDK $sdk, callable $send) => $sdk->ledgers()->cursor('now')->stream(
+                static fn(LedgerResponse $ledger) => $send($ledger->getSequence()->toString()),
+            ),
+            function (callable $read) use ($latest): void {
+                $sequence = $latest->getSequence()->toString();
+                $this->assertGreaterThan($sequence, $read("ledger after $sequence"));
+            },
+        );
+    }
+
+    private function sellOffer(KeyPair $seller, Asset $asset): void
+    {
+        $offer = new ManageSellOfferOperationBuilder($asset, Asset::native(), self::OFFER_AMOUNT, self::OFFER_PRICE);
+        $this->submitStreamOperations($seller, $offer->build());
     }
 
     public function testStreamOffers(): void
     {
-
-        // First, get an account that has offers
-        $response = $this->sdk->offers()->limit(1)->execute();
-        $this->assertTrue($response->getOffers()->count() > 0, "No offers found on testnet");
-        $accountId = $response->getOffers()->toArray()[0]->getSeller();
-
-        $found = false;
-        try {
-            $this->sdk->offers()->forAccount($accountId)->stream(function($offer) {
-                printf('Offer id %s' . PHP_EOL, $offer->getOfferId());
-                throw new Exception("stop");
-            });
-        } catch (Exception $e) {
-            if ($e->getMessage() == "stop") {
-                $found = true;
-            }
-        }
-        $this->assertTrue($found);
+        $seller = $this->fundedStreamAccount();
+        $id = $seller->getAccountId();
+        $asset = Asset::createNonNativeAsset('STREAM', $id);
+        StreamTestHelper::run(
+            $this->testOn,
+            static fn(StellarSDK $sdk, callable $send) => $sdk->offers()->forAccount($id)->stream(
+                static fn(OfferResponse $offer) => $send([Asset::canonicalForm($offer->getSelling()), $offer->getAmount()]),
+            ),
+            function (callable $read) use ($seller, $asset): void {
+                $this->sellOffer($seller, $asset);
+                $this->assertSame([Asset::canonicalForm($asset), self::OFFER_AMOUNT], $read('STREAM sell offer'));
+            },
+        );
     }
 
     public function testStreamTrades(): void
     {
-
-        $found = false;
-        try {
-            $this->sdk->trades()->stream(function($trade) {
-                printf('Trade id %s' . PHP_EOL, $trade->getId());
-                throw new Exception("stop");
-            });
-        } catch (Exception $e) {
-            if ($e->getMessage() == "stop") {
-                $found = true;
-            }
-        }
-        $this->assertTrue($found);
+        $seller = $this->fundedStreamAccount();
+        $buyer = $this->fundedStreamAccount();
+        $id = $seller->getAccountId();
+        $asset = Asset::createNonNativeAsset('STREAM', $id);
+        $this->sellOffer($seller, $asset);
+        StreamTestHelper::run(
+            $this->testOn,
+            static fn(StellarSDK $sdk, callable $send) => $sdk->trades()->forAccount($id)->stream(
+                static fn(TradeResponse $trade) => $send([
+                    [$trade->getBaseAccount(), $trade->getBaseAmount()],
+                    [$trade->getCounterAccount(), $trade->getCounterAmount()],
+                ]),
+            ),
+            function (callable $read) use ($buyer, $asset, $id): void {
+                $this->submitStreamOperations(
+                    $buyer,
+                    (new ChangeTrustOperationBuilder($asset, self::OFFER_AMOUNT))->build(),
+                    (new ManageBuyOfferOperationBuilder(Asset::native(), $asset, self::OFFER_AMOUNT, self::OFFER_PRICE))->build(),
+                );
+                $this->assertEqualsCanonicalizing(
+                    [[$id, self::OFFER_AMOUNT], [$buyer->getAccountId(), self::OFFER_COST]],
+                    $read('STREAM trade'),
+                );
+            },
+        );
     }
 }
-

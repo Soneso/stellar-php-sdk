@@ -84,8 +84,6 @@ class ClaimableBalancesTest extends TestCase
             }
         }
         $this->assertNotEquals("", $bId);
-        print($bId . PHP_EOL);
-        print(StrKey::encodeClaimableBalanceIdHex($bId) . PHP_EOL);
         // The id from the transaction result and the id from the effect name one balance.
         $this->assertEquals($createdBalanceId, StrKey::encodeClaimableBalanceIdHex($bId));
         $requestBuilder = $this->sdk->claimableBalances()->forClaimant($fistClaimantId);
