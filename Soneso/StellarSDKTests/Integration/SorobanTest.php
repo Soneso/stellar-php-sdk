@@ -51,6 +51,7 @@ use Soneso\StellarSDK\Xdr\XdrLedgerFootprint;
 use Soneso\StellarSDK\Xdr\XdrLedgerKey;
 use Soneso\StellarSDK\Xdr\XdrLedgerKeyContractCode;
 use Soneso\StellarSDK\Xdr\XdrSCVal;
+use Soneso\StellarSDK\Xdr\XdrSCValType;
 use Soneso\StellarSDK\Xdr\XdrSorobanResources;
 use Soneso\StellarSDK\Xdr\XdrSorobanTransactionData;
 use Soneso\StellarSDK\Xdr\XdrSorobanTransactionDataExt;
@@ -153,23 +154,42 @@ class SorobanTest extends TestCase
             startLedger: $startLedger,
             paginationOptions: $paginationOptions,
         );
-        $getTransactionsResponse = $this->server->getTransactions($getTransactionsRequest);
-        $this->assertNotNull($getTransactionsResponse->transactions);
-        $this->assertNotNull($getTransactionsResponse->latestLedger);
-        $this->assertNotNull($getTransactionsResponse->oldestLedger);
-        $this->assertNotNull($getTransactionsResponse->latestLedgerCloseTimestamp);
-        $this->assertNotNull($getTransactionsResponse->oldestLedgerCloseTimestamp);
-        $this->assertNotNull($getTransactionsResponse->cursor);
-        $this->assertGreaterThan(0, count($getTransactionsResponse->transactions));
+        $firstPage = $this->server->getTransactions($getTransactionsRequest);
+        $this->assertNull($firstPage->error);
+        $this->assertNotNull($firstPage->transactions);
+        $this->assertNotNull($firstPage->latestLedger);
+        $this->assertNotNull($firstPage->oldestLedger);
+        $this->assertNotNull($firstPage->latestLedgerCloseTimestamp);
+        $this->assertNotNull($firstPage->oldestLedgerCloseTimestamp);
+        $this->assertNotNull($firstPage->cursor);
+        $this->assertGreaterThan(0, count($firstPage->transactions));
 
         $paginationOptions = new PaginationOptions(
-            cursor: $getTransactionsResponse->cursor,
+            cursor: $firstPage->cursor,
             limit: 2,
         );
         $getTransactionsRequest = new GetTransactionsRequest(paginationOptions: $paginationOptions);
-        $getTransactionsResponse = $this->server->getTransactions($getTransactionsRequest);
-        $this->assertNotNull($getTransactionsResponse->transactions);
-        $this->assertCount(2, $getTransactionsResponse->transactions);
+        $secondPage = $this->server->getTransactions($getTransactionsRequest);
+        $this->assertNull($secondPage->error);
+        $this->assertNotNull($secondPage->transactions);
+        $this->assertCount(2, $secondPage->transactions);
+
+        $allTransactions = array_merge($firstPage->transactions, $secondPage->transactions);
+        for ($i = 1; $i < count($allTransactions); $i++) {
+            $prev = $allTransactions[$i - 1];
+            $curr = $allTransactions[$i];
+            $this->assertTrue(
+                $prev->ledger < $curr->ledger
+                || ($prev->ledger === $curr->ledger && $prev->applicationOrder < $curr->applicationOrder),
+                sprintf(
+                    'Expected transaction (%d, %d) to follow (%d, %d) strictly',
+                    $curr->ledger,
+                    $curr->applicationOrder,
+                    $prev->ledger,
+                    $prev->applicationOrder,
+                ),
+            );
+        }
 
         // upload contract wasm
         $contractCode = file_get_contents(self::HELLO_CONTRACT_PATH, false);
@@ -661,7 +681,8 @@ class SorobanTest extends TestCase
         //$topicFilter = new TopicFilter([XdrSCVal::forSymbol("COUNTER")->toBase64Xdr(), "*"]);
         $topicFilters = new TopicFilters($topicFilter);
 
-        $eventFilter = new EventFilter("contract", [StrKey::encodeContractIdHex($contractId)], $topicFilters);
+        $contractAddress = StrKey::encodeContractIdHex($contractId);
+        $eventFilter = new EventFilter("contract", [$contractAddress], $topicFilters);
         $eventFilters = new EventFilters();
         $eventFilters->add($eventFilter);
 
@@ -673,7 +694,31 @@ class SorobanTest extends TestCase
             paginationOptions: $paginationOptions,
         );
         $response = $this->server->getEvents($request);
+        $this->assertNull($response->error);
+        $this->assertNotNull($response->events);
         $this->assertGreaterThan(0, count($response->events));
+
+        $matchedEvent = null;
+        foreach ($response->events as $event) {
+            if ($event->txHash === $sendResponse->hash) {
+                $matchedEvent = $event;
+                break;
+            }
+        }
+        $this->assertNotNull($matchedEvent, 'Expected event for invocation transaction ' . $sendResponse->hash);
+        $this->assertSame('contract', $matchedEvent->type);
+        $this->assertSame($contractAddress, $matchedEvent->contractId);
+        $this->assertSame($ledger, $matchedEvent->ledger);
+        $this->assertCount(2, $matchedEvent->topic);
+        $topic0 = XdrSCVal::fromBase64Xdr($matchedEvent->topic[0]);
+        $topic1 = XdrSCVal::fromBase64Xdr($matchedEvent->topic[1]);
+        $this->assertSame(XdrSCValType::SCV_SYMBOL, $topic0->type->value);
+        $this->assertSame('COUNTER', $topic0->sym);
+        $this->assertSame(XdrSCValType::SCV_SYMBOL, $topic1->type->value);
+        $this->assertSame('increment', $topic1->sym);
+        $eventValue = XdrSCVal::fromBase64Xdr($matchedEvent->value);
+        $this->assertSame(XdrSCValType::SCV_U32, $eventValue->type->value);
+        $this->assertSame(1, $eventValue->u32);
 
         // Verify the new fields are populated
         $this->assertNotNull($response->oldestLedger);
@@ -946,8 +991,7 @@ class SorobanTest extends TestCase
         // Assert ledgers array is not empty and respects limit
         $this->assertNotNull($response->ledgers);
         $this->assertIsArray($response->ledgers);
-        $this->assertGreaterThan(0, count($response->ledgers));
-        $this->assertLessThanOrEqual(3, count($response->ledgers));
+        $this->assertCount(3, $response->ledgers);
 
         // Assert all required fields are populated
         $this->assertNotNull($response->latestLedger);
@@ -974,24 +1018,24 @@ class SorobanTest extends TestCase
             $this->assertGreaterThan(0, strlen($ledgerInfo->ledgerCloseTime));
         }
 
-        // Test pagination by using cursor from first response
-        // Only test if cursor is not at the latest ledger (to avoid boundary errors)
-        if ($response->cursor !== null && intval($response->cursor) < $response->latestLedger) {
-            $paginationOptions = new PaginationOptions(
-                cursor: $response->cursor,
-                limit: 2
-            );
-            $paginatedRequest = new \Soneso\StellarSDK\Soroban\Requests\GetLedgersRequest(
-                paginationOptions: $paginationOptions
-            );
-            $paginatedResponse = $this->server->getLedgers($paginatedRequest);
+        $paginationOptions = new PaginationOptions(
+            cursor: $response->cursor,
+            limit: 2,
+        );
+        $paginatedRequest = new GetLedgersRequest(
+            paginationOptions: $paginationOptions,
+        );
+        $paginatedResponse = $this->server->getLedgers($paginatedRequest);
 
-            // Assert paginated response
-            $this->assertNotNull($paginatedResponse);
-            $this->assertNull($paginatedResponse->error);
-            $this->assertNotNull($paginatedResponse->ledgers);
-            $this->assertGreaterThan(0, count($paginatedResponse->ledgers));
-            $this->assertLessThanOrEqual(2, count($paginatedResponse->ledgers));
+        $this->assertNotNull($paginatedResponse);
+        $this->assertNull($paginatedResponse->error);
+        $this->assertNotNull($paginatedResponse->ledgers);
+        $this->assertCount(2, $paginatedResponse->ledgers);
+
+        $allLedgers = array_merge($response->ledgers, $paginatedResponse->ledgers);
+        $this->assertSame($startLedger, $allLedgers[0]->sequence);
+        for ($i = 1; $i < count($allLedgers); $i++) {
+            $this->assertSame($allLedgers[$i - 1]->sequence + 1, $allLedgers[$i]->sequence);
         }
     }
 }

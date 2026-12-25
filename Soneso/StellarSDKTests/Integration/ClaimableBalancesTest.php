@@ -14,6 +14,7 @@ use Soneso\StellarSDK\ClaimClaimableBalanceOperationBuilder;
 use Soneso\StellarSDK\CreateClaimableBalanceOperationBuilder;
 use Soneso\StellarSDK\Crypto\KeyPair;
 use Soneso\StellarSDK\Crypto\StrKey;
+use Soneso\StellarSDK\Exceptions\HorizonRequestException;
 use Soneso\StellarSDK\Network;
 use Soneso\StellarSDK\Responses\Effects\ClaimableBalanceCreatedEffectResponse;
 use Soneso\StellarSDK\StellarSDK;
@@ -21,6 +22,7 @@ use Soneso\StellarSDK\TransactionBuilder;
 
 class ClaimableBalancesTest extends TestCase
 {
+    use HorizonReads;
 
     private string $testOn = 'testnet'; // 'futurenet'
     private Network $network;
@@ -30,10 +32,10 @@ class ClaimableBalancesTest extends TestCase
     {
         if ($this->testOn === 'testnet') {
             $this->network = Network::testnet();
-            $this->sdk = StellarSDK::getTestNetInstance();
+            $this->sdk = $this->sdkRepeatingStaleReads(StellarSDK::$TEST_NET_HORIZON_URL);
         } elseif ($this->testOn === 'futurenet') {
             $this->network = Network::futurenet();
-            $this->sdk = StellarSDK::getFutureNetInstance();
+            $this->sdk = $this->sdkRepeatingStaleReads(StellarSDK::$FUTURE_NET_HORIZON_URL);
         }
     }
     public function testClaimableBalance(): void
@@ -91,11 +93,13 @@ class ClaimableBalancesTest extends TestCase
         $this->assertTrue($response->getClaimableBalances()->count() > 0);
 
         $cb = $response->getClaimableBalances()->toArray()[0];
+        $this->assertSame($createdBalanceId, StrKey::encodeClaimableBalanceIdHex($cb->getBalanceId()));
         TestUtils::fundTestAccountAndAwaitVisibility($fistClaimantId, horizon: $this->sdk, useFuturenet: $this->testOn !== 'testnet');
         // test also strkey claimable balance id
         $strKeyBalanceId = StrKey::encodeClaimableBalanceIdHex($cb->getBalanceId());
         $opc = new ClaimClaimableBalanceOperationBuilder($strKeyBalanceId);
         $claimant = $this->sdk->requestAccount($fistClaimantId);
+        $claimantBefore = $this->nativeStroops($fistClaimantId);
         $transaction = (new TransactionBuilder($claimant))
             ->addOperation($opc->build())->build();
 
@@ -104,6 +108,9 @@ class ClaimableBalancesTest extends TestCase
         $response = $this->sdk->submitTransaction($transaction);
         $this->assertTrue($response->isSuccessful());
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
+        $this->assertClaimed($createdBalanceId);
+        $gained = self::stroops('12.33') - (int) $response->getFeeCharged();
+        $this->assertSame($claimantBefore + $gained, $this->nativeStroops($fistClaimantId));
     }
 
     public function testClaimableBalanceFlagsAndLinks(): void
@@ -130,9 +137,25 @@ class ClaimableBalancesTest extends TestCase
         $this->assertStringContainsString($path . '/transactions', $links->getTransactions()->getHref());
         $this->assertStringContainsString($path . '/operations', $links->getOperations()->getHref());
 
+        $claimantBefore = $this->nativeStroops($sourceId);
         $claim = (new TransactionBuilder($this->sdk->requestAccount($sourceId)))
             ->addOperation((new ClaimClaimableBalanceOperationBuilder($balanceId))->build())->build();
         $claim->sign($sourceKeyPair, $this->network);
-        $this->assertTrue($this->sdk->submitTransaction($claim)->isSuccessful());
+        $claimed = $this->sdk->submitTransaction($claim);
+        $this->assertTrue($claimed->isSuccessful());
+        $this->assertClaimed($balanceId);
+        $gained = self::stroops('1') - (int) $claimed->getFeeCharged();
+        $this->assertSame($claimantBefore + $gained, $this->nativeStroops($sourceId));
+    }
+
+    private function assertClaimed(string $balanceId): void
+    {
+        $status = null;
+        try {
+            $this->sdk->claimableBalances()->claimableBalance($balanceId);
+        } catch (HorizonRequestException $e) {
+            $status = $e->getStatusCode();
+        }
+        $this->assertSame(404, $status, "Claimable balance $balanceId still exists");
     }
 }

@@ -110,10 +110,10 @@ class SorobanAtomicSwapTest extends TestCase
         $this->mint($this->server, $adminKeyPair, $tokenBContractId, $bobId, 10000000000000);
 
         $aliceTokenABalance = $this->balance($this->server, $adminKeyPair, $tokenAContractId, $aliceId);
-        $this->assertEquals(10000000000000, $aliceTokenABalance);
+        $this->assertSame("10000000000000", $aliceTokenABalance);
 
         $bobTokenBBalance = $this->balance($this->server, $adminKeyPair, $tokenBContractId, $bobId);
-        $this->assertEquals(10000000000000, $bobTokenBBalance);
+        $this->assertSame("10000000000000", $bobTokenBBalance);
 
         $addressAlice = Address::fromAccountId($aliceId)->toXdrSCVal();
         $addressBob = Address::fromAccountId($bobId)->toXdrSCVal();
@@ -159,22 +159,32 @@ class SorobanAtomicSwapTest extends TestCase
 
         $latestLedgerResponse = $this->server->getLatestLedger();
         $this->assertNotNull($latestLedgerResponse->sequence);
+        $signers = [];
         foreach ($auth as $a) {
-            if ($a instanceof  SorobanAuthorizationEntry) {
-                $this->assertNotNull($a->credentials->addressCredentials);
+            if ($a instanceof SorobanAuthorizationEntry) {
+                $addressCredentials = $a->credentials->getAddressCredentials();
+                $this->assertNotNull($addressCredentials);
                 // increase signature expiration ledger
-                $a->credentials->addressCredentials->signatureExpirationLedger = $latestLedgerResponse->sequence + 10;
+                $addressCredentials->signatureExpirationLedger = $latestLedgerResponse->sequence + 10;
+                $signerId = $addressCredentials->address->accountId;
+                $this->assertNotNull($signerId);
+                $signers[] = $signerId;
                 // sign
-                if ($a->credentials->addressCredentials->address->accountId == $aliceId) {
+                if ($signerId === $aliceId) {
                     $a->sign($aliceKeyPair, $this->network);
-                }
-                if ($a->credentials->addressCredentials->address->accountId == $bobId) {
+                } elseif ($signerId === $bobId) {
                     $a->sign($bobKeyPair, $this->network);
+                } else {
+                    self::fail("Unexpected auth signer: {$signerId}");
                 }
             } else {
                 self::fail("invalid auth");
             }
         }
+        $expectedSigners = [$aliceId, $bobId];
+        sort($expectedSigners);
+        sort($signers);
+        $this->assertSame($expectedSigners, $signers);
         $transaction->setSorobanAuth($auth);
 
         // sign transaction
@@ -193,6 +203,12 @@ class SorobanAtomicSwapTest extends TestCase
         $this->assertNotNull($statusResponse->getResultValue());
         $result = $statusResponse->getResultValue();
         $this->assertEquals(XdrSCValType::SCV_VOID, $result->type->value);
+
+        // The example swap contract transfers the minimum amounts (950 of Token A, 4500 of Token B).
+        $this->assertSame("9999999999050", $this->balance($this->server, $adminKeyPair, $tokenAContractId, $aliceId));
+        $this->assertSame("4500", $this->balance($this->server, $adminKeyPair, $tokenBContractId, $aliceId));
+        $this->assertSame("950", $this->balance($this->server, $adminKeyPair, $tokenAContractId, $bobId));
+        $this->assertSame("9999999995500", $this->balance($this->server, $adminKeyPair, $tokenBContractId, $bobId));
     }
 
     private function deployContract(SorobanServer $server, String $pathToCode, KeyPair $submitterKp, ?array $constructorArgs = null) : String {
@@ -302,7 +318,7 @@ class SorobanAtomicSwapTest extends TestCase
         TestUtils::waitForSuccessfulTransaction($server, $sendResponse->hash);
     }
 
-    private function balance(SorobanServer $server, Keypair $submitterKp, String $contractId, String $accountId) : int
+    private function balance(SorobanServer $server, Keypair $submitterKp, String $contractId, String $accountId) : string
     {
         sleep(5);
 
@@ -335,10 +351,10 @@ class SorobanAtomicSwapTest extends TestCase
         $this->assertNotEquals(SendTransactionResponse::STATUS_ERROR, $sendResponse->status);
 
         $statusResponse = TestUtils::waitForSuccessfulTransaction($server, $sendResponse->hash);
-        $this->assertNotNull($statusResponse->getResultValue());
         $resultVal = $statusResponse->getResultValue();
+        $this->assertNotNull($resultVal);
         $this->assertNotNull($resultVal->getI128());
-        return $resultVal->getI128()->lo;
+        return gmp_strval($resultVal->toBigInt());
     }
 
 }

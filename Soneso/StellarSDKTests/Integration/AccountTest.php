@@ -17,6 +17,7 @@ use Soneso\StellarSDK\AccountMergeOperationBuilder;
 use Soneso\StellarSDK\AssetTypeCreditAlphanum4;
 use Soneso\StellarSDK\BumpSequenceOperationBuilder;
 use Soneso\StellarSDK\ChangeTrustOperationBuilder;
+use Soneso\StellarSDK\Constants\StellarConstants;
 use Soneso\StellarSDK\CreateAccountOperationBuilder;
 use Soneso\StellarSDK\Crypto\StrKey;
 use Soneso\StellarSDK\Crypto\KeyPair;
@@ -30,6 +31,7 @@ use Soneso\StellarSDK\Responses\Effects\SignerCreatedEffectResponse;
 use Soneso\StellarSDK\Responses\Effects\SignerEffectResponse;
 use Soneso\StellarSDK\Responses\Effects\SignerRemovedEffectResponse;
 use Soneso\StellarSDK\Responses\Effects\SignerUpdatedEffectResponse;
+use Soneso\StellarSDK\Responses\Operations\AccountMergeOperationResponse;
 use Soneso\StellarSDK\SetOptionsOperation;
 use Soneso\StellarSDK\SetOptionsOperationBuilder;
 use Soneso\StellarSDK\StellarSDK;
@@ -42,6 +44,7 @@ use function PHPUnit\Framework\assertTrue;
 final class AccountTest extends TestCase
 {
 
+    use HorizonReads;
     use StreamTestAccounts;
 
     private const STREAM_KEY = 'stream_test_key';
@@ -54,10 +57,10 @@ final class AccountTest extends TestCase
     {
         if ($this->testOn === 'testnet') {
             $this->network = Network::testnet();
-            $this->sdk = StellarSDK::getTestNetInstance();
+            $this->sdk = $this->sdkRepeatingStaleReads(StellarSDK::$TEST_NET_HORIZON_URL);
         } elseif ($this->testOn === 'futurenet') {
             $this->network = Network::futurenet();
-            $this->sdk = StellarSDK::getFutureNetInstance();
+            $this->sdk = $this->sdkRepeatingStaleReads(StellarSDK::$FUTURE_NET_HORIZON_URL);
         }
     }
     public function testSetAccountOptions(): void {
@@ -313,6 +316,9 @@ final class AccountTest extends TestCase
             useFuturenet: $this->testOn !== 'testnet',
         );
 
+        // The merge moves what is left of Y after the fee, which is the minimum for the one operation.
+        $merged = $this->nativeStroops($accountXId) + $this->nativeStroops($accountYId)
+            - StellarConstants::MIN_BASE_FEE_STROOPS;
         $accountMergeOperation = (new AccountMergeOperationBuilder($accountXId))->build();
         $accountY = $this->sdk->requestAccount($accountYId);
         $transaction = (new TransactionBuilder($accountY))
@@ -326,6 +332,7 @@ final class AccountTest extends TestCase
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
 
         $this->assertFalse($this->sdk->accountExists($accountYId));
+        $this->assertSame($merged, $this->nativeStroops($accountXId));
     }
 
     public function testAccountMergeMuxedAccounts(): void {
@@ -344,6 +351,9 @@ final class AccountTest extends TestCase
             useFuturenet: $this->testOn !== 'testnet',
         );
 
+        // The merge moves what is left of Y after the fee, which is the minimum for the one operation.
+        $merged = $this->nativeStroops($accountXId) + $this->nativeStroops($accountYId)
+            - StellarConstants::MIN_BASE_FEE_STROOPS;
         $muxedDestination = new MuxedAccount($accountXId, 1919198222);
         $muxedSource = new MuxedAccount($accountYId, 99999999);
         $accountMergeOperation = (AccountMergeOperationBuilder::forMuxedDestinationAccount($muxedDestination))
@@ -362,6 +372,13 @@ final class AccountTest extends TestCase
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
 
         $this->assertFalse($this->sdk->accountExists($accountYId));
+        $this->assertSame($merged, $this->nativeStroops($accountXId));
+
+        $operations = $this->sdk->operations()->forTransaction($response->getHash())->execute()->getOperations()->toArray();
+        $this->assertCount(1, $operations);
+        $this->assertInstanceOf(AccountMergeOperationResponse::class, $operations[0]);
+        $this->assertSame('99999999', $operations[0]->getAccountMuxedId());
+        $this->assertSame('1919198222', $operations[0]->getIntoMuxedId());
     }
 
     public function testBumpSequence(): void {
@@ -451,6 +468,7 @@ final class AccountTest extends TestCase
         try {
             $this->sdk->requestAccount($accountId);
         } catch (HorizonRequestException $e) {
+            $this->assertSame(400, $e->getStatusCode());
             $horizonResponse = $e->getHorizonErrorResponse();
             assertNotNull($horizonResponse);
             $this->assertSame('Bad Request', $horizonResponse->title);
@@ -568,6 +586,8 @@ final class AccountTest extends TestCase
         $key = $this->fundedStreamAccount();
         $id = $key->getAccountId();
         $this->setStreamData($key, 'initial_value');
+        // A 404 ends the stream, so the entry has to be served before the stream starts.
+        $this->assertSame('initial_value', $this->sdk->accounts()->accountData($id, self::STREAM_KEY)->getDecodedValue());
         StreamTestHelper::run(
             $this->testOn,
             static fn(StellarSDK $sdk, callable $send) => $sdk->accounts()->streamAccountData(

@@ -27,6 +27,7 @@ use Soneso\StellarSDK\PathPaymentStrictReceiveOperationBuilder;
 use Soneso\StellarSDK\PathPaymentStrictSendOperationBuilder;
 use Soneso\StellarSDK\PaymentOperationBuilder;
 use Soneso\StellarSDK\Responses\Operations\CreateAccountOperationResponse;
+use Soneso\StellarSDK\Responses\Operations\OperationResponse;
 use Soneso\StellarSDK\Responses\Operations\PaymentOperationResponse;
 use Soneso\StellarSDK\StellarSDK;
 use Soneso\StellarSDK\TimeBounds;
@@ -36,6 +37,7 @@ use Soneso\StellarSDK\TransactionPreconditions;
 
 class PaymentsTest extends TestCase
 {
+    use HorizonReads;
 
     private string $testOn = 'testnet'; // 'futurenet'
     private Network $network;
@@ -45,11 +47,27 @@ class PaymentsTest extends TestCase
     {
         if ($this->testOn === 'testnet') {
             $this->network = Network::testnet();
-            $this->sdk = StellarSDK::getTestNetInstance();
+            $this->sdk = $this->sdkRepeatingStaleReads(StellarSDK::$TEST_NET_HORIZON_URL);
         } elseif ($this->testOn === 'futurenet') {
             $this->network = Network::futurenet();
-            $this->sdk = StellarSDK::getFutureNetInstance();
+            $this->sdk = $this->sdkRepeatingStaleReads(StellarSDK::$FUTURE_NET_HORIZON_URL);
         }
+    }
+
+    /**
+     * @param string $accountId Account whose payment history is searched
+     * @param string $transactionHash Transaction that holds the payment
+     * @return OperationResponse First operation of the transaction in the payment history
+     */
+    private function paymentInHistory(string $accountId, string $transactionHash): OperationResponse
+    {
+        $payments = $this->sdk->payments()->forAccount($accountId)->order('desc')->execute();
+        foreach ($payments->getOperations() as $operation) {
+            if ($operation->getTransactionHash() === $transactionHash) {
+                return $operation;
+            }
+        }
+        self::fail("The payment history of $accountId does not hold transaction $transactionHash");
     }
 
     public function testSendNativePayment(): void
@@ -78,26 +96,8 @@ class PaymentsTest extends TestCase
         $this->assertTrue($response->isSuccessful());
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
 
-        $found = false;
-        $accountC = $this->sdk->requestAccount($accountCId);
-        foreach($accountC->getBalances() as $balance) {
-            if ($balance->getAssetType() == Asset::TYPE_NATIVE) {
-                $this->assertTrue(floatval($balance->getBalance()) > 100.00);
-                $found = true;
-                break;
-            }
-        }
-        $this->assertTrue($found);
-        $response = $this->sdk->payments()->forAccount($accountCId)->execute();
-        $found = false;
-        foreach ($response->getOperations() as $operation) {
-            if($operation instanceof PaymentOperationResponse) {
-                $this->assertTrue($operation->getSourceAccount() === $accountAId);
-                $found = true;
-                break;
-            }
-        }
-        $this->assertTrue($found);
+        $this->assertSame('110.0000000', $this->balance($accountCId, Asset::native())->getBalance());
+        $this->assertSame($accountAId, $this->paymentInHistory($accountCId, $response->getHash())->getSourceAccount());
     }
 
     public function testSendNativePaymentWithPreconditions(): void
@@ -151,26 +151,8 @@ class PaymentsTest extends TestCase
         $this->assertEquals("1", $conds->getMinAccountSequenceAge());
         $this->assertEquals(1, $conds->getMinAccountSequenceLedgerGap());
 
-        $found = false;
-        $accountC = $this->sdk->requestAccount($accountCId);
-        foreach($accountC->getBalances() as $balance) {
-            if ($balance->getAssetType() == Asset::TYPE_NATIVE) {
-                $this->assertTrue(floatval($balance->getBalance()) > 100.00);
-                $found = true;
-                break;
-            }
-        }
-        $this->assertTrue($found);
-        $response = $this->sdk->payments()->forAccount($accountCId)->execute();
-        $found = false;
-        foreach ($response->getOperations() as $operation) {
-            if($operation instanceof PaymentOperationResponse) {
-                $this->assertTrue($operation->getSourceAccount() === $accountAId);
-                $found = true;
-                break;
-            }
-        }
-        $this->assertTrue($found);
+        $this->assertSame('110.0000000', $this->balance($accountCId, Asset::native())->getBalance());
+        $this->assertSame($accountAId, $this->paymentInHistory($accountCId, $txHash)->getSourceAccount());
 
         $accountA = $this->sdk->requestAccount($accountAId);
         $this->assertNotNull($accountA->getSequenceLedger());
@@ -215,26 +197,8 @@ class PaymentsTest extends TestCase
 
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
 
-        $found = false;
-        $accountC = $this->sdk->requestAccount($accountCId);
-        foreach($accountC->getBalances() as $balance) {
-            if ($balance->getAssetType() == Asset::TYPE_NATIVE) {
-                $this->assertTrue(floatval($balance->getBalance()) > 100.00);
-                $found = true;
-                break;
-            }
-        }
-        $this->assertTrue($found);
-        $response = $this->sdk->payments()->forAccount($accountCId)->execute();
-        $found = false;
-        foreach ($response->getOperations() as $operation) {
-            if($operation instanceof PaymentOperationResponse) {
-                $this->assertTrue($operation->getSourceAccount() === $accountAId);
-                $found = true;
-                break;
-            }
-        }
-        $this->assertTrue($found);
+        $this->assertSame('110.0000000', $this->balance($accountCId, Asset::native())->getBalance());
+        $this->assertSame($accountAId, $this->paymentInHistory($accountCId, $transactionHash)->getSourceAccount());
 
         $response = $this->sdk->transactions()->forAccount($accountCId)->execute();
         $found = false;
@@ -284,27 +248,12 @@ class PaymentsTest extends TestCase
         $response = $this->sdk->submitTransaction($transaction);
         $this->assertTrue($response->isSuccessful());
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
+        $this->assertSame('300', $response->getMaxFee());
+        $this->assertSame($response->getResultXdr()->getFeeCharged()->toString(), $response->getFeeCharged());
+        $this->assertLessThanOrEqual(300, (int) $response->getFeeCharged());
 
-        $found = false;
-        $accountC = $this->sdk->requestAccount($accountCId);
-        foreach($accountC->getBalances() as $balance) {
-            if ($balance->getAssetType() == Asset::TYPE_NATIVE) {
-                $this->assertTrue(floatval($balance->getBalance()) > 100.00);
-                $found = true;
-                break;
-            }
-        }
-        $this->assertTrue($found);
-        $response = $this->sdk->payments()->forAccount($accountCId)->execute();
-        $found = false;
-        foreach ($response->getOperations() as $operation) {
-            if($operation instanceof PaymentOperationResponse) {
-                $this->assertTrue($operation->getSourceAccount() === $accountAId);
-                $found = true;
-                break;
-            }
-        }
-        $this->assertTrue($found);
+        $this->assertSame('110.0000000', $this->balance($accountCId, Asset::native())->getBalance());
+        $this->assertSame($accountAId, $this->paymentInHistory($accountCId, $response->getHash())->getSourceAccount());
     }
 
     public function testSendNonNativePayment() {
@@ -356,18 +305,10 @@ class PaymentsTest extends TestCase
         $this->assertTrue($response->isSuccessful());
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
 
-        $found = false;
+        $this->assertSame('100.0000000', $this->balance($accountCId, $iomAsset)->getBalance());
         $accountC = $this->sdk->requestAccount($accountCId);
-        foreach($accountC->getBalances() as $balance) {
-            if ($balance->getAssetCode() == "IOM") {
-                $this->assertTrue(floatval($balance->getBalance()) > 90.00);
-                $found = true;
-                break;
-            }
-        }
-        $this->assertTrue($found);
 
-        // send 50.09 IOM non native payment from C to B
+        // send 50.9 IOM non native payment from C to B
         $paymentOperation = (new PaymentOperationBuilder($accountBId, $iomAsset, "50.9"))->build();
         $transaction = (new TransactionBuilder($accountC))
             ->addOperation($paymentOperation)
@@ -377,16 +318,8 @@ class PaymentsTest extends TestCase
         $this->assertTrue($response->isSuccessful());
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
 
-        $found = false;
-        $accountB = $this->sdk->requestAccount($accountBId);
-        foreach($accountC->getBalances() as $balance) {
-            if ($balance->getAssetCode() == "IOM") {
-                $this->assertTrue(floatval($balance->getBalance()) > 40.00);
-                $found = true;
-                break;
-            }
-        }
-        $this->assertTrue($found);
+        $this->assertSame('50.9000000', $this->balance($accountBId, $iomAsset)->getBalance());
+        $this->assertSame('49.1000000', $this->balance($accountCId, $iomAsset)->getBalance());
     }
 
     public function testSendNonNativePaymentMuxedAccounts() {
@@ -445,18 +378,10 @@ class PaymentsTest extends TestCase
         $this->assertTrue($response->isSuccessful());
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
 
-        $found = false;
+        $this->assertSame('100.0000000', $this->balance($accountCId, $iomAsset)->getBalance());
         $accountC = $this->sdk->requestAccount($accountCId);
-        foreach($accountC->getBalances() as $balance) {
-            if ($balance->getAssetCode() == "IOM") {
-                $this->assertTrue(floatval($balance->getBalance()) > 90.00);
-                $found = true;
-                break;
-            }
-        }
-        $this->assertTrue($found);
 
-        // send 50.09 IOM non native payment from C to B
+        // send 50.9 IOM non native payment from C to B
         $paymentOperation = (PaymentOperationBuilder::forMuxedDestinationAccount($muxedBAccount, $iomAsset, "50.9"))->build();
         $accountC->setMuxedAccountMed25519Id(5353535353);
         $transaction = (new TransactionBuilder($accountC))
@@ -467,16 +392,8 @@ class PaymentsTest extends TestCase
         $this->assertTrue($response->isSuccessful());
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
 
-        $found = false;
-        $accountB = $this->sdk->requestAccount($accountBId);
-        foreach($accountC->getBalances() as $balance) {
-            if ($balance->getAssetCode() == "IOM") {
-                $this->assertTrue(floatval($balance->getBalance()) > 40.00);
-                $found = true;
-                break;
-            }
-        }
-        $this->assertTrue($found);
+        $this->assertSame('50.9000000', $this->balance($accountBId, $iomAsset)->getBalance());
+        $this->assertSame('49.1000000', $this->balance($accountCId, $iomAsset)->getBalance());
     }
 
     public function testPaymentStrictSendReceive()
@@ -599,14 +516,14 @@ class PaymentsTest extends TestCase
         $this->assertTrue($strictSendPaths->getPaths()->count() > 0);
         $pathArr = array();
         foreach($strictSendPaths->getPaths() as $path) {
-            $this->assertTrue(floatval($path->getDestinationAmount()) == 40);
+            $this->assertSame('40.0000000', $path->getDestinationAmount());
             $this->assertTrue($path->getDestinationAssetType() == "credit_alphanum4");
             $this->assertTrue($path->getDestinationAssetCode() == "MOON");
             $this->assertTrue($path->getDestinationAssetIssuer() == $accountAId);
-            $this->assertTrue(floatval($path->getSourceAmount()) == 10);
+            $this->assertSame('10.0000000', $path->getSourceAmount());
             $this->assertTrue($path->getSourceAssetType() == "credit_alphanum4");
             $this->assertTrue($path->getSourceAssetCode() == "IOM");
-            $this->assertTrue($path->getDestinationAssetIssuer() == $accountAId);
+            $this->assertTrue($path->getSourceAssetIssuer() == $accountAId);
             $this->assertTrue($path->getPath()->count() > 0);
             $found = false;
             foreach($path->getPath() as $pathAsset) {
@@ -628,16 +545,7 @@ class PaymentsTest extends TestCase
         $this->assertTrue($response->isSuccessful());
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
 
-        $found = false;
-        $accountE = $this->sdk->requestAccount($accountEId);
-        foreach($accountE->getBalances() as $balance) {
-            if ($balance->getAssetType() != Asset::TYPE_NATIVE && $balance->getAssetCode() == "MOON") {
-                $this->assertTrue(floatval($balance->getBalance()) > 39);
-                $found = true;
-                break;
-            }
-        }
-        $this->assertTrue($found);
+        $this->assertSame('40.0000000', $this->balance($accountEId, $moonAsset)->getBalance());
 
         $sourceAssets = [$iomAsset];
         $exceptionThrown = false;
@@ -668,14 +576,14 @@ class PaymentsTest extends TestCase
 
         $pathArr = array();
         foreach($strictReceivePaths->getPaths() as $path) {
-            $this->assertTrue(floatval($path->getDestinationAmount()) == 8);
+            $this->assertSame('8.0000000', $path->getDestinationAmount());
             $this->assertTrue($path->getDestinationAssetType() == "credit_alphanum4");
             $this->assertTrue($path->getDestinationAssetCode() == "MOON");
             $this->assertTrue($path->getDestinationAssetIssuer() == $accountAId);
-            $this->assertTrue(floatval($path->getSourceAmount()) == 2);
+            $this->assertSame('2.0000000', $path->getSourceAmount());
             $this->assertTrue($path->getSourceAssetType() == "credit_alphanum4");
             $this->assertTrue($path->getSourceAssetCode() == "IOM");
-            $this->assertTrue($path->getDestinationAssetIssuer() == $accountAId);
+            $this->assertTrue($path->getSourceAssetIssuer() == $accountAId);
             $this->assertTrue($path->getPath()->count() > 0);
             $found = false;
             foreach($path->getPath() as $pathAsset) {
@@ -697,16 +605,7 @@ class PaymentsTest extends TestCase
         $this->assertTrue($response->isSuccessful());
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
 
-        $found = false;
-        $accountE = $this->sdk->requestAccount($accountEId);
-        foreach($accountE->getBalances() as $balance) {
-            if ($balance->getAssetType() != Asset::TYPE_NATIVE && $balance->getAssetCode() == "MOON") {
-                $this->assertTrue(floatval($balance->getBalance()) > 47);
-                $found = true;
-                break;
-            }
-        }
-        $this->assertTrue($found);
+        $this->assertSame('48.0000000', $this->balance($accountEId, $moonAsset)->getBalance());
     }
 
     public function testPaymentStrictSendReceiveMuxedAccounts()
@@ -780,6 +679,8 @@ class PaymentsTest extends TestCase
         $this->assertTrue($response->isSuccessful());
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
 
+        $this->assertSame('100.0000000', $this->balance($accountDId, $ecoAsset)->getBalance());
+
         $sellOfferOp = (new ManageSellOfferOperationBuilder($ecoAsset, $iomAsset, "30", "0.5"))
             ->setMuxedSourceAccount($muxedBAccount)->build();
         $transaction = (new TransactionBuilder($accountB))->addOperation($sellOfferOp)->build();
@@ -797,16 +698,7 @@ class PaymentsTest extends TestCase
         $this->assertTrue($response->isSuccessful());
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
 
-        $found = false;
-        $accountD = $this->sdk->requestAccount($accountDId);
-        foreach($accountD->getBalances() as $balance) {
-            if ($balance->getAssetType() != Asset::TYPE_NATIVE && $balance->getAssetCode() == "ECO") {
-                $this->assertTrue(floatval($balance->getBalance()) > 19);
-                $found = true;
-                break;
-            }
-        }
-        $this->assertTrue($found);
+        $this->assertSame('120.0000000', $this->balance($accountDId, $ecoAsset)->getBalance());
 
         $strictReceiveOp = (PathPaymentStrictReceiveOperationBuilder::forMuxedDestinationAccount($iomAsset, "2", $muxedDAccount, $ecoAsset, "3"))
             ->setMuxedSourceAccount($muxedCAccount)
@@ -817,16 +709,7 @@ class PaymentsTest extends TestCase
         $this->assertTrue($response->isSuccessful());
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
 
-        $found = false;
-        $accountD = $this->sdk->requestAccount($accountDId);
-        foreach($accountD->getBalances() as $balance) {
-            if ($balance->getAssetType() != Asset::TYPE_NATIVE && $balance->getAssetCode() == "ECO") {
-                $this->assertTrue(floatval($balance->getBalance()) > 22);
-                $found = true;
-                break;
-            }
-        }
-        $this->assertTrue($found);
+        $this->assertSame('123.0000000', $this->balance($accountDId, $ecoAsset)->getBalance());
     }
 
     public function testQueryPayments()
@@ -852,6 +735,7 @@ class PaymentsTest extends TestCase
         $transaction->sign($keyPairA, $this->network);
         $response = $this->sdk->submitTransaction($transaction);
         $this->assertTrue($response->isSuccessful());
+        $createAccTransactionHash = $response->getHash();
 
         $transaction = (new TransactionBuilder($accountA))
             ->addOperation((new PaymentOperationBuilder($accountBId, Asset::native(),"10"))->build())
@@ -861,20 +745,16 @@ class PaymentsTest extends TestCase
         $transaction->sign($keyPairA, $this->network);
         $response = $this->sdk->submitTransaction($transaction);
         $this->assertTrue($response->isSuccessful());
+        $paymentTransactionHash = $response->getHash();
 
-        $payments = $this->sdk->payments()->forAccount($accountAId)->order("desc")->execute();
-        $this->assertTrue($payments->getOperations()->count() > 0);
-        $createAccTransactionHash = "";
-        $paymentTransactionHash = "";
-        foreach($payments->getOperations() as $operation) {
-            if ($operation instanceof PaymentOperationResponse) {
-                $paymentTransactionHash = $operation->getTransactionHash();
-            } else if ($operation instanceof CreateAccountOperationResponse) {
-                $createAccTransactionHash = $operation->getTransactionHash();
-            }
-        }
-        $this->assertTrue(strlen($createAccTransactionHash) > 0);
-        $this->assertTrue(strlen($paymentTransactionHash) > 0);
+        $this->assertInstanceOf(
+            CreateAccountOperationResponse::class,
+            $this->paymentInHistory($accountAId, $createAccTransactionHash),
+        );
+        $this->assertInstanceOf(
+            PaymentOperationResponse::class,
+            $this->paymentInHistory($accountAId, $paymentTransactionHash),
+        );
         $payments = $this->sdk->payments()->forTransaction($createAccTransactionHash)->order("desc")->execute();
         $this->assertTrue($payments->getOperations()->count() > 0);
         $payments = $this->sdk->payments()->forTransaction($paymentTransactionHash)->order("desc")->execute();

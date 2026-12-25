@@ -21,10 +21,13 @@ use Soneso\StellarSDK\PaymentOperationBuilder;
 use Soneso\StellarSDK\Price;
 use Soneso\StellarSDK\SetOptionsOperationBuilder;
 use Soneso\StellarSDK\StellarSDK;
+use Soneso\StellarSDK\Transaction;
 use Soneso\StellarSDK\TransactionBuilder;
 
 class TrustTest  extends TestCase
 {
+    use HorizonReads;
+
     private string $testOn = 'testnet'; // 'testnet'
     private Network $network;
     private StellarSDK $sdk;
@@ -33,10 +36,10 @@ class TrustTest  extends TestCase
     {
         if ($this->testOn === 'testnet') {
             $this->network = Network::testnet();
-            $this->sdk = StellarSDK::getTestNetInstance();
+            $this->sdk = $this->sdkRepeatingStaleReads(StellarSDK::$TEST_NET_HORIZON_URL);
         } elseif ($this->testOn === 'futurenet') {
             $this->network = Network::futurenet();
-            $this->sdk = StellarSDK::getFutureNetInstance();
+            $this->sdk = $this->sdkRepeatingStaleReads(StellarSDK::$FUTURE_NET_HORIZON_URL);
         }
     }
     public function testChangeTrust(): void
@@ -79,14 +82,7 @@ class TrustTest  extends TestCase
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
 
         $trustorAccount = $this->sdk->requestAccount($trustorAccountId);
-        $found = false;
-        foreach($trustorAccount->getBalances() as $balance) {
-            if ($balance->getAssetType() != Asset::TYPE_NATIVE && $balance->getAssetCode() == $astroDollar->getCode()) {
-                $found = true;
-                break;
-            }
-        }
-        $this->assertTrue($found);
+        $this->assertSame('10000.0000000', $this->balance($trustorAccountId, $astroDollar)->getLimit());
 
         // update trustline, change limit
         $limit = "40000";
@@ -100,15 +96,7 @@ class TrustTest  extends TestCase
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
 
         $trustorAccount = $this->sdk->requestAccount($trustorAccountId);
-        $found = false;
-        foreach($trustorAccount->getBalances() as $balance) {
-            if ($balance->getAssetType() != Asset::TYPE_NATIVE && $balance->getAssetCode() == $astroDollar->getCode()) {
-                $this->assertTrue(floatval($balance->getLimit()) == floatval($limit));
-                $found = true;
-                break;
-            }
-        }
-        $this->assertTrue($found);
+        $this->assertSame('40000.0000000', $this->balance($trustorAccountId, $astroDollar)->getLimit());
 
         // delete trustline.
         $limit = "0";
@@ -121,15 +109,7 @@ class TrustTest  extends TestCase
         $this->assertTrue($response->isSuccessful());
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
 
-        $trustorAccount = $this->sdk->requestAccount($trustorAccountId);
-        $found = false;
-        foreach($trustorAccount->getBalances() as $balance) {
-            if ($balance->getAssetType() != Asset::TYPE_NATIVE && $balance->getAssetCode() == $astroDollar->getCode()) {
-                $found = true;
-                break;
-            }
-        }
-        $this->assertFalse($found);
+        $this->assertNull($this->findBalance($trustorAccountId, $astroDollar));
     }
 
     public function testAllowTrust(): void
@@ -188,27 +168,14 @@ class TrustTest  extends TestCase
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
 
         $trustorAccount = $this->sdk->requestAccount($trustorAccountId);
-        $found = false;
-        foreach($trustorAccount->getBalances() as $balance) {
-            if ($balance->getAssetType() != Asset::TYPE_NATIVE && $balance->getAssetCode() == $astroDollar->getCode()) {
-                $found = true;
-                break;
-            }
-        }
-        $this->assertTrue($found);
+        $this->assertSame('10000.0000000', $this->balance($trustorAccountId, $astroDollar)->getLimit());
 
         $paymentOperation = (new PaymentOperationBuilder($trustorAccountId, $astroDollar, "100"))->build();
         $transaction = (new TransactionBuilder($issuerAccount))
             ->addOperation($paymentOperation)
             ->build();
         $transaction->sign($issuerKeyPair, $this->network);
-        $ex = false;
-        try {
-            $response = $this->sdk->submitTransaction($transaction);
-        } catch (HorizonRequestException $e) {
-            $ex = true;
-        }
-        $this->assertTrue($ex); // not authorized.
+        $this->assertPaymentNotAuthorized($transaction);
 
         $allowTrustOperation = (new AllowTrustOperationBuilder($trustorAccountId, $astroDollar->getCode(), true, false))->build();
         $transaction = (new TransactionBuilder($issuerAccount))
@@ -266,15 +233,7 @@ class TrustTest  extends TestCase
         $this->assertTrue($response->getOffers()->count() == 0);
 
         $trustorAccount = $this->sdk->requestAccount($trustorAccountId);
-        $found = false;
-        foreach($trustorAccount->getBalances() as $balance) {
-            if ($balance->getAssetType() != Asset::TYPE_NATIVE && $balance->getAssetCode() == $astroDollar->getCode()) {
-                $this->assertTrue(floatval($balance->getBalance()) == floatval("100"));
-                $found = true;
-                break;
-            }
-        }
-        $this->assertTrue($found);
+        $this->assertSame('100.0000000', $this->balance($trustorAccountId, $astroDollar)->getBalance());
 
         $allowTrustOperation = (new AllowTrustOperationBuilder($trustorAccountId, $astroDollar->getCode(), true, false))->build();
         $transaction = (new TransactionBuilder($issuerAccount))
@@ -316,12 +275,21 @@ class TrustTest  extends TestCase
             ->addOperation($paymentOperation)
             ->build();
         $transaction->sign($issuerKeyPair, $this->network);
-        $ex = false;
+        $this->assertPaymentNotAuthorized($transaction);
+    }
+
+    private function assertPaymentNotAuthorized(Transaction $payment): void
+    {
+        $rejection = null;
         try {
-            $response = $this->sdk->submitTransaction($transaction);
+            $this->sdk->submitTransaction($payment);
         } catch (HorizonRequestException $e) {
-            $ex = true;
+            $rejection = $e;
         }
-        $this->assertTrue($ex); // not authorized.
+        $this->assertNotNull($rejection, 'The payment to the unauthorized trustline was accepted');
+        $this->assertSame(400, $rejection->getStatusCode());
+        $extras = $rejection->getHorizonErrorResponse()?->getExtras();
+        $this->assertSame('tx_failed', $extras?->getResultCodesTransaction());
+        $this->assertSame(['op_not_authorized'], $extras->getResultCodesOperation());
     }
 }

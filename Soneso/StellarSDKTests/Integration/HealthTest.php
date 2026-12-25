@@ -30,16 +30,7 @@ class HealthTest extends TestCase
      */
     public function testHealthEndpointLive(): void
     {
-        // Test against live testnet
-        $healthResponse = $this->sdk->health();
-
-        // Assert that we get a HealthResponse object
-        $this->assertInstanceOf(HealthResponse::class, $healthResponse);
-
-        // Check that all three boolean fields are present
-        $this->assertIsBool($healthResponse->getDatabaseConnected());
-        $this->assertIsBool($healthResponse->getCoreUp());
-        $this->assertIsBool($healthResponse->getCoreSynced());
+        $this->assertHealthy($this->sdk->health());
     }
 
     /**
@@ -51,14 +42,20 @@ class HealthTest extends TestCase
 
         try {
             $healthResponse = $sdk->health();
-
-            $this->assertInstanceOf(HealthResponse::class, $healthResponse);
-            $this->assertIsBool($healthResponse->getDatabaseConnected());
-            $this->assertIsBool($healthResponse->getCoreUp());
-            $this->assertIsBool($healthResponse->getCoreSynced());
         } catch (HorizonRequestException $e) {
-            // If the public network is down or unreachable, we should still pass the test
+            $status = $e->getStatusCode();
+            if ($status !== null && $status < 500) {
+                throw $e;
+            }
             $this->markTestSkipped('Public network is not reachable: ' . $e->getMessage());
         }
+        $this->assertHealthy($healthResponse);
+    }
+
+    private function assertHealthy(HealthResponse $health): void
+    {
+        $this->assertTrue($health->getDatabaseConnected());
+        $this->assertTrue($health->getCoreUp());
+        $this->assertTrue($health->getCoreSynced());
     }
 }

@@ -31,6 +31,7 @@ use Soneso\StellarSDK\TransactionBuilder;
 
 class QueryTest extends TestCase
 {
+    use HorizonReads;
     use StreamTestAccounts;
 
     private const PAYMENT_AMOUNT = '100.0000000';
@@ -48,10 +49,10 @@ class QueryTest extends TestCase
     {
         if ($this->testOn === 'testnet') {
             $this->network = Network::testnet();
-            $this->sdk = StellarSDK::getTestNetInstance();
+            $this->sdk = $this->sdkRepeatingStaleReads(StellarSDK::$TEST_NET_HORIZON_URL);
         } elseif ($this->testOn === 'futurenet') {
             $this->network = Network::futurenet();
-            $this->sdk = StellarSDK::getFutureNetInstance();
+            $this->sdk = $this->sdkRepeatingStaleReads(StellarSDK::$FUTURE_NET_HORIZON_URL);
         }
     }
 
@@ -272,11 +273,9 @@ class QueryTest extends TestCase
         $offer = $response->getOffers()->toArray()[0];
         $this->assertTrue($offer->getBuying()->getCode() == $astroDollar->getCode());
         $this->assertTrue($offer->getSelling()->getType() == Asset::TYPE_NATIVE);
-        $offerAmount = floatval($offer->getAmount());
-        $offerPrice = floatval($offer->getPrice());
-
-        $r = round($offerPrice * $offerAmount);
-        $this->assertTrue($r == intval($amountBuying));
+        // The ledger keeps a buy offer as a sell offer: 100 ASTRO at 0.5 XLM are 50 XLM at 2 ASTRO.
+        $this->assertSame('50.0000000', $offer->getAmount());
+        $this->assertSame('2.0000000', $offer->getPrice());
         $this->assertTrue($offer->getSeller() == $buyerAccountId);
         $this->assertSame($submitResponse->getLedger(), $offer->getLastModifiedLedger());
         $this->assertIsString($offer->getLastModifiedTime());
@@ -284,14 +283,13 @@ class QueryTest extends TestCase
 
         $offers = $this->sdk->offers()->forBuyingAsset($astroDollar)->execute()->getOffers();
         $this->assertTrue($offers->count() == 1);
-        $offer2 = $response->getOffers()->toArray()[0];
+        $offer2 = $offers->toArray()[0];
         $this->assertEquals($offer->getOfferId(), $offer2->getOfferId());
 
         $response = $this->sdk->orderBook()->forBuyingAsset($astroDollar)->forSellingAsset(Asset::native())->limit(1)->execute();
-        $offerAmount = floatval($response->getAsks()->toArray()[0]->getAmount());
-        $offerPrice = floatval($response->getAsks()->toArray()[0]->getPrice());
-        $r = round($offerPrice * $offerAmount);
-        $this->assertTrue($r == intval($amountBuying));
+        $ask = $response->getAsks()->toArray()[0];
+        $this->assertSame('50.0000000', $ask->getAmount());
+        $this->assertSame('2.0000000', $ask->getPrice());
         $this->assertTrue($response->getCounter()->getCode() == $astroDollar->getCode());
         $this->assertTrue($response->getBase()->getType() == Asset::TYPE_NATIVE);
     }

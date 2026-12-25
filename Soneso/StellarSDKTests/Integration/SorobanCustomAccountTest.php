@@ -115,7 +115,9 @@ class SorobanCustomAccountTest extends TestCase
         $this->mint($this->server, $adminKeyPair, $tokenAContractId, $accountContractAddressXdrSCVal, 10000000000000);
 
         $accTokenABalance = $this->balance($this->server, $adminKeyPair, $tokenAContractId, $accountContractAddressXdrSCVal);
-        $this->assertEquals(10000000000000, $accTokenABalance);
+        $this->assertSame("10000000000000", $accTokenABalance);
+
+        $aliceAddressXdrSCVal = Address::fromAccountId($aliceId)->toXdrSCVal();
 
         $alicePk = XdrSCVal::forBytes($aliceKeyPair->getPublicKey());
         $bobPk = XdrSCVal::forBytes($bobKeyPair->getPublicKey());
@@ -126,12 +128,18 @@ class SorobanCustomAccountTest extends TestCase
 
         $expectSuccess = true;
         $this->transfer($expectSuccess, $this->server, $adminKeyPair, $accountContractId, $accountContractWasmId, $tokenAContractId, 10, $aliceId, signer1: $aliceKeyPair);
+        $this->assertSame("9999999999990", $this->balance($this->server, $adminKeyPair, $tokenAContractId, $accountContractAddressXdrSCVal));
+        $this->assertSame("10", $this->balance($this->server, $adminKeyPair, $tokenAContractId, $aliceAddressXdrSCVal));
 
         $expectSuccess = false;
         $this->transfer($expectSuccess, $this->server, $adminKeyPair, $accountContractId, $accountContractWasmId, $tokenAContractId, 101, $aliceId, signer1: $aliceKeyPair);
+        $this->assertSame("9999999999990", $this->balance($this->server, $adminKeyPair, $tokenAContractId, $accountContractAddressXdrSCVal));
+        $this->assertSame("10", $this->balance($this->server, $adminKeyPair, $tokenAContractId, $aliceAddressXdrSCVal));
 
         $expectSuccess = true;
         $this->transfer($expectSuccess, $this->server, $adminKeyPair, $accountContractId, $accountContractWasmId, $tokenAContractId, 101, $aliceId, signer1: $aliceKeyPair, signer2: $bobKeyPair);
+        $this->assertSame("9999999999889", $this->balance($this->server, $adminKeyPair, $tokenAContractId, $accountContractAddressXdrSCVal));
+        $this->assertSame("111", $this->balance($this->server, $adminKeyPair, $tokenAContractId, $aliceAddressXdrSCVal));
     }
 
     private function initAccContract(SorobanServer $server, Keypair $submitterKp, String $contractId, XdrSCVal $signers) : void
@@ -426,7 +434,7 @@ class SorobanCustomAccountTest extends TestCase
         TestUtils::waitForSuccessfulTransaction($server, $sendResponse->hash);
     }
 
-    private function balance(SorobanServer $server, Keypair $submitterKp, String $contractId, XdrSCVal $address) : int
+    private function balance(SorobanServer $server, Keypair $submitterKp, String $contractId, XdrSCVal $address) : string
     {
         sleep(5);
 
@@ -458,10 +466,10 @@ class SorobanCustomAccountTest extends TestCase
         $this->assertNotEquals(SendTransactionResponse::STATUS_ERROR, $sendResponse->status);
 
         $statusResponse = TestUtils::waitForSuccessfulTransaction($server, $sendResponse->hash);
-        $this->assertNotNull($statusResponse->getResultValue());
         $resultVal = $statusResponse->getResultValue();
+        $this->assertNotNull($resultVal);
         $this->assertNotNull($resultVal->getI128());
-        return $resultVal->getI128()->lo;
+        return gmp_strval($resultVal->toBigInt());
     }
 
     private function restoreContractFootprint(SorobanServer $server, KeyPair $accountKeyPair, string $contractCodePath) : void {

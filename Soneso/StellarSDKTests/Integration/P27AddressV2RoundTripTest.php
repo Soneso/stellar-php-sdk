@@ -33,7 +33,7 @@ use Soneso\StellarSDK\Xdr\XdrSorobanCredentialsType;
  * using the address-bound preimage and submitted. A hard assertion guarantees the entry
  * arrives as ADDRESS_V2 from the server, so the flag is proven honored end-to-end.
  *
- * The test requires network access to the testnet RPC and is gated by $testOn.
+ * The test requires network access to the testnet RPC.
  * It will only run when explicitly invoked via the integration suite.
  */
 class P27AddressV2RoundTripTest extends TestCase
@@ -41,23 +41,16 @@ class P27AddressV2RoundTripTest extends TestCase
     const AUTH_CONTRACT_PATH = './../wasm/soroban_auth_contract.wasm';
     const TESTNET_SERVER_URL = "https://soroban-testnet.stellar.org";
 
-    /**
-     * Set to 'testnet' to run; any other value skips the test.
-     *
-     * This gate follows the same convention used throughout the integration suite.
-     */
-    private string $testOn = 'testnet';
-
     private Network $network;
     private SorobanServer $server;
 
     public function setUp(): void
     {
         error_reporting(E_ALL);
-        if ($this->testOn === 'testnet') {
-            $this->network = Network::testnet();
-            $this->server  = new SorobanServer(self::TESTNET_SERVER_URL);
-        }
+        $this->network = Network::testnet();
+        $this->server = new SorobanServer(self::TESTNET_SERVER_URL);
+
+        TestUtils::requireProtocol($this->server, 27, 'ADDRESS_V2 authorization');
     }
 
     /**
@@ -73,14 +66,6 @@ class P27AddressV2RoundTripTest extends TestCase
      */
     public function testAddressV2SimulateSignRoundTrip(): void
     {
-        if ($this->testOn !== 'testnet') {
-            $this->markTestSkipped(
-                'P27 ADDRESS_V2 integration test requires testnet access. '
-                . 'Set $testOn = "testnet" to enable. '
-                . 'Submission succeeds only once the network runs Protocol 27.'
-            );
-        }
-
         // Fund two accounts: submitter and invoker.
         $submitterKeyPair = KeyPair::random();
         $invokerKeyPair   = KeyPair::random();

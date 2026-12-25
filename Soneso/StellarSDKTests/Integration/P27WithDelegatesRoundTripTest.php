@@ -40,8 +40,7 @@ use Soneso\StellarSDK\Xdr\XdrSorobanCredentialsType;
  * and its footprint is captured before submission. Both contracts are deployed with the high-level
  * SorobanClient; the delegated-auth invocation is driven at the SorobanServer level.
  *
- * The test requires network access to the testnet RPC and a testnet running Protocol 27, and is gated
- * by $testOn.
+ * The test requires network access to the testnet RPC and a testnet running Protocol 27.
  */
 class P27WithDelegatesRoundTripTest extends TestCase
 {
@@ -49,23 +48,16 @@ class P27WithDelegatesRoundTripTest extends TestCase
     const AUTH_CONTRACT_PATH = './../wasm/soroban_auth_contract.wasm';
     const TESTNET_SERVER_URL = "https://soroban-testnet.stellar.org";
 
-    /**
-     * Set to 'testnet' to run; any other value skips the test.
-     *
-     * This gate follows the same convention used throughout the integration suite.
-     */
-    private string $testOn = 'testnet';
-
     private Network $network;
     private SorobanServer $server;
 
     public function setUp(): void
     {
         error_reporting(E_ALL);
-        if ($this->testOn === 'testnet') {
-            $this->network = Network::testnet();
-            $this->server  = new SorobanServer(self::TESTNET_SERVER_URL);
-        }
+        $this->network = Network::testnet();
+        $this->server = new SorobanServer(self::TESTNET_SERVER_URL);
+
+        TestUtils::requireProtocol($this->server, 27, 'ADDRESS_WITH_DELEGATES authorization');
     }
 
     /**
@@ -77,14 +69,6 @@ class P27WithDelegatesRoundTripTest extends TestCase
      */
     public function testWithDelegatesSimulateSignRoundTrip(): void
     {
-        if ($this->testOn !== 'testnet') {
-            $this->markTestSkipped(
-                'P27 ADDRESS_WITH_DELEGATES integration test requires testnet access. '
-                . 'Set $testOn = "testnet" to enable. '
-                . 'Submission succeeds only once the network runs Protocol 27.'
-            );
-        }
-
         // Fund the submitter (transaction source) and a distinct delegate (a G-account that
         // authorizes on behalf of the modular account).
         $submitterKeyPair = KeyPair::random();

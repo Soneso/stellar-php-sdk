@@ -22,7 +22,6 @@ use Soneso\StellarSDK\Xdr\XdrContractExecutableExternalRef;
 use Soneso\StellarSDK\Xdr\XdrContractExecutableType;
 use Soneso\StellarSDK\Xdr\XdrSCVal;
 use Soneso\StellarSDKTests\TestUtils;
-use Throwable;
 
 /**
  * Protocol 28 (CAP-85) external reference executable end-to-end integration test.
@@ -67,22 +66,10 @@ class P28ExternalRefExecutableTest extends TestCase
             $this->network = Network::futurenet();
             $this->rpcUrl = self::FUTURENET_SERVER_URL;
             $this->sdk = StellarSDK::getFutureNetInstance();
-        } else {
-            $this->markTestSkipped("Unsupported testOn value '{$this->testOn}'.");
         }
         $this->server = new SorobanServer($this->rpcUrl);
 
-        try {
-            $protocolVersion = $this->server->getNetwork()->getProtocolVersion();
-        } catch (Throwable $t) {
-            $protocolVersion = null;
-        }
-        if ($protocolVersion === null || $protocolVersion < 28) {
-            $this->markTestSkipped('The network reports protocol '
-                . ($protocolVersion === null ? 'unavailable' : (string)$protocolVersion)
-                . '; external reference executables need protocol 28 '
-                . '(testnet upgrade scheduled for 2026-08-27).');
-        }
+        TestUtils::requireProtocol($this->server, 28, 'External reference executables');
 
         TestUtils::fundTestAccountAndAwaitVisibility(
             $this->accountId,

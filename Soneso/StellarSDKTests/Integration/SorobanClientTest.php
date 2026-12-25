@@ -162,6 +162,7 @@ class SorobanClientTest  extends TestCase
         }
 
         $tx = $client->buildInvokeMethodTx(name: $methodName, args: $args);
+        self::assertSame([$invokerAccountId], $tx->needsNonInvokerSigningBy());
         $tx->signAuthEntries(signerKeyPair: $invokerKeyPair);
         $response = $tx->signAndSend();
 
@@ -206,10 +207,10 @@ class SorobanClientTest  extends TestCase
         $this->mint($tokenBClient, $adminKeyPair, $bobId, 10000000000000);
 
         $aliceTokenABalance = $this->readBalance($aliceId, $tokenAClient);
-        $this->assertEquals(10000000000000, $aliceTokenABalance);
+        $this->assertSame("10000000000000", $aliceTokenABalance);
 
         $bobTokenBBalance = $this->readBalance($bobId, $tokenBClient);
-        $this->assertEquals(10000000000000, $bobTokenBBalance);
+        $this->assertSame("10000000000000", $bobTokenBBalance);
 
         $swapMethodName = "swap";
 
@@ -253,6 +254,12 @@ class SorobanClientTest  extends TestCase
         $response = $tx->signAndSend();
         $result = $response->getResultValue();
         $this->assertEquals(XdrSCValType::SCV_VOID, $result->type->value);
+
+        // The example swap contract transfers the minimum amounts (950 of Token A, 4500 of Token B).
+        $this->assertSame("9999999999050", $this->readBalance($aliceId, $tokenAClient));
+        $this->assertSame("4500", $this->readBalance($aliceId, $tokenBClient));
+        $this->assertSame("950", $this->readBalance($bobId, $tokenAClient));
+        $this->assertSame("9999999995500", $this->readBalance($bobId, $tokenBClient));
 
         // small spec functions test
         $spec = new ContractSpec($tokenAClient->getSpecEntries());
@@ -603,7 +610,6 @@ class SorobanClientTest  extends TestCase
 
     /**
      * Test hello contract with ContractSpec
-     * Demonstrates the simplified approach using ContractSpec for automatic type conversion
      */
     public function testHelloContractWithContractSpec() {
         $helloContractWasmHash = $this->installContract(self::HELLO_CONTRACT_PATH);
@@ -614,10 +620,8 @@ class SorobanClientTest  extends TestCase
         self::assertCount(1, $methodNames);
         assertEquals("hello", $methodNames[0]);
 
-        // Using ContractSpec for automatic type conversion (new approach)
         $contractSpec = $client->getContractSpec();
         
-        // Demonstrate ContractSpec capabilities
         $functions = $contractSpec->funcs();
         self::assertSame(["hello"], array_map(static fn($function) => $function->name, $functions));
         
@@ -626,9 +630,6 @@ class SorobanClientTest  extends TestCase
         assertEquals("hello", $helloFunc->name);
         self::assertCount(1, $helloFunc->inputs);
         
-        // Convert arguments using ContractSpec - this is the key improvement!
-        // Instead of: [XdrSCVal::forSymbol("Maria")]
-        // We can use: ["to" => "Maria"]
         $args = $contractSpec->funcArgsToXdrSCValues("hello", ["to" => "Maria"]);
         
         $result = $client->invokeMethod(name: "hello", args: $args);
@@ -674,7 +675,6 @@ class SorobanClientTest  extends TestCase
 
     /**
      * Test auth contract with ContractSpec
-     * Shows the difference between manual and ContractSpec approach
      */
     public function testAuthContractWithContractSpec() {
         $authContractWasmHash = $this->installContract(self::AUTH_CONTRACT_PATH);
@@ -685,9 +685,7 @@ class SorobanClientTest  extends TestCase
         self::assertCount(1, $methodNames);
         assertEquals("increment", $methodNames[0]);
 
-        // Demonstrate ContractSpec usage with auth contract
         $contractSpec = $client->getContractSpec();
-        // Show the difference between manual and ContractSpec approach
         $invokerAddress = Address::fromAccountId($this->sourceAccountKeyPair->getAccountId());
         $manualArgs = [$invokerAddress->toXdrSCVal(), XdrSCVal::forU32(5)];
         $manualResult = $client->invokeMethod(name: "increment", args: $manualArgs);
@@ -740,7 +738,6 @@ class SorobanClientTest  extends TestCase
 
     /**
      * Test atomic swap with ContractSpec
-     * Demonstrates how ContractSpec simplifies complex contract interactions
      */
     public function testAtomicSwapWithContractSpec() {
         $swapContractWasmHash = $this->installContract(self::SWAP_CONTRACT_PATH);
@@ -778,11 +775,11 @@ class SorobanClientTest  extends TestCase
         $this->mintWithSpec($tokenAClient, $adminKeyPair, $aliceId, "10000000000000");
         $this->mintWithSpec($tokenBClient, $adminKeyPair, $bobId, "10000000000000");
 
-        $aliceTokenABalance = $this->readBalanceWithSpec($aliceId, $tokenAClient);
-        assertEquals("10000000000000", $aliceTokenABalance);
+        $aliceTokenABalance = $this->readBalance($aliceId, $tokenAClient);
+        self::assertSame("10000000000000", $aliceTokenABalance);
 
-        $bobTokenBBalance = $this->readBalanceWithSpec($bobId, $tokenBClient);
-        assertEquals("10000000000000", $bobTokenBBalance);
+        $bobTokenBBalance = $this->readBalance($bobId, $tokenBClient);
+        self::assertSame("10000000000000", $bobTokenBBalance);
 
         $manualAmountA = XdrSCVal::forI128BigInt(1000);
         $manualMinBForA = XdrSCVal::forI128BigInt(4500);
@@ -831,7 +828,12 @@ class SorobanClientTest  extends TestCase
         $result = $response->getResultValue();
         assertNotNull($result);
         assertEquals(XdrSCValType::SCV_VOID, $result->type->value);
-        
+
+        // The example swap contract transfers the minimum amounts (950 of Token A, 4500 of Token B).
+        self::assertSame("9999999999050", $this->readBalance($aliceId, $tokenAClient));
+        self::assertSame("4500", $this->readBalance($aliceId, $tokenBClient));
+        self::assertSame("950", $this->readBalance($bobId, $tokenAClient));
+        self::assertSame("9999999995500", $this->readBalance($bobId, $tokenBClient));
     }
 
     /**
@@ -926,7 +928,6 @@ class SorobanClientTest  extends TestCase
         $tokenAAddress = Address::fromContractId($tokenAContractId);
         $tokenBAddress = Address::fromContractId($tokenBContractId);
         
-        // Use the NEW buildSwapTx method from the generated binding!
         $swapTx = $atomicSwapContract->buildSwapTx(
             a: $aliceAddress,
             b: $bobAddress,
@@ -957,55 +958,29 @@ class SorobanClientTest  extends TestCase
         
         sleep(5); // Wait for state to settle
         
-        // Alice should have received Token B
+        // The example swap contract transfers the minimum amounts (950 of Token A, 4500 of Token B).
         $aliceTokenBBalance = $tokenBContract->balance(id: $aliceAddress);
-        $aliceTokenBExpected = gmp_strval(gmp_sub(gmp_init("4500"), gmp_init("0"))); // 5000 Token B
-        assertEquals($aliceTokenBExpected, $aliceTokenBBalance);
-        
-        // Bob should have received Token A
+        self::assertSame("4500", $aliceTokenBBalance);
+
         $bobTokenABalance = $tokenAContract->balance(id: $bobAddress);
-        $bobTokenAExpected = gmp_strval(gmp_sub(gmp_init("950"), gmp_init("0"))); // 1000 Token A
-        assertEquals($bobTokenAExpected, $bobTokenABalance);
-        
-        // Alice's Token A should be reduced
+        self::assertSame("950", $bobTokenABalance);
+
         $aliceTokenAFinal = $tokenAContract->balance(id: $aliceAddress);
-        $aliceTokenAExpected = gmp_strval(gmp_sub(gmp_init("10000000000000"), gmp_init("950")));
-        assertEquals($aliceTokenAExpected, $aliceTokenAFinal);
-        
-        // Bob's Token B should be reduced
+        self::assertSame("9999999999050", $aliceTokenAFinal);
+
         $bobTokenBFinal = $tokenBContract->balance(id: $bobAddress);
-        $bobTokenBExpected = gmp_strval(gmp_sub(gmp_init("10000000000000"), gmp_init("4500")));
-        assertEquals($bobTokenBExpected, $bobTokenBFinal);
+        self::assertSame("9999999995500", $bobTokenBFinal);
     }
 
-    /**
-     * ContractSpec version of mint function for comparison
-     */
     private function mintWithSpec(SorobanClient $tokenClient, KeyPair $adminKp, string $toAccountId, string $amount): void {
-        // Using ContractSpec - automatic type conversion!
         $args = $tokenClient->getContractSpec()->funcArgsToXdrSCValues("mint", [
-            "to" => $toAccountId,  // String -> Address automatic conversion
-            "amount" => $amount    // string -> i128 automatic conversion using BigInt
+            "to" => $toAccountId,
+            "amount" => $amount,
         ]);
 
         $tx = $tokenClient->buildInvokeMethodTx(name: "mint", args: $args);
         $tx->signAuthEntries(signerKeyPair: $adminKp);
         $tx->signAndSend();
-    }
-
-    /**
-     * ContractSpec version of readBalance function for comparison
-     */
-    private function readBalanceWithSpec(string $forAccountId, SorobanClient $tokenClient): string {
-        // Using ContractSpec - cleaner argument passing!
-        $args = $tokenClient->getContractSpec()->funcArgsToXdrSCValues("balance", [
-            "id" => $forAccountId  // String -> Address automatic conversion
-        ]);
-        
-        $resultValue = $tokenClient->invokeMethod(name: "balance", args: $args);
-        assertNotNull($resultValue->i128);
-        // Return as string to handle large numbers
-        return gmp_strval($resultValue->toBigInt());
     }
 
     /**
@@ -1028,20 +1003,17 @@ class SorobanClientTest  extends TestCase
         $tx->signAndSend();
     }
 
-    private function readBalance(String $forAccountId, SorobanClient $tokenClient) : int
+    private function readBalance(string $forAccountId, SorobanClient $tokenClient): string
     {
+        // The simulation can reach a server that has not ingested the preceding transaction yet.
         sleep(5);
 
-        // see https://soroban.stellar.org/docs/reference/interfaces/token-interface
-
-        $methodName = "balance";
-
-        $spec = new ContractSpec($tokenClient->getSpecEntries());
-        $args = $spec->funcArgsToXdrSCValues(name: $methodName, args: [
-            "id" => $forAccountId
+        $args = $tokenClient->getContractSpec()->funcArgsToXdrSCValues(name: "balance", args: [
+            "id" => $forAccountId,
         ]);
 
-        $resultVal = $tokenClient->invokeMethod(name: $methodName, args: $args);
-        return $resultVal->i128->lo;
+        $resultVal = $tokenClient->invokeMethod(name: "balance", args: $args);
+        assertNotNull($resultVal->i128);
+        return gmp_strval($resultVal->toBigInt());
     }
 }

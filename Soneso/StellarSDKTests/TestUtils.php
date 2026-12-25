@@ -179,6 +179,28 @@ class TestUtils
     }
 
     /**
+     * Skips the test when the network runs a protocol below the one a feature needs.
+     *
+     * An RPC error or a response without a protocol version fails the test.
+     *
+     * @param SorobanServer $server RPC endpoint of the network under test
+     * @param int $minimumProtocol Lowest protocol version that has the feature
+     * @param string $feature Name of the feature for the skip message
+     * @return void
+     * @throws GuzzleException On transport failure
+     */
+    public static function requireProtocol(SorobanServer $server, int $minimumProtocol, string $feature): void
+    {
+        $response = $server->getNetwork();
+        Assert::assertNull($response->error, $response->error->message ?? '');
+        $protocol = $response->getProtocolVersion();
+        Assert::assertNotNull($protocol, 'getNetwork() did not report a protocol version');
+        if ($protocol < $minimumProtocol) {
+            Assert::markTestSkipped("The network reports protocol $protocol; $feature needs protocol $minimumProtocol.");
+        }
+    }
+
+    /**
      * Fails for a failed transaction or when the deadline expires before success.
      *
      * @param SorobanServer $server RPC endpoint that received the transaction
