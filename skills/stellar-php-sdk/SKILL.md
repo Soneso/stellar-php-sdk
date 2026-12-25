@@ -148,8 +148,10 @@ foreach ($response->getTransactions() as $tx) {
 
 // Pagination: cursor from last result
 $arr = $response->getTransactions()->toArray();
-$nextPage = $sdk->transactions()->forAccount('GABC...')
-    ->cursor(end($arr)->getPagingToken())->limit(5)->order('desc')->execute();
+if ($arr !== []) {
+    $nextPage = $sdk->transactions()->forAccount('GABC...')
+        ->cursor(end($arr)->getPagingToken())->limit(5)->order('desc')->execute();
+}
 
 // Single transaction by hash
 $tx = $sdk->requestTransaction('abc123def...');
@@ -341,7 +343,7 @@ use Soneso\StellarSDK\AbstractTransaction;
 // Encode: Transaction -> base64 XDR
 $xdrBase64 = $transaction->toEnvelopeXdrBase64();
 
-// Decode: base64 XDR -> Transaction
+// Decode: base64 XDR -> Transaction (a fee bump envelope gives a FeeBumpTransaction, see getInnerTx())
 $decoded = AbstractTransaction::fromEnvelopeBase64XdrString($xdrBase64);
 echo 'Source: ' . $decoded->getSourceAccount()->getAccountId() . PHP_EOL;
 ```

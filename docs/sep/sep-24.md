@@ -420,7 +420,7 @@ $url = $response->url;
 $transactionId = $response->id;
 
 // After completing the form, poll for status to get withdrawal instructions
-// When status is "pending_user_transfer_start", send the Stellar payment
+// When status is "pending_user_transfer_start" and withdrawMemo is set, send the Stellar payment
 ```
 
 ### Withdrawal with options
@@ -537,7 +537,7 @@ $response = $service->withdraw($request);
 
 ### Completing a withdrawal payment
 
-After the user completes the interactive flow, poll the transaction endpoint to get payment instructions. When the status is `pending_user_transfer_start`, send the Stellar payment:
+After the user completes the interactive flow, poll the transaction endpoint to get payment instructions. When the status is `pending_user_transfer_start` and `withdrawMemo` is set, send the Stellar payment:
 
 ```php
 <?php
@@ -562,7 +562,8 @@ $txRequest->id = $transactionId;
 $txResponse = $service->transaction($txRequest);
 $tx = $txResponse->transaction;
 
-if ($tx->status === "pending_user_transfer_start") {
+// withdrawMemo is null while the anchor is not ready for the payment, for example before KYC is complete
+if ($tx->status === "pending_user_transfer_start" && $tx->withdrawMemo !== null) {
     // User needs to send the Stellar payment
     $withdrawAccount = $tx->withdrawAnchorAccount;
     $withdrawMemo = $tx->withdrawMemo;
@@ -583,13 +584,18 @@ if ($tx->status === "pending_user_transfer_start") {
         $amount
     ))->build();
     
-    $memo = Memo::text($withdrawMemo); // Adjust based on withdrawMemoType
+    $txBuilder = (new TransactionBuilder($sourceAccount))->addOperation($paymentOp);
     
-    $transaction = (new TransactionBuilder($sourceAccount))
-        ->addOperation($paymentOp)
-        ->addMemo($memo)
-        ->build();
+    // Attach the memo with its type
+    $txBuilder->addMemo(match ($withdrawMemoType) {
+        "text" => Memo::text($withdrawMemo),
+        // No (int) cast: it changes ids above PHP_INT_MAX
+        "id" => Memo::id($withdrawMemo),
+        // Hash memos arrive base64-encoded
+        "hash" => Memo::hash(base64_decode($withdrawMemo)),
+    });
     
+    $transaction = $txBuilder->build();
     $transaction->sign($sourceKeyPair, Network::testnet());
     $sdk->submitTransaction($transaction);
 }
@@ -822,8 +828,8 @@ if ($tx->kind === "deposit" && $tx->claimableBalanceId !== null) {
     echo "Claim balance: " . $tx->claimableBalanceId . "\n";
 }
 
-// For withdrawals in pending_user_transfer_start status
-if ($tx->kind === "withdrawal" && $tx->status === "pending_user_transfer_start") {
+// For withdrawals in pending_user_transfer_start status, once the anchor has set the memo
+if ($tx->kind === "withdrawal" && $tx->status === "pending_user_transfer_start" && $tx->withdrawMemo !== null) {
     echo "Send " . $tx->amountIn . " to " . $tx->withdrawAnchorAccount . "\n";
     echo "With memo: " . $tx->withdrawMemo . " (" . $tx->withdrawMemoType . ")\n";
 }

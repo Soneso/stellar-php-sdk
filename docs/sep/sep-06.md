@@ -38,7 +38,10 @@ $request = new DepositRequest(
 
 $response = $transferService->deposit($request);
 
-echo "Deposit instructions: " . $response->how . PHP_EOL;
+// "how" is optional; anchors can send structured $response->instructions instead
+if (isset($response->how)) {
+    echo "Deposit instructions: " . $response->how . PHP_EOL;
+}
 echo "Fee: " . $response->feeFixed . PHP_EOL;
 ```
 
@@ -82,7 +85,7 @@ $transferService = TransferServerService::fromDomain("testanchor.stellar.org");
 $info = $transferService->info();
 
 // Check deposit assets and their limits
-foreach ($info->depositAssets as $code => $asset) {
+foreach ($info->depositAssets ?? [] as $code => $asset) {
     echo "Deposit $code: " . ($asset->enabled ? "enabled" : "disabled") . PHP_EOL;
     if ($asset->authenticationRequired) {
         echo "  Authentication required" . PHP_EOL;
@@ -102,7 +105,7 @@ foreach ($info->depositAssets as $code => $asset) {
 }
 
 // Check withdrawal assets
-foreach ($info->withdrawAssets as $code => $asset) {
+foreach ($info->withdrawAssets ?? [] as $code => $asset) {
     echo "Withdraw $code: " . ($asset->enabled ? "enabled" : "disabled") . PHP_EOL;
 }
 
@@ -166,12 +169,13 @@ try {
     $response = $transferService->deposit($request);
     
     // Display deposit instructions to user
-    if ($response->how) {
+    // Use isset(): how, instructions and eta are uninitialized when the anchor omits them
+    if (isset($response->how)) {
         echo "How to deposit: " . $response->how . PHP_EOL;
     }
     
     // Structured deposit instructions (preferred over 'how')
-    if ($response->instructions) {
+    if (isset($response->instructions)) {
         foreach ($response->instructions as $key => $instruction) {
             echo "$key: " . $instruction->value . PHP_EOL;
             if ($instruction->description) {
@@ -202,7 +206,7 @@ try {
     }
     
     // Estimated time
-    if ($response->eta) {
+    if (isset($response->eta)) {
         echo "Estimated time: " . $response->eta . " seconds" . PHP_EOL;
     }
     
@@ -396,7 +400,7 @@ $depositExchange = new DepositExchangeRequest(
 $response = $transferService->depositExchange($depositExchange);
 
 echo "Transaction ID: " . $response->id . PHP_EOL;
-if ($response->instructions) {
+if (isset($response->instructions)) {
     foreach ($response->instructions as $key => $instruction) {
         echo "$key: " . $instruction->value . PHP_EOL;
     }
@@ -770,7 +774,7 @@ try {
     echo "Deposit initiated. Transaction ID: $transactionId" . PHP_EOL;
     
     // Display deposit instructions
-    if ($depositResponse->instructions) {
+    if (isset($depositResponse->instructions)) {
         echo "Deposit instructions:" . PHP_EOL;
         foreach ($depositResponse->instructions as $key => $instruction) {
             echo "  $key: " . $instruction->value . PHP_EOL;

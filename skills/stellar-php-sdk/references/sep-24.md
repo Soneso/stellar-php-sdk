@@ -408,7 +408,7 @@ $response = $service->withdraw($request);
 echo "Open: " . $response->url . PHP_EOL;
 echo "Transaction ID: " . $response->id . PHP_EOL;
 // After user completes the form, poll the transaction endpoint.
-// When status is "pending_user_transfer_start", send the Stellar payment.
+// When status is "pending_user_transfer_start" and withdrawMemo is set, send the Stellar payment.
 ```
 
 ### Withdrawal with refund memo
@@ -456,7 +456,7 @@ $response = $service->withdraw($request);
 
 ### Completing a withdrawal: sending the Stellar payment
 
-After the user completes the interactive flow, poll for `pending_user_transfer_start` status, then send the Stellar payment.
+After the user completes the interactive flow, poll until the status is `pending_user_transfer_start` and `withdrawMemo` is set, then send the Stellar payment.
 
 ```php
 <?php declare(strict_types=1);
@@ -480,10 +480,11 @@ $txRequest->id = $transactionId;
 $txResponse = $service->transaction($txRequest);
 $tx = $txResponse->transaction;
 
-if ($tx->status === "pending_user_transfer_start") {
+// withdrawMemo is null while the anchor is not ready for the payment, for example before KYC is complete
+if ($tx->status === "pending_user_transfer_start" && $tx->withdrawMemo !== null) {
     // Read withdrawal payment details from the transaction
     $anchorAccount = $tx->withdrawAnchorAccount;  // Anchor's Stellar account to pay
-    $memo = $tx->withdrawMemo;                     // Memo to include; null if KYC not done
+    $memo = $tx->withdrawMemo;                     // Memo to include
     $memoType = $tx->withdrawMemoType;             // "text", "id", or "hash"
     $amount = $tx->amountIn;                       // Amount to send
 
@@ -495,14 +496,16 @@ if ($tx->status === "pending_user_transfer_start") {
 
     $paymentOp = (new PaymentOperationBuilder($anchorAccount, $asset, $amount))->build();
 
-    // Attach the memo the anchor specified
-    $memoObj = Memo::text($memo); // adjust for memoType as needed
+    $txBuilder = (new TransactionBuilder($sourceAccount))->addOperation($paymentOp);
 
-    $transaction = (new TransactionBuilder($sourceAccount))
-        ->addOperation($paymentOp)
-        ->addMemo($memoObj)
-        ->build();
+    // Attach the memo with its type
+    $txBuilder->addMemo(match ($memoType) {
+        "text" => Memo::text($memo),
+        "id"   => Memo::id($memo), // no (int) cast: it changes ids above PHP_INT_MAX
+        "hash" => Memo::hash(base64_decode($memo)), // hash memos arrive base64-encoded
+    });
 
+    $transaction = $txBuilder->build();
     $transaction->sign($sourceKeyPair, Network::testnet());
     $sdk->submitTransaction($transaction);
 }
@@ -578,7 +581,7 @@ for ($attempt = 0; $attempt < $maxAttempts; $attempt++) {
     }
 
     if ($tx->status === "pending_user_transfer_start") {
-        // User must send the Stellar payment now (for withdrawals)
+        // Deposit: the user sends the funds now. Withdrawal: send the Stellar payment, if withdrawMemo is set
         break;
     }
 
@@ -741,13 +744,10 @@ if ($tx->userActionRequiredBy !== null) {
     echo "Action required by: " . $tx->userActionRequiredBy . PHP_EOL;
 }
 
-// Withdrawal payment instructions
-if ($tx->kind === "withdrawal" && $tx->status === "pending_user_transfer_start") {
-    // withdrawMemo may be null if KYC is not yet complete
+// Withdrawal payment instructions; withdrawMemo may be null if KYC is not yet complete
+if ($tx->kind === "withdrawal" && $tx->status === "pending_user_transfer_start" && $tx->withdrawMemo !== null) {
     echo "Send " . $tx->amountIn . " to " . $tx->withdrawAnchorAccount . PHP_EOL;
-    if ($tx->withdrawMemo !== null) {
-        echo "Memo: " . $tx->withdrawMemo . " (" . $tx->withdrawMemoType . ")" . PHP_EOL;
-    }
+    echo "Memo: " . $tx->withdrawMemo . " (" . $tx->withdrawMemoType . ")" . PHP_EOL;
 }
 
 // Deposit claimable balance

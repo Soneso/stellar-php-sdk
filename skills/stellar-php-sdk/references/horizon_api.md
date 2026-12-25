@@ -505,10 +505,12 @@ echo 'Number of ask price levels: ' . $asksCount . PHP_EOL;
 `execute()` returns `ClaimableBalancesPageResponse`. Use `getClaimableBalances()` to extract the iterable collection.
 
 ```php
+use Soneso\StellarSDK\Asset;
+
 // Single balance by ID
 $balance = $sdk->requestClaimableBalance($balanceId);
 echo 'Amount: ' . $balance->getAmount() . PHP_EOL;
-echo 'Asset: ' . $balance->getAsset() . PHP_EOL;
+echo 'Asset: ' . Asset::canonicalForm($balance->getAsset()) . PHP_EOL;
 echo 'Balance ID: ' . $balance->getBalanceId() . PHP_EOL;
 
 // By claimant — returns ClaimableBalancesPageResponse

@@ -416,7 +416,7 @@ Returned by `getChallenge()`. Contains the authorization entries that must be de
 
 ### SubmitContractChallengeResponse
 
-Internal response from the token POST endpoint. You only encounter this directly if calling `sendSignedChallenge()` and handling the raw return — `jwtToken()` extracts the token automatically.
+Internal response from the token POST endpoint. `sendSignedChallenge()` and `jwtToken()` read it and return the JWT string.
 
 | Method | Return type | Description |
 |--------|-------------|-------------|

@@ -211,7 +211,13 @@ $simRequest = new SimulateTransactionRequest(
 
 $simResponse = $server->simulateTransaction($simRequest);
 
-if ($simResponse->error === null) {
+if ($simResponse->error !== null) {
+    // The RPC server rejected the request
+    printf("RPC error: %s\n", $simResponse->error->getMessage());
+} elseif ($simResponse->resultError !== null) {
+    // The simulated call failed, for example with a contract error
+    printf("Simulation error: %s\n", $simResponse->resultError);
+} else {
     printf("Min resource fee: %d\n", $simResponse->minResourceFee);
     printf("Transaction data: %s\n", $simResponse->transactionData?->toBase64Xdr());
 
@@ -219,8 +225,6 @@ if ($simResponse->error === null) {
     $tx->setSorobanTransactionData($simResponse->transactionData);
     $tx->addResourceFee($simResponse->minResourceFee);
     $tx->setSorobanAuth($simResponse->getSorobanAuth());
-} else {
-    printf("Simulation error: %s\n", $simResponse->error);
 }
 ```
 
@@ -241,10 +245,12 @@ $server = new SorobanServer('https://soroban-testnet.stellar.org');
 $sendResponse = $server->sendTransaction($tx);
 
 printf("Hash: %s\n", $sendResponse->hash);
-printf("Status: %s\n", $sendResponse->status); // "PENDING", "DUPLICATE", "ERROR"
+printf("Status: %s\n", $sendResponse->status); // "PENDING", "DUPLICATE", "TRY_AGAIN_LATER", "ERROR"
 
 if ($sendResponse->status === 'ERROR') {
     printf("Error: %s\n", $sendResponse->errorResultXdr);
+} elseif ($sendResponse->status === 'TRY_AGAIN_LATER') {
+    echo "The transaction is not in the queue. Wait a few ledgers, then send it again.\n";
 }
 ```
 
@@ -301,7 +307,7 @@ printf("Latest ledger: %d\n", $response->latestLedger);
 if ($response->transactions !== null) {
     foreach ($response->transactions as $txInfo) {
         printf("Tx: %s | Status: %s | Ledger: %d\n",
-            $txInfo->hash,
+            $txInfo->txHash,
             $txInfo->status,
             $txInfo->ledger
         );
@@ -526,9 +532,9 @@ See `soroban_contracts.md` > Contract Introspection for the full XdrSCSpecType-t
 | `getFeeStats` | `getFeeStats()` | -- | `GetFeeStatsResponse` |
 | `getVersionInfo` | `getVersionInfo()` | -- | `GetVersionInfoResponse` |
 | `getLatestLedger` | `getLatestLedger()` | -- | `GetLatestLedgerResponse` |
-| `getLedgerEntries` | `getLedgerEntries(array $keys)` | -- | `GetLedgerEntriesResponse` |
+| `getLedgerEntries` | `getLedgerEntries(array $base64EncodedKeys)` | -- | `GetLedgerEntriesResponse` |
 | `getLedgers` | `getLedgers(GetLedgersRequest)` | `GetLedgersRequest` | `GetLedgersResponse` |
-| `getTransaction` | `getTransaction(string $hash)` | -- | `GetTransactionResponse` |
+| `getTransaction` | `getTransaction(string $transactionId)` | -- | `GetTransactionResponse` |
 | `getTransactions` | `getTransactions(GetTransactionsRequest)` | `GetTransactionsRequest` | `GetTransactionsResponse` |
 | `getEvents` | `getEvents(GetEventsRequest)` | `GetEventsRequest` | `GetEventsResponse` |
 | `simulateTransaction` | `simulateTransaction(SimulateTransactionRequest)` | `SimulateTransactionRequest` | `SimulateTransactionResponse` |

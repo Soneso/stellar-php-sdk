@@ -61,7 +61,7 @@ The constructor strips trailing slashes from `$serviceAddress`. You can pass a c
 
 ## Info Endpoint
 
-Query anchor capabilities before initiating deposits or withdrawals. All fields in response objects are `null` when not provided by the anchor.
+Query anchor capabilities before initiating deposits or withdrawals. `InfoResponse` properties are `null` when the anchor does not provide them.
 
 ```php
 <?php declare(strict_types=1);
@@ -101,7 +101,7 @@ $transferService = TransferServerService::fromDomain('testanchor.stellar.org');
 $info = $transferService->info();
 
 // --- Deposit assets (keyed by asset code string) ---
-foreach ($info->depositAssets as $code => $asset) {
+foreach ($info->depositAssets ?? [] as $code => $asset) {
     // $asset is DepositAsset
     echo "$code enabled: " . ($asset->enabled ? 'yes' : 'no') . PHP_EOL;
     echo "  auth required: " . ($asset->authenticationRequired ? 'yes' : 'no') . PHP_EOL;
@@ -123,7 +123,7 @@ foreach ($info->depositAssets as $code => $asset) {
 }
 
 // --- Withdraw assets ---
-foreach ($info->withdrawAssets as $code => $asset) {
+foreach ($info->withdrawAssets ?? [] as $code => $asset) {
     // $asset is WithdrawAsset
     echo "$code withdraw enabled: " . ($asset->enabled ? 'yes' : 'no') . PHP_EOL;
     echo "  fee fixed: " . ($asset->feeFixed ?? 'none') . PHP_EOL;
@@ -257,14 +257,16 @@ try {
     $response = $transferService->deposit($request);
 
     // $response is DepositResponse
+    // how, instructions and eta are uninitialized when absent, so check them with isset()
+
     // how: deprecated terse instructions string
-    if ($response->how) {
+    if (isset($response->how)) {
         echo 'How: ' . $response->how . PHP_EOL;
     }
 
     // instructions: structured key-value deposit instructions (preferred over 'how')
     // keys are SEP-9 field names; values are DepositInstruction objects
-    if ($response->instructions) {
+    if (isset($response->instructions)) {
         foreach ($response->instructions as $key => $instruction) {
             // $instruction->value: the field value (e.g. bank account number)
             // $instruction->description: human-readable label
@@ -277,7 +279,7 @@ try {
         echo 'Transaction ID: ' . $response->id . PHP_EOL;
     }
 
-    // eta: estimated seconds to credit (uninitialized when absent — use isset())
+    // eta: estimated seconds to credit
     if (isset($response->eta)) {
         echo 'ETA: ' . $response->eta . 's' . PHP_EOL;
     }
@@ -356,10 +358,10 @@ $response = $transferService->deposit($request);
 
 | Property | Type | Description |
 |----------|------|-------------|
-| `$how` | `string\|null` | Deprecated. Terse deposit instructions |
-| `$instructions` | `array<string, DepositInstruction>\|null` | Structured deposit instructions |
+| `$how` | `string\|null` | Deprecated. Terse deposit instructions; uninitialized when absent |
+| `$instructions` | `array<string, DepositInstruction>\|null` | Structured deposit instructions; uninitialized when absent |
 | `$id` | `string\|null` | Anchor transaction ID |
-| `$eta` | `int\|null` | Estimated seconds to credit |
+| `$eta` | `int\|null` | Estimated seconds to credit; uninitialized when absent |
 | `$minAmount` | `float\|null` | Minimum deposit amount |
 | `$maxAmount` | `float\|null` | Maximum deposit amount |
 | `$feeFixed` | `float\|null` | Fixed fee in deposited asset units |
@@ -430,7 +432,7 @@ $request = new DepositExchangeRequest(
 $response = $transferService->depositExchange($request);
 
 echo 'Transaction ID: ' . $response->id . PHP_EOL;
-if ($response->instructions) {
+if (isset($response->instructions)) {
     foreach ($response->instructions as $key => $instruction) {
         echo "$key: " . $instruction->value . PHP_EOL;
     }
@@ -1092,7 +1094,7 @@ foreach ($asset->types as $typeName => $field) {
 }
 
 // CORRECT: each type value is an array of AnchorField objects (or null)
-foreach ($asset->types as $typeName => $fields) {
+foreach ($asset->types ?? [] as $typeName => $fields) {
     if ($fields) {
         foreach ($fields as $fieldName => $field) {
             echo $field->description . PHP_EOL; // AnchorField
