@@ -11,7 +11,7 @@ namespace Soneso\StellarSDK\Soroban\Responses;
  *
  * @package Soneso\StellarSDK\Soroban\Responses
  */
-class SimulateTransactionResults extends \IteratorIterator
+class SimulateTransactionResults extends \IteratorIterator implements \Countable
 {
 
     public function __construct(SimulateTransactionResult ...$responses)

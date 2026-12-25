@@ -141,25 +141,42 @@ class Sep51FieldOverridesTest < Minitest::Test
     assert_includes rendered, 'StrKey::decodeContractId($value["contract_id"])'
   end
 
-  def test_asset_code_4_from_json_emits_unescape_pad_reject_too_long
+  def test_asset_code_4_from_json_emits_unescape_trim_reject_too_long
     out = StringIO.new
     override = { asset_code: 4 }
     @gen.send(:render_field_override_from_json, out, override, '$assetCode', '$value["asset_code"]', '        ')
     rendered = out.string
     assert_includes rendered, 'XdrJsonHelper::unescapeString($value["asset_code"])'
-    assert_includes rendered, 'str_pad($decoded, 4, "\\x00", STR_PAD_RIGHT)'
+    assert_includes rendered, 'rtrim($decoded, "\\x00")'
+    refute_includes rendered, 'str_pad'
     assert_includes rendered, 'AssetCode4 must not exceed 4 bytes'
+
+    expr = @gen.send(:field_override_from_json_expr, override, '$arm')
+    assert_includes expr, 'rtrim($decoded, "\\x00")'
+    refute_includes expr, 'str_pad'
   end
 
-  def test_asset_code_12_from_json_emits_unescape_pad_reject_le_4_or_gt_12
+  def test_asset_code_12_from_json_emits_unescape_trim_reject_le_4_or_gt_12
     out = StringIO.new
     override = { asset_code: 12 }
     @gen.send(:render_field_override_from_json, out, override, '$assetCode', '$value["asset_code"]', '        ')
     rendered = out.string
     assert_includes rendered, 'XdrJsonHelper::unescapeString($value["asset_code"])'
-    assert_includes rendered, 'str_pad($decoded, 12, "\\x00", STR_PAD_RIGHT)'
+    assert_includes rendered, 'rtrim($decoded, "\\x00")'
+    refute_includes rendered, 'str_pad'
     assert_includes rendered, 'AssetCode12 must exceed 4 bytes'
     assert_includes rendered, 'AssetCode12 must not exceed 12 bytes'
+
+    expr = @gen.send(:field_override_from_json_expr, override, '$arm')
+    assert_includes expr, 'rtrim($decoded, "\\x00")'
+    refute_includes expr, 'str_pad'
+  end
+
+  def test_allow_trust_asset_from_json_trims_trailing_nulls
+    body = StellarJsonOverrides.lookup('XdrAllowTrustOperationAsset')[:from_body].call({})
+    assert_includes body, '$result->assetCode4 = rtrim($decoded, "\\x00");'
+    assert_includes body, '$result->assetCode12 = rtrim($decoded, "\\x00");'
+    refute_includes body, 'str_pad'
   end
 
   # ------------------------------------------------------------------

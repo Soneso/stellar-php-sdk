@@ -20,7 +20,12 @@ use Soneso\StellarSDK\MuxedContract;
 use Soneso\StellarSDK\Network;
 use Soneso\StellarSDK\Soroban\Address;
 use Soneso\StellarSDK\Soroban\ContractAddressGuard;
+use Soneso\StellarSDK\Soroban\Exceptions\SorobanRestoreRequiredException;
+use Soneso\StellarSDK\Soroban\Exceptions\SorobanSendTransactionException;
+use Soneso\StellarSDK\Soroban\Exceptions\SorobanSignaturesRequiredException;
 use Soneso\StellarSDK\Soroban\Exceptions\SorobanSimulationException;
+use Soneso\StellarSDK\Soroban\Exceptions\SorobanTransactionFailedException;
+use Soneso\StellarSDK\Soroban\Exceptions\SorobanTransactionPendingException;
 use Soneso\StellarSDK\Soroban\Responses\GetTransactionResponse;
 use Soneso\StellarSDK\Soroban\SecretSeedRedaction;
 use Soneso\StellarSDK\Soroban\SorobanServer;
@@ -347,9 +352,13 @@ class SACClient
      * @param MethodOptions|null $methodOptions options for simulation, fees, and timeouts (optional)
      * @return AssembledTransaction the simulated transaction
      * @throws SorobanSimulationException if an automatic restore simulation fails, carrying its structured failure data
+     * @throws SorobanRestoreRequiredException if the restore simulation itself requests restoration
+     * @throws SorobanSendTransactionException if submission of the automatic restore is refused
+     * @throws SorobanTransactionPendingException if polling expires before the restore outcome is known
+     * @throws SorobanTransactionFailedException if the automatic restore fails on chain
      * @throws InvalidArgumentException if the amount is not a whole number of base units in
      *  range, or an address is of a kind the parameter does not take, before any request
-     * @throws Exception if a restore would run on a read-only client or automatic restore is unsuccessful
+     * @throws Exception if a restore would run on a read-only client or cannot be built or signed
      * @throws GuzzleException if an RPC request fails
      * @see AssembledTransaction::signAuthEntries()
      * @see toBaseUnits()
@@ -373,8 +382,12 @@ class SACClient
      * @param MethodOptions|null $methodOptions options for simulation, fees, and timeouts (optional)
      * @return GetTransactionResponse the successful transaction response
      * @throws SorobanSimulationException if an invocation or automatic restore simulation fails
-     * @throws Exception if the client is read-only (before any request), or the transaction
-     *  fails or does not succeed
+     * @throws SorobanRestoreRequiredException if simulation data requires archived state
+     * @throws SorobanSignaturesRequiredException if account authorizations still need signatures
+     * @throws SorobanSendTransactionException if submission of the transfer or automatic restore is refused
+     * @throws SorobanTransactionPendingException if polling expires for the transfer or automatic restore
+     * @throws SorobanTransactionFailedException if the transfer or automatic restore fails on chain
+     * @throws Exception if the client is read-only (before any request), signing fails or a submission lacks a hash
      * @throws InvalidArgumentException if the amount or the recipient is invalid, before any request
      * @throws GuzzleException if an RPC request fails
      * @see transfer()
@@ -389,7 +402,7 @@ class SACClient
         $from = Address::fromAccountId($this->sorobanClient->getOptions()->sourceAccountKeyPair->getAccountId());
         $response = $this->transfer($from, $to, $amount, $methodOptions)->signAndSend();
         if ($response->getStatus() !== GetTransactionResponse::STATUS_SUCCESS) {
-            throw new Exception("invoke transfer failed with result: {$response->resultXdr}");
+            throw new SorobanTransactionFailedException("invoke transfer failed with result: {$response->resultXdr}", $response);
         }
         return $response;
     }

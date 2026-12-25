@@ -26,7 +26,7 @@ namespace Soneso\StellarSDK\SEP\StandardKYCFields;
  * - Customer consent management for data collection and processing
  *
  * @package Soneso\StellarSDK\SEP\StandardKYCFields
- * @see https://github.com/stellar/stellar-protocol/blob/v1.17.0/ecosystem/sep-0009.md SEP-09 v1.17.0 Specification
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0009.md SEP-09 v1.17.0 Specification
  */
 class CardKYCFields
 {

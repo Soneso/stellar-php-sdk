@@ -533,7 +533,7 @@ class StellarSpecificTypesTest extends TestCase
 
         $rt = XdrAsset::fromJsonValue($value);
         $this->assertSame(XdrAssetType::ASSET_TYPE_CREDIT_ALPHANUM4, $rt->type->getValue());
-        $this->assertSame("USD\x00", $rt->alphaNum4->assetCode);
+        $this->assertSame('USD', $rt->alphaNum4->assetCode);
         $this->assertSame($issuerStrKey, $rt->alphaNum4->issuer->getAccountId());
     }
 
@@ -587,7 +587,7 @@ class StellarSpecificTypesTest extends TestCase
         $this->assertSame('USD', $value['asset_code']);
 
         $rt = XdrAssetAlphaNum4::fromJsonValue($value);
-        $this->assertSame("USD\x00", $rt->assetCode);
+        $this->assertSame('USD', $rt->assetCode);
     }
 
     public function testXdrAssetAlphaNum4FullCode(): void
@@ -614,7 +614,7 @@ class StellarSpecificTypesTest extends TestCase
         $this->assertSame('U\\x01', $value['asset_code']);
 
         $rt = XdrAssetAlphaNum4::fromJsonValue($value);
-        $this->assertSame("U\x01\x00\x00", $rt->assetCode);
+        $this->assertSame("U\x01", $rt->assetCode);
     }
 
     public function testXdrAssetAlphaNum12_3ByteCodeRightPadsTo5(): void
@@ -629,10 +629,8 @@ class StellarSpecificTypesTest extends TestCase
         $this->assertSame("ABC\\0\\0", $value['asset_code']);
 
         $rt = XdrAssetAlphaNum12::fromJsonValue($value);
-        // Round-tripped value is right-padded to 12 bytes from the 5-byte
-        // unescape of "ABC\0\0".
-        $this->assertSame(12, strlen($rt->assetCode));
-        $this->assertSame("ABC\x00\x00" . str_repeat("\x00", 7), $rt->assetCode);
+        $this->assertSame('ABC', $rt->assetCode);
+        $this->assertSame($alpha->encode(), $rt->encode());
     }
 
     public function testXdrAssetAlphaNum12_5ByteCodeUnchanged(): void
@@ -668,7 +666,8 @@ class StellarSpecificTypesTest extends TestCase
         $this->assertSame('\\0\\0\\0\\0\\0', $value['asset_code']);
 
         $back = XdrAssetAlphaNum12::fromJsonValue($value);
-        $this->assertSame(str_repeat("\x00", 12), $back->getAssetCode());
+        $this->assertSame('', $back->getAssetCode());
+        $this->assertSame($alpha->encode(), $back->encode());
     }
 
     public function testXdrAssetAlphaNum12RejectsLeFourByteCodeOnFromSide(): void
@@ -719,11 +718,9 @@ class StellarSpecificTypesTest extends TestCase
         $allow = XdrAllowTrustOperationAsset::fromAlphaNumAssetCode('USD');
         $this->assertSame('USD', $allow->toJsonValue());
 
-        // Round-trip: 3 decoded bytes discriminate to the AssetCode4 arm and
-        // the from-side right-pads to 4 bytes.
         $rt = XdrAllowTrustOperationAsset::fromJsonValue('USD');
         $this->assertSame(XdrAssetType::ASSET_TYPE_CREDIT_ALPHANUM4, $rt->type->getValue());
-        $this->assertSame("USD\x00", $rt->assetCode4);
+        $this->assertSame('USD', $rt->assetCode4);
     }
 
     public function testXdrAllowTrustOperationAssetCode12Path(): void
@@ -732,11 +729,9 @@ class StellarSpecificTypesTest extends TestCase
         // 6-byte code is emitted as-is (above the 5-byte AssetCode12 floor).
         $this->assertSame('EURTOK', $allow->toJsonValue());
 
-        // 6 decoded bytes discriminate to the AssetCode12 arm; the from-side
-        // right-pads to 12 bytes.
         $rt = XdrAllowTrustOperationAsset::fromJsonValue('EURTOK');
         $this->assertSame(XdrAssetType::ASSET_TYPE_CREDIT_ALPHANUM12, $rt->type->getValue());
-        $this->assertSame(str_pad('EURTOK', 12, "\x00"), $rt->assetCode12);
+        $this->assertSame('EURTOK', $rt->assetCode12);
     }
 
     public function testXdrAllowTrustOperationAssetCreditAlphanum4RoundTrip(): void
@@ -755,7 +750,7 @@ class StellarSpecificTypesTest extends TestCase
         $this->assertSame('"USD"', $json);
         $rt = XdrAllowTrustOperationAsset::fromJson($json);
         $this->assertSame(XdrAssetType::ASSET_TYPE_CREDIT_ALPHANUM4, $rt->type->getValue());
-        $this->assertSame("USD\x00", $rt->assetCode4);
+        $this->assertSame('USD', $rt->assetCode4);
     }
 
     public function testXdrAllowTrustOperationAssetCreditAlphanum12RoundTrip(): void
@@ -774,7 +769,7 @@ class StellarSpecificTypesTest extends TestCase
         $json = $allow->toJson();
         $rt = XdrAllowTrustOperationAsset::fromJson($json);
         $this->assertSame(XdrAssetType::ASSET_TYPE_CREDIT_ALPHANUM12, $rt->type->getValue());
-        $this->assertSame(str_pad('TESTTOKEN12', 12, "\x00"), $rt->assetCode12);
+        $this->assertSame('TESTTOKEN12', $rt->assetCode12);
     }
 
     public function testXdrAllowTrustOperationAssetAcceptsLegacyObjectForms(): void
@@ -783,11 +778,11 @@ class StellarSpecificTypesTest extends TestCase
         // accepted on input during the deprecation window, never emitted.
         $rt4 = XdrAllowTrustOperationAsset::fromJsonValue(['credit_alphanum4' => 'USD']);
         $this->assertSame(XdrAssetType::ASSET_TYPE_CREDIT_ALPHANUM4, $rt4->type->getValue());
-        $this->assertSame("USD\x00", $rt4->assetCode4);
+        $this->assertSame('USD', $rt4->assetCode4);
 
         $rt12 = XdrAllowTrustOperationAsset::fromJsonValue(['credit_alphanum12' => 'EURTOK']);
         $this->assertSame(XdrAssetType::ASSET_TYPE_CREDIT_ALPHANUM12, $rt12->type->getValue());
-        $this->assertSame(str_pad('EURTOK', 12, "\x00"), $rt12->assetCode12);
+        $this->assertSame('EURTOK', $rt12->assetCode12);
     }
 
     public function testXdrAllowTrustOperationAssetEmptyStringIsAllNulAssetCode4(): void
@@ -797,7 +792,8 @@ class StellarSpecificTypesTest extends TestCase
         // bytes on the 4-byte arm.
         $rt = XdrAllowTrustOperationAsset::fromJsonValue('');
         $this->assertSame(XdrAssetType::ASSET_TYPE_CREDIT_ALPHANUM4, $rt->type->getValue());
-        $this->assertSame(str_repeat("\x00", 4), $rt->assetCode4);
+        $this->assertSame('', $rt->assetCode4);
+        $this->assertSame("\x00\x00\x00\x01\x00\x00\x00\x00", $rt->encode());
     }
 
     // -----------------------------------------------------------------
@@ -1299,22 +1295,19 @@ class StellarSpecificTypesTest extends TestCase
         $this->assertSame($issuerStrKey, $value['issuer']);
 
         $rt = XdrAssetAlphaNum4::fromJsonValue($value);
-        $this->assertSame("USD\x00", $rt->assetCode);
+        $this->assertSame('USD', $rt->assetCode);
         $this->assertSame($issuerStrKey, $rt->issuer->getAccountId());
 
         // Also via the JSON facade.
         $json = $alpha->toJson();
         $rt2 = XdrAssetAlphaNum4::fromJson($json);
-        $this->assertSame("USD\x00", $rt2->assetCode);
+        $this->assertSame('USD', $rt2->assetCode);
     }
 
     public function testXdrAssetAlphaNum12FieldOverrideRoundTrip(): void
     {
         // Exercises the asset_code:12 SEP51_FIELD_OVERRIDES path on the
-        // XdrAssetAlphaNum12Base.assetCode struct field. The 7-byte stored
-        // code is above the 5-byte AssetCode12 distinguishability floor so
-        // it round-trips through the wire form unchanged (modulo the from-
-        // side right-pad to 12 bytes).
+        // XdrAssetAlphaNum12Base.assetCode struct field.
         $rawIssuer = str_repeat("\xa8", 32);
         $issuerStrKey = StrKey::encodeAccountId($rawIssuer);
 
@@ -1325,12 +1318,12 @@ class StellarSpecificTypesTest extends TestCase
         $this->assertSame($issuerStrKey, $value['issuer']);
 
         $rt = XdrAssetAlphaNum12::fromJsonValue($value);
-        $this->assertSame($stored, $rt->assetCode);
+        $this->assertSame('EURTOKE', $rt->assetCode);
 
         // Also via the JSON facade.
         $json = $alpha->toJson();
         $rt2 = XdrAssetAlphaNum12::fromJson($json);
-        $this->assertSame($stored, $rt2->assetCode);
+        $this->assertSame('EURTOKE', $rt2->assetCode);
     }
 
     // -----------------------------------------------------------------

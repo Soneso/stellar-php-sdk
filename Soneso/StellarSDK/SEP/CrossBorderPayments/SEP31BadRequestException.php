@@ -24,7 +24,7 @@ use Exception;
  * - Missing or invalid sender_id or receiver_id
  *
  * @package Soneso\StellarSDK\SEP\CrossBorderPayments
- * @see https://github.com/stellar/stellar-protocol/blob/v3.1.0/ecosystem/sep-0031.md
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0031.md
  * @see CrossBorderPaymentsService
  */
 class SEP31BadRequestException extends Exception

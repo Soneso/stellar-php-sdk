@@ -33,7 +33,7 @@ namespace Soneso\StellarSDK\SEP\WebAuth;
  * - Server unable to parse request parameters
  *
  * @package Soneso\StellarSDK\SEP\WebAuth
- * @see https://github.com/stellar/stellar-protocol/blob/v3.4.1/ecosystem/sep-0010.md#challenge SEP-10 Challenge Request
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0010.md#challenge SEP-10 Challenge Request
  */
 class ChallengeRequestErrorResponse extends \ErrorException
 {

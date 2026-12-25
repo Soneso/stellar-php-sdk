@@ -675,10 +675,12 @@ class SEP06Analyzer(SEPAnalyzerBase):
         sections.append(dep_ep)
 
         # -- Deposit Request Parameters --
+        funding_method = ("funding_method", "fundingMethod", "Transfer method listed by GET /info", True)
         dep_params = SEPSection(name="Deposit Request Parameters", description="Parameters for GET /deposit")
         dep_params.fields = self._check_properties("DepositRequest", [
             ("asset_code",                  "assetCode",                "Code of the on-chain asset the user wants to receive", True),
             ("account",                     "account",                  "Stellar account ID of the user", True),
+            funding_method,
             ("memo_type",                   "memoType",                 "Type of memo to attach to transaction", False),
             ("memo",                        "memo",                     "Value of memo to attach to transaction", False),
             ("email_address",               "emailAddress",             "Email address of the user", False),
@@ -721,7 +723,8 @@ class SEP06Analyzer(SEPAnalyzerBase):
         with_params = SEPSection(name="Withdraw Request Parameters", description="Parameters for GET /withdraw")
         with_params.fields = self._check_properties("WithdrawRequest", [
             ("asset_code",       "assetCode",       "Code of the on-chain asset to send", True),
-            ("type",             "type",             "Type of withdrawal method", True),
+            funding_method,
+            ("type",             "type",             "Type of withdrawal method", False),
             ("dest",             "dest",             "Destination for withdrawal", False),
             ("dest_extra",       "destExtra",        "Extra info for destination", False),
             ("account",          "account",          "Stellar account ID of the user", False),
@@ -740,6 +743,11 @@ class SEP06Analyzer(SEPAnalyzerBase):
         ])
         sections.append(with_params)
 
+        for params in (dep_params, with_params):
+            for field in params.fields:
+                if field.name == "type":
+                    field.notes = "SEP-6 marks this parameter as deprecated in favor of `funding_method`."
+
         # -- Withdraw Response Fields --
         with_resp = SEPSection(name="Withdraw Response Fields", description="Fields returned by GET /withdraw")
         with_resp.fields = self._check_properties("WithdrawResponse", [
@@ -755,6 +763,14 @@ class SEP06Analyzer(SEPAnalyzerBase):
             ("extra_info",  "extraInfo",  "Additional information about the withdrawal", False),
         ])
         sections.append(with_resp)
+
+        for operation in ("Deposit", "Withdraw"):
+            exchange = SEPSection(
+                name=f"{operation} Exchange Request Parameters",
+                description=f"The funding_method parameter of GET /{operation.lower()}-exchange",
+            )
+            exchange.fields = self._check_properties(f"{operation}ExchangeRequest", [funding_method])
+            sections.append(exchange)
 
         # -- Info Endpoint --
         info_ep = SEPSection(name="Info Endpoint", description="Anchor capabilities and asset information")
@@ -775,6 +791,15 @@ class SEP06Analyzer(SEPAnalyzerBase):
             ("transaction",       "transactionInfo",        "Single transaction endpoint information", False),
             ("features",          "featureFlags",           "Feature flags supported by the anchor", False),
         ])
+        for endpoint, asset_class in [
+            ("deposit", "DepositAsset"),
+            ("deposit-exchange", "DepositExchangeAsset"),
+            ("withdraw", "WithdrawAsset"),
+            ("withdraw-exchange", "WithdrawExchangeAsset"),
+        ]:
+            info_resp.fields.extend(self._check_properties(asset_class, [
+                ("funding_methods", "fundingMethods", f"Supported methods per {endpoint} asset", True),
+            ]))
         sections.append(info_resp)
 
         # -- Fee Endpoint --
@@ -1891,6 +1916,7 @@ class SEP24Analyzer(SEPAnalyzerBase):
             ("amount_out_asset",         "amountOutAsset",          "Asset delivered (SEP-38 format)", False),
             ("amount_fee",               "amountFee",               "Fee charged by anchor", False),
             ("amount_fee_asset",         "amountFeeAsset",          "Fee asset (SEP-38 format)", False),
+            ("fee_details",              "feeDetails",              "Fee charged by anchor", True),
             ("quote_id",                 "quoteId",                 "SEP-38 quote ID", False),
             ("started_at",               "startedAt",               "Transaction start time", True),
             ("completed_at",             "completedAt",             "Transaction completion time", False),
@@ -1911,6 +1937,22 @@ class SEP24Analyzer(SEPAnalyzerBase):
             ("withdraw_memo_type",       "withdrawMemoType",        "Type of withdrawal memo", False),
         ])
         sections.append(tx_fields)
+
+        fee_details = SEPSection(name="Fee Details Fields", description="SEP24FeeDetails properties")
+        fee_details.fields = self._check_properties("SEP24FeeDetails", [
+            ("total", "total", "Total fee amount", True),
+            ("asset", "asset", "Fee asset (SEP-38 format)", True),
+            ("breakdown", "breakdown", "Individual fee components", False),
+        ])
+        sections.append(fee_details)
+
+        breakdown = SEPSection(name="Fee Breakdown Fields", description="SEP24FeeDetailsBreakdown properties")
+        breakdown.fields = self._check_properties("SEP24FeeDetailsBreakdown", [
+            ("name", "name", "Name of the fee", True),
+            ("amount", "amount", "Amount in the fee asset", True),
+            ("description", "description", "Description of the fee", False),
+        ])
+        sections.append(breakdown)
 
         return sections
 

@@ -55,7 +55,7 @@ use Soneso\StellarSDK\Responses\ResponseHandler;
  * https://auth.example.com?account=GCXXX...&memo=12345&client_domain=wallet.com
  *
  * @package Soneso\StellarSDK\SEP\WebAuth
- * @see https://github.com/stellar/stellar-protocol/blob/v3.4.1/ecosystem/sep-0010.md#challenge SEP-10 Challenge Request
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0010.md#challenge SEP-10 Challenge Request
  * @see WebAuth For the high-level authentication flow
  */
 class ChallengeRequestBuilder extends RequestBuilder

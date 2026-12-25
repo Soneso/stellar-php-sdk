@@ -110,6 +110,25 @@ class AssetTypePoolShare extends Asset
     }
 
     /**
+     * Computes the lowercase hex SHA-256 liquidity pool ID from the XDR LiquidityPoolParameters.
+     *
+     * Checks asset order on every call because the reserve assets are mutable.
+     *
+     * @return string 64-character lowercase hex liquidity pool ID
+     * @throws \RuntimeException If the reserve assets are identical or misordered
+     */
+    public function getPoolId(): string
+    {
+        // Encoded XDR bytes give the canonical order the network defines.
+        if (strcmp($this->assetA->toXdr()->encode(), $this->assetB->toXdr()->encode()) >= 0) {
+            throw new \RuntimeException("Pool assets " . SecretSeedRedaction::redactSecretSeeds(Asset::canonicalForm($this->assetA))
+                . " and " . SecretSeedRedaction::redactSecretSeeds(Asset::canonicalForm($this->assetB))
+                . " must be distinct and sorted by type, code bytes, then raw issuer public key bytes.");
+        }
+        return hash('sha256', $this->toXdrChangeTrustAsset()->getLiquidityPool()->encode());
+    }
+
+    /**
      * Gets the asset type identifier.
      *
      * @return string Always returns Asset::TYPE_POOL_SHARE for liquidity pool shares

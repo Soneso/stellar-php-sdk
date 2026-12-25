@@ -19,7 +19,7 @@ namespace Soneso\StellarSDK\Responses\Account;
  * @see AccountThresholdsResponse For threshold requirements
  * @since 1.0.0
  */
-class AccountSignersResponse extends \IteratorIterator
+class AccountSignersResponse extends \IteratorIterator implements \Countable
 {
 
     /**

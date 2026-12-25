@@ -25,7 +25,7 @@ use Soneso\StellarSDK\Responses\Response;
  * available depending on the kind of operation.
  *
  * @package Soneso\StellarSDK\SEP\Interactive
- * @see https://github.com/stellar/stellar-protocol/blob/v3.8.0/ecosystem/sep-0024.md SEP-24 Specification
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0024.md SEP-24 Specification
  * @see InteractiveService For initiating SEP-24 transactions
  * @see SEP24DepositRequest For deposit request parameters
  * @see SEP24WithdrawRequest For withdrawal request parameters
@@ -63,7 +63,7 @@ class SEP24Transaction extends Response
      * - too_large: Transaction amount above maximum threshold
      * - error: Transaction failed due to an error
      *
-     * For complete documentation see: https://github.com/stellar/stellar-protocol/blob/v3.8.0/ecosystem/sep-0024.md#transaction-history
+     * For complete documentation see: https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0024.md#transaction-history
      */
     public string $status;
 
@@ -99,9 +99,9 @@ class SEP24Transaction extends Response
      * - Stellar asset: stellar:USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN
      * - Fiat currency: iso4217:USD
      *
-     * https://github.com/stellar/stellar-protocol/blob/v2.5.0/ecosystem/sep-0038.md#asset-identification-format
+     * https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0038.md#asset-identification-format
      * See also the Asset Exchanges section for more information.
-     * https://github.com/stellar/stellar-protocol/blob/v3.8.0/ecosystem/sep-0024.md#asset-exchanges
+     * https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0024.md#asset-exchanges
      */
     public ?string $amountInAsset = null;
 
@@ -120,19 +120,19 @@ class SEP24Transaction extends Response
      * - Stellar asset: stellar:USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN
      * - Fiat currency: iso4217:USD
      *
-     * https://github.com/stellar/stellar-protocol/blob/v2.5.0/ecosystem/sep-0038.md#asset-identification-format
+     * https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0038.md#asset-identification-format
      * See also the Asset Exchanges section for more information.
-     * https://github.com/stellar/stellar-protocol/blob/v3.8.0/ecosystem/sep-0024.md#asset-exchanges
+     * https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0024.md#asset-exchanges
      */
     public ?string $amountOutAsset = null;
 
     /**
-     * @var string|null $amountFee Amount of fee charged by anchor.
+     * @var string|null $amountFee Amount of fee charged by anchor. SEP-24 deprecates it in favor of fee_details (see $feeDetails).
      */
     public ?string $amountFee = null;
 
     /**
-     * @var string|null $amountFeeAsset (optional) The asset in which fees are calculated in.
+     * @var string|null $amountFeeAsset (optional) The asset in which fees are calculated in. SEP-24 deprecates it in favor of fee_details (see $feeDetails).
      * Should be present if the deposit/withdraw was made using non-equivalent assets.
      * The value must be in SEP-38 Asset Identification Format.
      *
@@ -140,11 +140,17 @@ class SEP24Transaction extends Response
      * - Stellar asset: stellar:USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN
      * - Fiat currency: iso4217:USD
      *
-     * https://github.com/stellar/stellar-protocol/blob/v2.5.0/ecosystem/sep-0038.md#asset-identification-format
+     * https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0038.md#asset-identification-format
      * See also the Asset Exchanges section for more information.
-     * https://github.com/stellar/stellar-protocol/blob/v3.8.0/ecosystem/sep-0024.md#asset-exchanges
+     * https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0024.md#asset-exchanges
      */
     public ?string $amountFeeAsset = null;
+
+    /**
+     * @var SEP24FeeDetails|null $feeDetails The fee the anchor charges: total, asset and, if the anchor lists them,
+     * the single fees. Null if the anchor does not send it.
+     */
+    public ?SEP24FeeDetails $feeDetails = null;
 
     /**
      * @var string|null $quoteId (optional) The ID of the quote (sep-38) used when creating this transaction.
@@ -283,6 +289,7 @@ class SEP24Transaction extends Response
         if (isset($json['amount_out_asset'])) $this->amountOutAsset = $json['amount_out_asset'];
         if (isset($json['amount_fee'])) $this->amountFee = $json['amount_fee'];
         if (isset($json['amount_fee_asset'])) $this->amountFeeAsset = $json['amount_fee_asset'];
+        if (isset($json['fee_details'])) $this->feeDetails = SEP24FeeDetails::fromJson($json['fee_details']);
         if (isset($json['quote_id'])) $this->quoteId = $json['quote_id'];
         if (isset($json['started_at'])) $this->startedAt = $json['started_at'];
         if (isset($json['completed_at'])) $this->completedAt = $json['completed_at'];
@@ -356,7 +363,7 @@ class SEP24Transaction extends Response
      * pending_external, pending_anchor, on_hold, pending_stellar, pending_trust, pending_user,
      * completed, refunded, expired, no_market, too_small, too_large, error.
      *
-     * For complete documentation see: https://github.com/stellar/stellar-protocol/blob/v3.8.0/ecosystem/sep-0024.md#transaction-history
+     * For complete documentation see: https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0024.md#transaction-history
      */
     public function getStatus(): string
     {
@@ -370,7 +377,7 @@ class SEP24Transaction extends Response
      * pending_external, pending_anchor, on_hold, pending_stellar, pending_trust, pending_user,
      * completed, refunded, expired, no_market, too_small, too_large, error.
      *
-     * For complete documentation see: https://github.com/stellar/stellar-protocol/blob/v3.8.0/ecosystem/sep-0024.md#transaction-history
+     * For complete documentation see: https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0024.md#transaction-history
      * @return void
      */
     public function setStatus(string $status): void
@@ -456,9 +463,9 @@ class SEP24Transaction extends Response
      * @return string|null The asset received or to be received by the Anchor.
      *  Should be present if the deposit/withdraw was made using non-equivalent assets.
      *  The value must be in SEP-38 Asset Identification Format.
-     *  https://github.com/stellar/stellar-protocol/blob/v2.5.0/ecosystem/sep-0038.md#asset-identification-format
+     *  https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0038.md#asset-identification-format
      *  See also the Asset Exchanges section for more information.
-     *  https://github.com/stellar/stellar-protocol/blob/v3.8.0/ecosystem/sep-0024.md#asset-exchanges
+     *  https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0024.md#asset-exchanges
      */
     public function getAmountInAsset(): ?string
     {
@@ -469,9 +476,9 @@ class SEP24Transaction extends Response
      * @param string|null $amountInAsset The asset received or to be received by the Anchor.
      *   Should be present if the deposit/withdraw was made using non-equivalent assets.
      *   The value must be in SEP-38 Asset Identification Format.
-     *   https://github.com/stellar/stellar-protocol/blob/v2.5.0/ecosystem/sep-0038.md#asset-identification-format
+     *   https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0038.md#asset-identification-format
      *   See also the Asset Exchanges section for more information.
-     *   https://github.com/stellar/stellar-protocol/blob/v3.8.0/ecosystem/sep-0024.md#asset-exchanges
+     *   https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0024.md#asset-exchanges
      * @return void
      */
     public function setAmountInAsset(?string $amountInAsset): void
@@ -502,9 +509,9 @@ class SEP24Transaction extends Response
      * @return string|null The asset delivered or to be delivered to the user.
      *  Should be present if the deposit/withdraw was made using non-equivalent assets.
      *  The value must be in SEP-38 Asset Identification Format.
-     *  https://github.com/stellar/stellar-protocol/blob/v2.5.0/ecosystem/sep-0038.md#asset-identification-format
+     *  https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0038.md#asset-identification-format
      *  See also the Asset Exchanges section for more information.
-     *  https://github.com/stellar/stellar-protocol/blob/v3.8.0/ecosystem/sep-0024.md#asset-exchanges
+     *  https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0024.md#asset-exchanges
      */
     public function getAmountOutAsset(): ?string
     {
@@ -515,9 +522,9 @@ class SEP24Transaction extends Response
      * @param string|null $amountOutAsset The asset delivered or to be delivered to the user.
      *   Should be present if the deposit/withdraw was made using non-equivalent assets.
      *   The value must be in SEP-38 Asset Identification Format.
-     *   https://github.com/stellar/stellar-protocol/blob/v2.5.0/ecosystem/sep-0038.md#asset-identification-format
+     *   https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0038.md#asset-identification-format
      *   See also the Asset Exchanges section for more information.
-     *   https://github.com/stellar/stellar-protocol/blob/v3.8.0/ecosystem/sep-0024.md#asset-exchanges
+     *   https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0024.md#asset-exchanges
      * @return void
      */
     public function setAmountOutAsset(?string $amountOutAsset): void
@@ -526,7 +533,7 @@ class SEP24Transaction extends Response
     }
 
     /**
-     * @return ?string Amount of fee charged by anchor.
+     * @return ?string Amount of fee charged by anchor. SEP-24 deprecates it in favor of fee_details (see $feeDetails).
      */
     public function getAmountFee(): ?string
     {
@@ -534,7 +541,7 @@ class SEP24Transaction extends Response
     }
 
     /**
-     * @param ?string $amountFee Amount of fee charged by anchor.
+     * @param ?string $amountFee Amount of fee charged by anchor. SEP-24 deprecates it in favor of fee_details (see $feeDetails).
      * @return void
      */
     public function setAmountFee(?string $amountFee): void
@@ -543,12 +550,12 @@ class SEP24Transaction extends Response
     }
 
     /**
-     * @return string|null The asset in which fees are calculated in.
+     * @return string|null The asset in which fees are calculated in. SEP-24 deprecates it in favor of fee_details (see $feeDetails).
      *  Should be present if the deposit/withdraw was made using non-equivalent assets.
      *  The value must be in SEP-38 Asset Identification Format.
-     *  https://github.com/stellar/stellar-protocol/blob/v2.5.0/ecosystem/sep-0038.md#asset-identification-format
+     *  https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0038.md#asset-identification-format
      *  See also the Asset Exchanges section for more information.
-     *  https://github.com/stellar/stellar-protocol/blob/v3.8.0/ecosystem/sep-0024.md#asset-exchanges
+     *  https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0024.md#asset-exchanges
      */
     public function getAmountFeeAsset(): ?string
     {
@@ -556,17 +563,36 @@ class SEP24Transaction extends Response
     }
 
     /**
-     * @param string|null $amountFeeAsset The asset in which fees are calculated in.
+     * @param string|null $amountFeeAsset The asset in which fees are calculated in. SEP-24 deprecates it in favor of fee_details (see $feeDetails).
      *   Should be present if the deposit/withdraw was made using non-equivalent assets.
      *   The value must be in SEP-38 Asset Identification Format.
-     *   https://github.com/stellar/stellar-protocol/blob/v2.5.0/ecosystem/sep-0038.md#asset-identification-format
+     *   https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0038.md#asset-identification-format
      *   See also the Asset Exchanges section for more information.
-     *   https://github.com/stellar/stellar-protocol/blob/v3.8.0/ecosystem/sep-0024.md#asset-exchanges
+     *   https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0024.md#asset-exchanges
      * @return void
      */
     public function setAmountFeeAsset(?string $amountFeeAsset): void
     {
         $this->amountFeeAsset = $amountFeeAsset;
+    }
+
+    /**
+     * @return SEP24FeeDetails|null The fee the anchor charges: total, asset and, if the anchor lists them,
+     * the single fees. Null if the anchor does not send it.
+     */
+    public function getFeeDetails(): ?SEP24FeeDetails
+    {
+        return $this->feeDetails;
+    }
+
+    /**
+     * @param SEP24FeeDetails|null $feeDetails The fee the anchor charges: total, asset and, if the anchor lists them,
+     * the single fees. Null if the anchor does not send it.
+     * @return void
+     */
+    public function setFeeDetails(?SEP24FeeDetails $feeDetails): void
+    {
+        $this->feeDetails = $feeDetails;
     }
 
     /**

@@ -21,7 +21,7 @@ namespace Soneso\StellarSDK\Responses\LiquidityPools;
  * @see ReserveResponse For individual reserve details
  * @see LiquidityPoolResponse For the parent liquidity pool
  */
-class ReservesResponse extends \IteratorIterator
+class ReservesResponse extends \IteratorIterator implements \Countable
 {
 
     /**

@@ -29,7 +29,7 @@ namespace Soneso\StellarSDK\Responses\Transaction;
  * @see TransactionResponse For individual transaction details
  * @since 1.0.0
  */
-class TransactionsResponse extends \IteratorIterator
+class TransactionsResponse extends \IteratorIterator implements \Countable
 {
 
     /**
