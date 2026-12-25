@@ -17,7 +17,7 @@ namespace Soneso\StellarSDK\Responses\Asset;
  * @see AssetResponse For individual asset details
  * @since 1.0.0
  */
-class AssetsResponse extends \IteratorIterator
+class AssetsResponse extends \IteratorIterator implements \Countable
 {
 
     /**

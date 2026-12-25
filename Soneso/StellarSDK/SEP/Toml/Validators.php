@@ -12,7 +12,7 @@ namespace Soneso\StellarSDK\SEP\Toml;
  * Provides an iterable collection for managing multiple validator entries
  * from the [[VALIDATORS]] section of the stellar.toml file.
  */
-class Validators extends \IteratorIterator
+class Validators extends \IteratorIterator implements \Countable
 {
 
     public function __construct(Validator ...$validators)

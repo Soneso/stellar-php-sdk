@@ -24,7 +24,7 @@ use Soneso\StellarSDK\Util\UrlValidator;
  * SECURITY: When handling PII/KYC data, ensure HTTPS is enforced, sensitive
  * data is encrypted at rest, and GDPR/privacy regulations are followed.
  *
- * @see <a href="https://github.com/stellar/stellar-protocol/blob/v3.1.0/ecosystem/sep-0031.md" target="_blank">SEP-31 v3.1.0</a>
+ * @see <a href="https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0031.md" target="_blank">SEP-31 v3.1.0</a>
  */
 class CrossBorderPaymentsService
 {
@@ -73,7 +73,7 @@ class CrossBorderPaymentsService
      * @throws GuzzleException on http exceptions.
      * @throws SEP31BadRequestException on response with status 400 Bad Request
      * @throws SEP31UnknownResponseException on response with other, unknown status responses.
-     * @see https://github.com/stellar/stellar-protocol/blob/v3.1.0/ecosystem/sep-0031.md#get-info
+     * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0031.md#get-info
      */
     public function info(string $jwt, ?string $lang = null) : SEP31InfoResponse {
 
@@ -112,7 +112,7 @@ class CrossBorderPaymentsService
      * @throws SEP31BadRequestException if response status code is 400 Bad Request and no response error code is present.
      * @throws SEP31UnknownResponseException if response status code is other than 201, 200 or 400.
      * @throws GuzzleException if http exception occurs.
-     * @see https://github.com/stellar/stellar-protocol/blob/v3.1.0/ecosystem/sep-0031.md#post-transactions
+     * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0031.md#post-transactions
      * @see SEP31PostTransactionsRequest
      * @see SEP31PostTransactionsResponse
      */
@@ -162,7 +162,7 @@ class CrossBorderPaymentsService
      * @throws SEP31BadRequestException if the response status code is 400 Bad Request.
      * @throws SEP31UnknownResponseException if the response status code other than 200, 404 or 400.
      * @throws GuzzleException on http exception
-     * @see https://github.com/stellar/stellar-protocol/blob/v3.1.0/ecosystem/sep-0031.md#get-transaction
+     * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0031.md#get-transaction
      * @see SEP31TransactionResponse
      */
     public function getTransaction(string $id, string $jwt) : SEP31TransactionResponse {
@@ -219,7 +219,7 @@ class CrossBorderPaymentsService
      * @throws SEP31BadRequestException on response with status code 400 Bad Request
      * @throws SEP31UnknownResponseException if the response has a status code other than 204 or 400
      * @throws GuzzleException on http exception.
-     * @see https://github.com/stellar/stellar-protocol/blob/v3.1.0/ecosystem/sep-0031.md#put-transaction-callback
+     * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0031.md#put-transaction-callback
     */
     public function putTransactionCallback(string $id, string $callbackUrl, string $jwt) : void {
 
@@ -273,7 +273,7 @@ class CrossBorderPaymentsService
      * @throws SEP31BadRequestException if the status code of the response is 400 Bad Request
      * @throws SEP31UnknownResponseException if the status code of the response is other than 200, 404 or 400
      * @throws GuzzleException on http exceptions.
-     * @see https://github.com/stellar/stellar-protocol/blob/v3.1.0/ecosystem/sep-0031.md#patch-transaction-deprecated
+     * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0031.md#patch-transaction-deprecated
      * @deprecated since SEP-31 v2.5.0, use SEP-12 PUT /customer instead
      */
     public function patchTransaction(string $id, array $fields, string $jwt) : void {

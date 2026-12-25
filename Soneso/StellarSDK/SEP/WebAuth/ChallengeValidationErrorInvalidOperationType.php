@@ -28,7 +28,7 @@ namespace Soneso\StellarSDK\SEP\WebAuth;
  * - Challenge contains CreateAccount or other account-modifying operations
  *
  * @package Soneso\StellarSDK\SEP\WebAuth
- * @see https://github.com/stellar/stellar-protocol/blob/v3.4.1/ecosystem/sep-0010.md#challenge SEP-10 Operation Requirements
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0010.md#challenge SEP-10 Operation Requirements
  */
 class ChallengeValidationErrorInvalidOperationType extends \ErrorException
 {

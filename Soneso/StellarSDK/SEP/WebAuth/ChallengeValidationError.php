@@ -28,7 +28,7 @@ namespace Soneso\StellarSDK\SEP\WebAuth;
  * A challenge with invalid base64, invalid XDR or trailing bytes throws InvalidArgumentException.
  *
  * @package Soneso\StellarSDK\SEP\WebAuth
- * @see https://github.com/stellar/stellar-protocol/blob/v3.4.1/ecosystem/sep-0010.md#challenge SEP-10 Challenge Specification
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0010.md#challenge SEP-10 Challenge Specification
  */
 class ChallengeValidationError extends \ErrorException
 {

@@ -42,7 +42,7 @@ namespace Soneso\StellarSDK\SEP\Recovery;
  * - Enables recovery from any registered device
  *
  * @package Soneso\StellarSDK\SEP\Recovery
- * @see https://github.com/stellar/stellar-protocol/blob/v0.8.1/ecosystem/sep-0030.md#common-request-fields
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0030.md#common-request-fields
  * @see SEP30AuthMethod
  * @see SEP30Request
  * @see RecoveryService

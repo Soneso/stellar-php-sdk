@@ -19,7 +19,7 @@ use Exception;
  * should fall back to polling GET /transactions/:id if callbacks are not supported.
  *
  * @package Soneso\StellarSDK\SEP\CrossBorderPayments
- * @see https://github.com/stellar/stellar-protocol/blob/v3.1.0/ecosystem/sep-0031.md#put-transaction-callback
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0031.md#put-transaction-callback
  * @see CrossBorderPaymentsService::putTransactionCallback()
  */
 class SEP31TransactionCallbackNotSupportedException extends Exception

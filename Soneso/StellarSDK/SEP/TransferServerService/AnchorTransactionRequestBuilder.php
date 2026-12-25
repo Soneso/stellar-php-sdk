@@ -33,7 +33,7 @@ use UnexpectedValueException;
  * ```
  *
  * @package Soneso\StellarSDK\SEP\TransferServerService
- * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0006.md#transaction SEP-06 Transaction Endpoint
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0006.md#single-historical-transaction SEP-06 Transaction Endpoint
  * @see TransferServerService::transaction() For the service method using this builder
  * @see AnchorTransactionResponse For the response structure
  * @since 1.0.0

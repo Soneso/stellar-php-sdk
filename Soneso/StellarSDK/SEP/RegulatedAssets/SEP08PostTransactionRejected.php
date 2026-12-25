@@ -27,7 +27,7 @@ namespace Soneso\StellarSDK\SEP\RegulatedAssets;
  * HTTP Status Code: 400
  *
  * @package Soneso\StellarSDK\SEP\RegulatedAssets
- * @see https://github.com/stellar/stellar-protocol/blob/v1.7.4/ecosystem/sep-0008.md#rejected SEP-0008 v1.7.4
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0008.md#rejected SEP-0008 v1.7.4
  */
 class SEP08PostTransactionRejected extends SEP08PostTransactionResponse
 {

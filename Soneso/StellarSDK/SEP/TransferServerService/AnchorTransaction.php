@@ -18,8 +18,8 @@ namespace Soneso\StellarSDK\SEP\TransferServerService;
  * Transaction kinds: deposit, deposit-exchange, withdrawal, withdrawal-exchange.
  *
  * @package Soneso\StellarSDK\SEP\TransferServerService
- * @see https://github.com/stellar/stellar-protocol/blob/v4.3.0/ecosystem/sep-0006.md SEP-06 Specification
- * @see https://github.com/stellar/stellar-protocol/blob/v2.5.0/ecosystem/sep-0038.md SEP-38 v2.5.0 Quotes
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0006.md SEP-06 Specification
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0038.md SEP-38 v2.5.0 Quotes
  * @see AnchorTransactionResponse
  * @see AnchorTransactionsResponse
  * @see FeeDetails
@@ -46,7 +46,7 @@ class AnchorTransaction
      * - too_large: Transaction amount exceeds maximum
      * - error: Unrecoverable error occurred.
      *
-     * @see https://github.com/stellar/stellar-protocol/blob/v4.3.0/ecosystem/sep-0006.md#transaction-status
+     * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0006.md#transaction-history
      * @param int|null $statusEta Estimated number of seconds until a status change is expected.
      * @param string|null $moreInfoUrl A URL the user can visit if they want more information
      * about their account / status.

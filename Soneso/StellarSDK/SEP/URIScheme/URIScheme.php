@@ -7,7 +7,7 @@
 namespace Soneso\StellarSDK\SEP\URIScheme;
 
 /// Implements utility methods for SEP-007 - URI Scheme to facilitate delegated signing
-/// https://github.com/stellar/stellar-protocol/blob/v2.1.0/ecosystem/sep-0007.md
+/// https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0007.md
 use Exception;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
@@ -39,7 +39,7 @@ use InvalidArgumentException;
  * - Validate URI signatures against stellar.toml
  * - Submit signed transactions to network or callback URLs
  *
- * @see https://github.com/stellar/stellar-protocol/blob/v2.1.0/ecosystem/sep-0007.md
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0007.md
  * @package Soneso\StellarSDK\SEP\URIScheme
  */
 class URIScheme
@@ -140,7 +140,7 @@ class URIScheme
      * @param string|null $signature Base64 URL-encoded signature of URI (generated via signURI method)
      * @return string Complete SEP-7 URI string (web+stellar:tx?...)
      *
-     * @see https://github.com/stellar/stellar-protocol/blob/v2.1.0/ecosystem/sep-0007.md#operation-tx
+     * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0007.md#operation-tx
      */
     public function generateSignTransactionURI(string $transactionEnvelopeXdrBase64,
                                                ?string $replace = null,
@@ -217,7 +217,7 @@ class URIScheme
      * @param string|null $signature Base64 URL-encoded signature of URI (generated via signURI method)
      * @return string Complete SEP-7 URI string (web+stellar:pay?...)
      *
-     * @see https://github.com/stellar/stellar-protocol/blob/v2.1.0/ecosystem/sep-0007.md#operation-pay
+     * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0007.md#operation-pay
      */
     public function generatePayOperationURI(string $destinationAccountId,
                                             ?string $amount = null,
@@ -370,7 +370,7 @@ class URIScheme
      *
      * @throws RuntimeException If signature verification fails after signing
      *
-     * @see https://github.com/stellar/stellar-protocol/blob/v2.1.0/ecosystem/sep-0007.md#request-signing
+     * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0007.md#request-signing
      */
     public function signURI(string $url, KeyPair $signerKeyPair) : string {
         $urlEncodedBase64Signature = $this->sign($url, $signerKeyPair);
@@ -409,7 +409,7 @@ class URIScheme
      *   - URISchemeError::tomlSignatureMissing (code 5): URI_REQUEST_SIGNING_KEY not in stellar.toml
      *   - URISchemeError::invalidSignature (code 0): signature verification failed
      *
-     * @see https://github.com/stellar/stellar-protocol/blob/v2.1.0/ecosystem/sep-0007.md#request-signing
+     * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0007.md#request-signing
      * @see URISchemeError
      */
     public function checkUIRSchemeIsValid(string $url) : bool {
@@ -535,7 +535,7 @@ class URIScheme
      * @param string $url SEP-7 URI to include in payload
      * @return string Binary payload ready for signing/verification
      *
-     * @see https://github.com/stellar/stellar-protocol/blob/v2.1.0/ecosystem/sep-0007.md#request-signing
+     * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0007.md#request-signing
      */
     private function getPayload(string $url) : string {
         $payloadStart = str_repeat("\x00", 35) . "\x04";

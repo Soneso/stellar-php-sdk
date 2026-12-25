@@ -27,6 +27,8 @@ use Soneso\StellarSDK\Soroban\Address;
 use Soneso\StellarSDK\Soroban\Contract\MethodOptions;
 use Soneso\StellarSDK\Soroban\Contract\SACClient;
 use Soneso\StellarSDK\Soroban\Exceptions\SorobanSimulationException;
+use Soneso\StellarSDK\Soroban\Exceptions\SorobanTransactionFailedException;
+use Soneso\StellarSDK\Soroban\Exceptions\SorobanTransactionPendingException;
 use Soneso\StellarSDK\Soroban\Responses\GetTransactionResponse;
 use Soneso\StellarSDK\Soroban\SorobanServer;
 use Soneso\StellarSDK\Transaction;
@@ -755,10 +757,16 @@ class SACClientTest extends TestCase
         $client = SACClient::forAsset(Asset::native(), $keyPair, Network::testnet(), self::TEST_RPC_URL, null,
             $this->mockedServer($mock, $history));
 
-        $this->expectException(Exception::class);
-        $this->expectExceptionMessageMatches('/^' . preg_quote(
-            'invoke transfer failed with result: AAAAAAAAAGT/////AAAAAA==', '/') . '\z/');
-        $client->transferAndSend(Address::fromAccountId(self::MUXED_ACCOUNT_BASE), 1);
+        try {
+            $client->transferAndSend(Address::fromAccountId(self::MUXED_ACCOUNT_BASE), 1);
+            $this->fail('Expected the transfer to fail');
+        } catch (Exception $e) {
+            $this->assertSame(SorobanTransactionFailedException::class, get_class($e));
+            $this->assertSame(0, $e->getCode());
+            $this->assertSame('invoke transfer failed with result: AAAAAAAAAGT/////AAAAAA==', $e->getMessage());
+            $this->assertSame(GetTransactionResponse::STATUS_FAILED, $e->getResponse()->status);
+            $this->assertSame('AAAAAAAAAGT/////AAAAAA==', $e->getResponse()->resultXdr);
+        }
     }
 
     public function testTransferAndSendThrowsWhenPollingReportsAnRpcError(): void
@@ -780,6 +788,9 @@ class SACClientTest extends TestCase
                 new MethodOptions(timeoutInSeconds: 0));
             $this->fail('Returned although polling reported an RPC error');
         } catch (Exception $e) {
+            $this->assertSame(SorobanTransactionPendingException::class, get_class($e));
+            $this->assertSame(0, $e->getCode());
+            $this->assertSame(self::TX_HASH, $e->getTransactionHash());
             $this->assertSame('Interrupted after waiting 0 seconds (options->methodOptions->timeoutInSeconds) '
                 . 'for the transaction ' . self::TX_HASH . ' to complete. '
                 . 'Last status request error: RPC error code: -32600, message: invalid request', $e->getMessage());

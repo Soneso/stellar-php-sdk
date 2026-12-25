@@ -41,7 +41,7 @@ use UnexpectedValueException;
  * ```
  *
  * @package Soneso\StellarSDK\SEP\TransferServerService
- * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0006.md#withdraw SEP-06 Withdraw Endpoint
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0006.md#withdraw-2 SEP-06 Withdraw Endpoint
  * @see TransferServerService::withdraw() For the service method using this builder
  * @see WithdrawResponse For the response structure
  * @since 1.0.0

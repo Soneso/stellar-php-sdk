@@ -24,7 +24,7 @@ namespace Soneso\StellarSDK\SEP\WebAuth;
  * - Malformed memo type in the challenge transaction
  *
  * @package Soneso\StellarSDK\SEP\WebAuth
- * @see https://github.com/stellar/stellar-protocol/blob/v3.4.1/ecosystem/sep-0010.md#memos SEP-10 Memo Requirements
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0010.md#memos SEP-10 Memo Requirements
  */
 class ChallengeValidationErrorInvalidMemoType extends \ErrorException
 {

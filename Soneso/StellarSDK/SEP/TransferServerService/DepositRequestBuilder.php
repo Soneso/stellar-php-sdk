@@ -41,7 +41,7 @@ use UnexpectedValueException;
  * ```
  *
  * @package Soneso\StellarSDK\SEP\TransferServerService
- * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0006.md#deposit SEP-06 Deposit Endpoint
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0006.md#deposit-2 SEP-06 Deposit Endpoint
  * @see TransferServerService::deposit() For the service method using this builder
  * @see DepositResponse For the response structure
  * @since 1.0.0
