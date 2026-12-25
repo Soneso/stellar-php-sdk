@@ -6,10 +6,13 @@
 
 namespace Soneso\StellarSDKTests\Unit\SEP\TransferServerService;
 
+use GuzzleHttp\Exception\ClientException;
+use GuzzleHttp\Exception\ServerException;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
@@ -18,6 +21,7 @@ use Soneso\StellarSDK\SEP\StandardKYCFields\OrganizationKYCFields;
 use Soneso\StellarSDK\SEP\TransferServerService\AnchorField;
 use Soneso\StellarSDK\SEP\TransferServerService\AnchorTransactionRequest;
 use Soneso\StellarSDK\SEP\TransferServerService\AnchorTransactionsRequest;
+use Soneso\StellarSDK\SEP\TransferServerService\AuthenticationRequiredException;
 use Soneso\StellarSDK\SEP\TransferServerService\CustomerInformationNeededException;
 use Soneso\StellarSDK\SEP\TransferServerService\CustomerInformationStatusException;
 use Soneso\StellarSDK\SEP\TransferServerService\DepositAsset;
@@ -691,6 +695,109 @@ class TransferServerServiceTest extends TestCase
         $this->assertEquals("9421871e-0623-4356-b7b5-5996da122f3e", $response->id);
     }
 
+
+    /** @return iterable<string, array{string}> */
+    public static function transferMethods(): iterable
+    {
+        foreach (['deposit', 'depositExchange', 'withdraw', 'withdrawExchange'] as $method) {
+            yield $method => [$method];
+        }
+    }
+
+    private function sendTransfer(string $method, int $status, string $body): void
+    {
+        $service = new TransferServerService($this->serviceAddress);
+        $mock = new MockHandler([new Response($status, [], $body)]);
+        $service->setMockHandlerStack(HandlerStack::create($mock));
+        $request = match ($method) {
+            'deposit' => new DepositRequest('USD', $this->accountId),
+            'depositExchange' => new DepositExchangeRequest('USD', 'iso4217:EUR', '100', $this->accountId),
+            'withdraw' => new WithdrawRequest('USD', 'bank_account'),
+            'withdrawExchange' => new WithdrawExchangeRequest('USD', 'iso4217:EUR', '100', 'bank_account'),
+        };
+        $service->$method($request);
+        $this->fail("Expected $method to throw for HTTP $status");
+    }
+
+    #[DataProvider('transferMethods')]
+    public function testTransferCustomerInformationNeeded(string $method): void
+    {
+        try {
+            $this->sendTransfer($method, 403, $this->requestCustomerInformationNeeded());
+        } catch (CustomerInformationNeededException $e) {
+            $this->assertSame(['family_name', 'given_name', 'address', 'tax_id'], $e->response->fields);
+        }
+    }
+
+    #[DataProvider('transferMethods')]
+    public function testTransferCustomerInformationStatus(string $method): void
+    {
+        try {
+            $this->sendTransfer($method, 403, $this->requestCustomerInformationStatus());
+        } catch (CustomerInformationStatusException $e) {
+            $this->assertSame('denied', $e->response->status);
+            $this->assertSame(
+                'https://api.example.com/kycstatus?account=GACW7NONV43MZIFHCOKCQJAKSJSISSICFVUJ2C6EZIW5773OU3HD64VI',
+                $e->response->moreInfoUrl
+            );
+        }
+    }
+
+    #[TestWith(['deposit', 'The deposit endpoint requires authentication'])]
+    #[TestWith(['depositExchange', 'The deposit exchange endpoint requires authentication'])]
+    #[TestWith(['withdraw', 'The withdraw endpoint requires authentication'])]
+    #[TestWith(['withdrawExchange', 'The withdraw endpoint requires authentication'])]
+    public function testTransferAuthenticationRequired(string $method, string $message): void
+    {
+        try {
+            $this->sendTransfer($method, 403, '{"type":"authentication_required"}');
+        } catch (AuthenticationRequiredException $e) {
+            $this->assertSame($message, $e->getMessage());
+        }
+    }
+
+    /** @return iterable<string, array{string, int, string}> */
+    public static function transferClientErrors(): iterable
+    {
+        foreach (self::transferMethods() as [$method]) {
+            yield "$method forbidden" => [$method, 403, '{"error":"forbidden"}'];
+            yield "$method unknown type" => [$method, 403, '{"type":"unknown"}'];
+            yield "$method missing status" => [$method, 403, '{"type":"customer_info_status"}'];
+            yield "$method numeric status" => [$method, 403, '{"type":"customer_info_status","status":1}'];
+        }
+        yield 'non-JSON forbidden' => ['deposit', 403, '<html>Forbidden</html>'];
+        yield 'bad request' => ['deposit', 400, '{"type":"authentication_required"}'];
+    }
+
+    #[DataProvider('transferClientErrors')]
+    public function testTransferPreservesClientErrorBody(string $method, int $status, string $body): void
+    {
+        try {
+            $this->sendTransfer($method, $status, $body);
+        } catch (ClientException $e) {
+            $this->assertSame($status, $e->getResponse()->getStatusCode());
+            $this->assertSame($body, $e->getResponse()->getBody()->getContents());
+        }
+    }
+
+    public function testDepositForbiddenWithoutHttpErrors(): void
+    {
+        $body = '{"error":"forbidden"}';
+        $mock = new MockHandler([new Response(403, [], $body)]);
+        $client = new \GuzzleHttp\Client(['handler' => HandlerStack::create($mock), 'http_errors' => false]);
+        $service = new TransferServerService($this->serviceAddress, $client);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionCode(403);
+        $this->expectExceptionMessage($body);
+        $service->deposit(new DepositRequest('USD', $this->accountId));
+    }
+
+    public function testTransferPreservesServerException(): void
+    {
+        $this->expectException(ServerException::class);
+        $this->sendTransfer('deposit', 500, '{"type":"authentication_required"}');
+    }
 
     public function testDepositCustomerInformationNeeded(): void
     {

@@ -84,10 +84,8 @@ class DepositExchangeRequestBuilder extends RequestBuilder
      * Attaches the jwt token to the request if provided by constructor.
      * @param string $url the url to request from
      * @return DepositResponse the parsed response
-     * @throws CustomerInformationNeededException if the server response status code is 403 and
-     * type is customer_info_status
-     * @throws CustomerInformationStatusException if the server response status code is 403 and
-     * type is non_interactive_customer_info_needed
+     * @throws CustomerInformationNeededException for HTTP 403 with type non_interactive_customer_info_needed
+     * @throws CustomerInformationStatusException for HTTP 403 with type customer_info_status
      * @throws AuthenticationRequiredException if the endpoint requires authentication.
      * @throws GuzzleException if an exception occurs during the request.
      */
@@ -98,23 +96,9 @@ class DepositExchangeRequestBuilder extends RequestBuilder
             $headers = array_merge($headers, ['Authorization' => "Bearer ".$this->jwtToken]);
         }
         $request = new Request("GET", $url, $headers);
-        $response = $this->httpClient->send($request);
-        if (403 === $response->getStatusCode()) {
-            $content = $response->getBody()->__toString();
-            $jsonData = @json_decode($content, true);
-            if (isset($jsonData['type'])){
-                $type = $jsonData['type'];
-                if ("non_interactive_customer_info_needed" === $type) {
-                    $val = CustomerInformationNeededResponse::fromJson($jsonData);
-                    throw new CustomerInformationNeededException($val);
-                } else if ("customer_info_status" === $type) {
-                    $val = CustomerInformationStatusResponse::fromJson($jsonData);
-                    throw new CustomerInformationStatusException($val);
-                } else if ("authentication_required" === $type) {
-                    throw new AuthenticationRequiredException("The deposit exchange endpoint requires authentication");
-                }
-            }
-        }
+        $response = TransferRequestSender::send(
+            $this->httpClient, $request, "The deposit exchange endpoint requires authentication"
+        );
         $responseHandler = new ResponseHandler();
         $response = $responseHandler->handleResponse($response, RequestType::ANCHOR_DEPOSIT, $this->httpClient);
         if (!$response instanceof DepositResponse) {
@@ -140,10 +124,8 @@ class DepositExchangeRequestBuilder extends RequestBuilder
     /**
      * Build and execute request.
      * @return DepositResponse the parsed response.
-     * @throws CustomerInformationNeededException if the server response status code is 403 and
-     * type is customer_info_status
-     * @throws CustomerInformationStatusException if the server response status code is 403 and
-     * type is non_interactive_customer_info_needed
+     * @throws CustomerInformationNeededException for HTTP 403 with type non_interactive_customer_info_needed
+     * @throws CustomerInformationStatusException for HTTP 403 with type customer_info_status
      * @throws AuthenticationRequiredException if the endpoint requires authentication.
      * @throws GuzzleException if any request exception occurs.
      */
