@@ -19,7 +19,7 @@ namespace Soneso\StellarSDK\SEP\CrossBorderPayments;
  * - Fee is deducted from the refunded amount
  *
  * @package Soneso\StellarSDK\SEP\CrossBorderPayments
- * @see https://github.com/stellar/stellar-protocol/blob/v3.1.0/ecosystem/sep-0031.md#refund-payment-object-schema
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0031.md#refund-payment-object-schema
  * @see SEP31Refunds
  */
 class SEP31RefundPayment

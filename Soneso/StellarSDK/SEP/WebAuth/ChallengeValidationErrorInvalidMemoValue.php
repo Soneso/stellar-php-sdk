@@ -28,7 +28,7 @@ namespace Soneso\StellarSDK\SEP\WebAuth;
  * - Attempt to authenticate with wrong user ID in shared account
  *
  * @package Soneso\StellarSDK\SEP\WebAuth
- * @see https://github.com/stellar/stellar-protocol/blob/v3.4.1/ecosystem/sep-0010.md#memos SEP-10 Memo Validation
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0010.md#memos SEP-10 Memo Validation
  */
 class ChallengeValidationErrorInvalidMemoValue extends \ErrorException
 {

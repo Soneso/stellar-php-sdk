@@ -34,8 +34,8 @@ use Exception;
  * }
  *
  * @package Soneso\StellarSDK\SEP\Interactive
- * @see https://github.com/stellar/stellar-protocol/blob/v3.8.0/ecosystem/sep-0024.md SEP-24 Hosted Deposit and Withdrawal
- * @see https://github.com/stellar/stellar-protocol/blob/v3.8.0/ecosystem/sep-0024.md#error-handling SEP-24 Error Handling
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0024.md SEP-24 Hosted Deposit and Withdrawal
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0024.md#error SEP-24 Error Handling
  */
 class RequestErrorException extends Exception
 {

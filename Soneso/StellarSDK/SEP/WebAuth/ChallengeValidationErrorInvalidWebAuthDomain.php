@@ -29,7 +29,7 @@ namespace Soneso\StellarSDK\SEP\WebAuth;
  * - Domain mismatch due to subdomain or protocol differences
  *
  * @package Soneso\StellarSDK\SEP\WebAuth
- * @see https://github.com/stellar/stellar-protocol/blob/v3.4.1/ecosystem/sep-0010.md#challenge SEP-10 Web Auth Domain Validation
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0010.md#challenge SEP-10 Web Auth Domain Validation
  */
 class ChallengeValidationErrorInvalidWebAuthDomain extends \ErrorException
 {

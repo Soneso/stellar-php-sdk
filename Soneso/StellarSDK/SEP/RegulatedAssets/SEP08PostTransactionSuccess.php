@@ -20,7 +20,7 @@ namespace Soneso\StellarSDK\SEP\RegulatedAssets;
  * HTTP Status Code: 200
  *
  * @package Soneso\StellarSDK\SEP\RegulatedAssets
- * @see https://github.com/stellar/stellar-protocol/blob/v1.7.4/ecosystem/sep-0008.md#success SEP-0008 v1.7.4
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0008.md#success SEP-0008 v1.7.4
  */
 class SEP08PostTransactionSuccess extends SEP08PostTransactionResponse
 {
