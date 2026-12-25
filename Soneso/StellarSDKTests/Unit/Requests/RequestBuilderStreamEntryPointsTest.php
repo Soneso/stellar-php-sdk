@@ -224,6 +224,7 @@ class RequestBuilderStreamEntryPointsTest extends TestCase
         $this->assertNotNull($request);
         $this->assertSame('GET', $request->getMethod());
         $this->assertSame('text/event-stream', $request->getHeaderLine('Accept'));
+        $this->assertFalse($request->hasHeader('Last-Event-ID'));
         $this->assertSame($expectedPath, $request->getUri()->getPath());
         $this->assertSame('cursor=now', $request->getUri()->getQuery());
 
