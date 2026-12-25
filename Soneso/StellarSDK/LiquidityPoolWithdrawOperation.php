@@ -41,9 +41,20 @@ class LiquidityPoolWithdrawOperation extends AbstractOperation
     /**
      * Gets the liquidity pool ID.
      *
+     * @deprecated Use getLiquidityPoolId().
      * @return string The liquidity pool ID
      */
     public function getLiqudityPoolId(): string
+    {
+        return $this->liqudityPoolId;
+    }
+
+    /**
+     * Gets the liquidity pool ID.
+     *
+     * @return string The liquidity pool ID
+     */
+    public function getLiquidityPoolId(): string
     {
         return $this->liqudityPoolId;
     }
