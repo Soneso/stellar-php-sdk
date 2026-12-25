@@ -10,6 +10,7 @@ use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
 use Soneso\StellarSDK\SEP\StandardKYCFields\FinancialAccountKYCFields;
@@ -182,6 +183,67 @@ class TransferServerServiceTest extends TestCase
         $this->assertTrue($response->transactionsInfo->authenticationRequired);
         $this->assertFalse($response->transactionInfo->enabled);
         $this->assertTrue($response->transactionInfo->authenticationRequired);
+    }
+
+    public function testInfoFundingMethodsPerAsset(): void
+    {
+        $assets = [
+            'USD' => ['enabled' => true, 'funding_methods' => ['WIRE', 'ACH']],
+            'EUR' => ['enabled' => true, 'funding_methods' => []],
+            'BTC' => ['enabled' => true],
+        ];
+        $body = array_fill_keys(['deposit', 'deposit-exchange', 'withdraw', 'withdraw-exchange'], $assets);
+        $mock = new MockHandler([new Response(200, [], json_encode($body, JSON_THROW_ON_ERROR))]);
+        $service = new TransferServerService($this->serviceAddress);
+        $service->setMockHandlerStack(HandlerStack::create($mock));
+        $info = $service->info();
+
+        $groups = [$info->depositAssets, $info->depositExchangeAssets, $info->withdrawAssets, $info->withdrawExchangeAssets];
+        foreach ($groups as $group) {
+            $this->assertSame(['WIRE', 'ACH'], $group['USD']->fundingMethods);
+            $this->assertSame([], $group['EUR']->fundingMethods);
+            $this->assertNull($group['BTC']->fundingMethods);
+        }
+    }
+
+    #[TestWith([[], ''])]
+    #[TestWith([['fundingMethod' => 'WIRE'], '&funding_method=WIRE'])]
+    #[TestWith([['fundingMethod' => '0'], '&funding_method=0'])]
+    public function testFundingMethodQueries(array $options, string $suffix): void
+    {
+        $service = new TransferServerService($this->serviceAddress);
+        $mock = new MockHandler([
+            new Response(200, [], $this->requestBankDeposit()),
+            new Response(200, [], $this->requestBankDeposit()),
+            new Response(200, [], $this->requestWithdrawSuccess()),
+            new Response(200, [], $this->requestWithdrawSuccess()),
+        ]);
+        $service->setMockHandlerStack(HandlerStack::create($mock));
+
+        $service->deposit(new DepositRequest('USD', $this->accountId, ...$options));
+        $this->assertSame("asset_code=USD&account=$this->accountId$suffix", $mock->getLastRequest()->getUri()->getQuery());
+
+        $service->depositExchange(new DepositExchangeRequest('USDC', 'iso4217:USD', '10', $this->accountId, ...$options));
+        $this->assertSame("destination_asset=USDC&source_asset=iso4217%3AUSD&amount=10&account=$this->accountId$suffix",
+            $mock->getLastRequest()->getUri()->getQuery());
+
+        $service->withdraw(new WithdrawRequest('USD', 'bank_account', ...$options));
+        $this->assertSame("asset_code=USD&type=bank_account$suffix", $mock->getLastRequest()->getUri()->getQuery());
+
+        $service->withdrawExchange(new WithdrawExchangeRequest('USDC', 'iso4217:USD', '10', 'bank_account', ...$options));
+        $this->assertSame("source_asset=USDC&destination_asset=iso4217%3AUSD&amount=10&type=bank_account$suffix",
+            $mock->getLastRequest()->getUri()->getQuery());
+    }
+
+    public function testExtraFieldsOverrideFundingMethod(): void
+    {
+        $mock = new MockHandler([new Response(200, [], $this->requestBankDeposit())]);
+        $service = new TransferServerService($this->serviceAddress);
+        $service->setMockHandlerStack(HandlerStack::create($mock));
+        $service->deposit(new DepositRequest('USD', $this->accountId,
+            extraFields: ['funding_method' => 'ACH'], fundingMethod: 'WIRE'));
+        $this->assertSame("asset_code=USD&account=$this->accountId&funding_method=ACH",
+            $mock->getLastRequest()->getUri()->getQuery());
     }
 
     public function testFee(): void

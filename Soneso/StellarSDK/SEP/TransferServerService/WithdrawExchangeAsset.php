@@ -55,6 +55,12 @@ class WithdrawExchangeAsset
     public ?float $maxAmount = null;
 
     /**
+     * @var array<string>|null $fundingMethods The methods the anchor supports for this asset, such as SEPA or SWIFT.
+     * A request sends one of them as funding_method. Null if the anchor does not send the list.
+     */
+    public ?array $fundingMethods = null;
+
+    /**
      * A field with each type of withdrawal supported for that asset as a key.
      * Each type can specify a fields object explaining what fields
      * are needed and what they do. Anchors are encouraged to use SEP-9
@@ -66,6 +72,7 @@ class WithdrawExchangeAsset
      * the /transaction endpoint to get the fields needed to complete the
      * transaction in required_customer_info_updates and then use SEP-12 to
      * collect the information from the user.
+     * SEP-6 deprecates it in favor of funding_methods (see $fundingMethods).
      * @var array<array-key, array<array-key, AnchorField>|null>|null
      */
     public ?array $types = null;
@@ -95,6 +102,7 @@ class WithdrawExchangeAsset
         if (isset($json['fee_percent'])) $result->feePercent = $json['fee_percent'];
         if (isset($json['min_amount'])) $result->minAmount = $json['min_amount'];
         if (isset($json['max_amount'])) $result->maxAmount = $json['max_amount'];
+        if (isset($json['funding_methods'])) $result->fundingMethods = $json['funding_methods'];
         if (isset($json['types'])) {
             $result->types = array();
             $typesFields = $json['types'];

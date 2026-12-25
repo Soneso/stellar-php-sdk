@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `SorobanSignaturesRequiredException`: signatures of other accounts are missing.
 
   All five extend `Exception` and keep the messages of 1.20.0, so `catch (Exception $e)` still catches them. `signAndSend()` still returns the response of a failed transaction.
+- SEP-6: the deposit and withdraw requests, with and without exchange, take a `fundingMethod` and send it as `funding_method`. In the `/info` response, `fundingMethods` of an asset lists the methods that the anchor offers.
+- SEP-24: a transaction has `feeDetails` with the total fee, its asset, and the single fees if the anchor lists them.
 
 ### Changed
 - The SDK works without the bcmath extension, and its `composer.json` does not require `ext-bcmath`. In 1.20.0, it did, so an app that calls bcmath functions itself has to name the extension in its own `composer.json`.
