@@ -622,19 +622,19 @@ $asset = Asset::createNonNativeAsset(
 
 $paymentOp = (new PaymentOperationBuilder($stellarAccount, $asset, '100'))->build();
 
-// IMPORTANT: memo type from anchor determines which Memo factory to use
-$memoObj = match ($memoType) {
-    'id'   => Memo::id((int) $memo),
-    'text' => Memo::text($memo),
-    'hash' => Memo::hash($memo),
-    default => throw new Exception("Unknown memo type: $memoType"),
-};
+$txBuilder = (new TransactionBuilder($senderAccount))->addOperation($paymentOp);
 
-$transaction = (new TransactionBuilder($senderAccount))
-    ->addOperation($paymentOp)
-    ->addMemo($memoObj)
-    ->build();
+// The memo is optional; if the anchor sent one, its type determines the Memo factory
+if ($memo !== null) {
+    $txBuilder->addMemo(match ($memoType) {
+        'id'   => Memo::id($memo), // no (int) cast: it changes ids above PHP_INT_MAX
+        'text' => Memo::text($memo),
+        'hash' => Memo::hash(base64_decode($memo)), // hash memos arrive base64-encoded
+        default => throw new Exception("Unknown memo type: $memoType"),
+    });
+}
 
+$transaction = $txBuilder->build();
 $transaction->sign($senderKeyPair, Network::testnet());
 $submitResponse = $sdk->submitTransaction($transaction);
 
@@ -830,15 +830,15 @@ $tx->sign($senderKeyPair, Network::testnet());
 // No memo set — anchor cannot match the payment to your transaction
 
 // CORRECT: use stellarMemo + stellarMemoType exactly as provided
-$memoObj = match ($memoType) {
-    'id'   => Memo::id((int) $memo),
-    'text' => Memo::text($memo),
-    'hash' => Memo::hash($memo),
-};
-$transaction = (new TransactionBuilder($account))
-    ->addOperation($paymentOp)
-    ->addMemo($memoObj)  // required — do not omit
-    ->build();
+$txBuilder = (new TransactionBuilder($account))->addOperation($paymentOp);
+if ($memo !== null) { // null only when the anchor sent no memo
+    $txBuilder->addMemo(match ($memoType) {
+        'id'   => Memo::id($memo),
+        'text' => Memo::text($memo),
+        'hash' => Memo::hash(base64_decode($memo)),
+    });
+}
+$transaction = $txBuilder->build();
 ```
 
 **`stellarAccountId` may be null after POST — always check before sending payment:**

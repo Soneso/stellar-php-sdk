@@ -1291,25 +1291,39 @@ Access return values by their XDR type.
 
 ```php
 <?php
+use Soneso\StellarSDK\Xdr\XdrSCValType;
+
 $result = $client->invokeMethod('get_data', []);
 
-// Access by type property
-$count = $result->u32;
-$name = $result->str;
-$flag = $result->b;
-
-// BigInt conversion
-$bigValue = $result->toBigInt();
-echo gmp_strval($bigValue);
-
-// Iterate vector elements
-foreach ($result->vec as $item) {
-    echo $item->sym . "\n";
-}
-
-// Access map entries
-foreach ($result->map as $entry) {
-    echo $entry->key->sym . ": " . $entry->val->str . "\n";
+// Only the property of the value's own type is set, all others are null
+switch ($result->type->value) {
+    case XdrSCValType::SCV_U32:
+        $count = $result->u32;
+        break;
+    case XdrSCValType::SCV_STRING:
+        $name = $result->str;
+        break;
+    case XdrSCValType::SCV_BOOL:
+        $flag = $result->b;
+        break;
+    case XdrSCValType::SCV_U128:
+    case XdrSCValType::SCV_I128:
+    case XdrSCValType::SCV_U256:
+    case XdrSCValType::SCV_I256:
+        echo gmp_strval($result->toBigInt()) . "\n";
+        break;
+    case XdrSCValType::SCV_VEC:
+        // Elements are XdrSCVal too, here symbols
+        foreach ($result->vec ?? [] as $item) {
+            echo $item->sym . "\n";
+        }
+        break;
+    case XdrSCValType::SCV_MAP:
+        // Here with symbol keys and string values
+        foreach ($result->map ?? [] as $entry) {
+            echo $entry->key->sym . ": " . $entry->val->str . "\n";
+        }
+        break;
 }
 ```
 
@@ -1834,8 +1848,9 @@ use Soneso\StellarSDK\Soroban\SorobanContractParser;
 $bytecode = file_get_contents('contract.wasm');
 $contractInfo = SorobanContractParser::parseContractByteCode($bytecode);
 
-// Environment metadata (interface version)
-$envVersion = $contractInfo->envInterfaceVersion;
+// Environment metadata (protocol and pre-release version)
+$envProtocol = $contractInfo->envMetaProtocol;
+$envPreRelease = $contractInfo->envMetaPreRelease;
 
 // Contract spec (functions, structs, unions)
 foreach ($contractInfo->specEntries as $entry) {

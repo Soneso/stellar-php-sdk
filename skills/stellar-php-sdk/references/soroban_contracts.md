@@ -15,7 +15,7 @@ use Soneso\StellarSDK\Network;
 use Soneso\StellarSDK\Soroban\Contract\InstallRequest;
 use Soneso\StellarSDK\Soroban\Contract\SorobanClient;
 
-$keyPair = KeyPair::random(); // or KeyPair::fromSeed($yourSecret)
+$keyPair = KeyPair::fromSeed(getenv('STELLAR_SECRET_SEED')); // funded testnet account
 $wasmBytes = file_get_contents('/path/to/contract.wasm');
 
 $wasmHash = SorobanClient::install(new InstallRequest(
@@ -41,7 +41,7 @@ use Soneso\StellarSDK\Soroban\Contract\DeployRequest;
 use Soneso\StellarSDK\Soroban\Contract\SorobanClient;
 use Soneso\StellarSDK\Xdr\XdrSCVal;
 
-$keyPair = KeyPair::random(); // or KeyPair::fromSeed($yourSecret)
+$keyPair = KeyPair::fromSeed(getenv('STELLAR_SECRET_SEED')); // funded testnet account
 $wasmHash = 'a1b2c3...'; // hex hash from install step
 
 // constructorArgs must match the __constructor spec types exactly.
@@ -114,7 +114,7 @@ use Soneso\StellarSDK\Soroban\Address;
 use Soneso\StellarSDK\Soroban\Contract\DeployFromExternalRefRequest;
 use Soneso\StellarSDK\Soroban\Contract\SorobanClient;
 
-$keyPair = KeyPair::random(); // or KeyPair::fromSeed($yourSecret)
+$keyPair = KeyPair::fromSeed(getenv('STELLAR_SECRET_SEED')); // funded testnet account
 
 $client = SorobanClient::deployFromExternalRef(new DeployFromExternalRefRequest(
     rpcUrl: 'https://soroban-testnet.stellar.org',
@@ -157,7 +157,7 @@ use Soneso\StellarSDK\Soroban\Contract\SorobanClient;
 use Soneso\StellarSDK\Xdr\XdrInt128Parts;
 use Soneso\StellarSDK\Xdr\XdrSCVal;
 
-$keyPair = KeyPair::random(); // or KeyPair::fromSeed($yourSecret)
+$keyPair = KeyPair::fromSeed(getenv('STELLAR_SECRET_SEED')); // funded testnet account
 
 $client = SorobanClient::forClientOptions(new ClientOptions(
     sourceAccountKeyPair: $keyPair,
@@ -378,7 +378,7 @@ use Soneso\StellarSDK\TransactionBuilder;
 use Soneso\StellarSDK\Xdr\XdrInt128Parts;
 use Soneso\StellarSDK\Xdr\XdrSCVal;
 
-$keyPair = KeyPair::random(); // or KeyPair::fromSeed($yourSecret)
+$keyPair = KeyPair::fromSeed(getenv('STELLAR_SECRET_SEED')); // funded testnet account
 $contractId = 'CABC123...';
 $server = new SorobanServer('https://soroban-testnet.stellar.org');
 $network = Network::testnet();
@@ -750,7 +750,7 @@ The constructor is `new SorobanCredentials(int|SorobanAddressCredentials $creden
 
 ### Extend Footprint TTL
 
-Extend the time-to-live of contract data. When using `SorobanClient`, set `MethodOptions::$restore = true` (the default) for automatic handling.
+Extend the time-to-live of contract data. The operation extends the entries in the read-only footprint of the transaction, so set the footprint before the simulation. `SorobanClient` restores archived entries (`MethodOptions::$restore`, default `true`) but does not extend a time-to-live.
 
 ```php
 <?php
@@ -759,11 +759,19 @@ declare(strict_types=1);
 use Soneso\StellarSDK\Crypto\KeyPair;
 use Soneso\StellarSDK\ExtendFootprintTTLOperationBuilder;
 use Soneso\StellarSDK\Network;
+use Soneso\StellarSDK\Soroban\Address;
 use Soneso\StellarSDK\Soroban\Requests\SimulateTransactionRequest;
 use Soneso\StellarSDK\Soroban\SorobanServer;
 use Soneso\StellarSDK\TransactionBuilder;
+use Soneso\StellarSDK\Xdr\XdrContractDataDurability;
+use Soneso\StellarSDK\Xdr\XdrLedgerFootprint;
+use Soneso\StellarSDK\Xdr\XdrLedgerKey;
+use Soneso\StellarSDK\Xdr\XdrSCVal;
+use Soneso\StellarSDK\Xdr\XdrSorobanResources;
+use Soneso\StellarSDK\Xdr\XdrSorobanTransactionData;
+use Soneso\StellarSDK\Xdr\XdrSorobanTransactionDataExt;
 
-$keyPair = KeyPair::random(); // or KeyPair::fromSeed($yourSecret)
+$keyPair = KeyPair::fromSeed(getenv('STELLAR_SECRET_SEED')); // funded testnet account
 $server = new SorobanServer('https://soroban-testnet.stellar.org');
 $network = Network::testnet();
 
@@ -776,7 +784,19 @@ $tx = (new TransactionBuilder($account))
     ->setMaxOperationFee(10000)
     ->build();
 
-// Simulate populates the footprint with entries to extend
+// Entries to extend, here one persistent entry of your contract
+$entryKey = XdrLedgerKey::forContractData(
+    Address::fromContractId('CA3D5KRYM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY6YQGAXE')->toXdr(),
+    XdrSCVal::forSymbol('counter'),
+    XdrContractDataDurability::PERSISTENT(),
+);
+$footprint = new XdrLedgerFootprint(readOnly: [$entryKey], readWrite: []);
+$resources = new XdrSorobanResources($footprint, instructions: 0, diskReadBytes: 0, writeBytes: 0);
+$tx->setSorobanTransactionData(
+    new XdrSorobanTransactionData(new XdrSorobanTransactionDataExt(0), $resources, resourceFee: 0),
+);
+
+// Simulate computes the resources and the fee for this footprint
 $simResponse = $server->simulateTransaction(
     new SimulateTransactionRequest(transaction: $tx),
 );
@@ -801,7 +821,7 @@ use Soneso\StellarSDK\Soroban\Requests\SimulateTransactionRequest;
 use Soneso\StellarSDK\Soroban\SorobanServer;
 use Soneso\StellarSDK\TransactionBuilder;
 
-$keyPair = KeyPair::random(); // or KeyPair::fromSeed($yourSecret)
+$keyPair = KeyPair::fromSeed(getenv('STELLAR_SECRET_SEED')); // funded testnet account
 $server = new SorobanServer('https://soroban-testnet.stellar.org');
 $network = Network::testnet();
 

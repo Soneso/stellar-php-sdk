@@ -242,7 +242,7 @@ $mAddress     = $muxedAccount->getAccountId(); // M... address
 
 echo 'Muxed Address: ' . $mAddress . PHP_EOL;
 echo 'Base Account: ' . $muxedAccount->getEd25519AccountId() . PHP_EOL;
-echo 'Mux ID: ' . $muxedAccount->getMuxedId() . PHP_EOL;
+echo 'Mux ID: ' . $muxedAccount->getIdAsString() . PHP_EOL;
 
 // Use muxed accounts as payment destinations
 // PaymentOperationBuilder accepts M... addresses

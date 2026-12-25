@@ -368,7 +368,7 @@ Returned from the challenge endpoint (GET). Contains the base64-encoded transact
 | Method | Return type | Description |
 |--------|-------------|-------------|
 | `getTransaction()` | `?string` | Base64-encoded XDR transaction envelope, or null when the response holds none |
-| `setTransaction(string $tx)` | `void` | Setter |
+| `setTransaction(string $transaction)` | `void` | Setter |
 
 ### SubmitCompletedChallengeResponse
 

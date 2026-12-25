@@ -20,7 +20,7 @@
 
 ## The four-method contract
 
-Every XDR class under `Soneso\StellarSDK\Xdr\` carries:
+Every XDR type class under `Soneso\StellarSDK\Xdr\` except `XdrThresholds` carries these methods (helper classes such as `XdrBuffer` and `XdrEncoder` do not):
 
 ```text
 public function toJsonValue(): mixed;
@@ -45,7 +45,7 @@ $decoded  = XdrTransactionEnvelope::fromJson($json);
 $base642  = $decoded->toBase64Xdr();   // === $base64
 ```
 
-`fromBase64Xdr` and `toBase64Xdr` live on every XDR class for the binary boundary; `toJson` and `fromJson` are the SEP-51 boundary. The two pairs compose freely.
+`fromBase64Xdr` and `toBase64Xdr` are the binary boundary; `toJson` and `fromJson` are the SEP-51 boundary. The two pairs compose freely.
 
 ## Numeric encoding (64-bit and wider)
 

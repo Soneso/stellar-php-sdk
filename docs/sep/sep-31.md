@@ -309,20 +309,22 @@ $asset = Asset::createFromCanonicalForm(
 $payment = (new PaymentOperationBuilder($stellarAccount, $asset, "100"))
     ->build();
 
-// Create the correct memo type based on anchor's response
-$memoObj = match($memoType) {
-    'id' => Memo::id((int)$memo),
-    'text' => Memo::text($memo),
-    'hash' => Memo::hash($memo),
-    default => throw new Exception("Unknown memo type: $memoType")
-};
+$txBuilder = (new TransactionBuilder($account))->addOperation($payment);
+
+// The memo is optional; if the anchor sent one, attach it with its type
+if ($memo !== null) {
+    $txBuilder->addMemo(match($memoType) {
+        // No (int) cast: it changes ids above PHP_INT_MAX
+        'id' => Memo::id($memo),
+        'text' => Memo::text($memo),
+        // Hash memos arrive base64-encoded
+        'hash' => Memo::hash(base64_decode($memo)),
+        default => throw new Exception("Unknown memo type: $memoType")
+    });
+}
 
 // Build and sign the transaction
-$transaction = (new TransactionBuilder($account))
-    ->addOperation($payment)
-    ->addMemo($memoObj)
-    ->build();
-
+$transaction = $txBuilder->build();
 $transaction->sign($senderKeyPair, Network::testnet());
 $submitResponse = $sdk->submitTransaction($transaction);
 

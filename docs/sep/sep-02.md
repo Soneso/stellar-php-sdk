@@ -182,15 +182,13 @@ $txBuilder->addOperation($paymentOp);
 
 // Include memo if federation response requires it
 if ($response->getMemo() !== null) {
-    $memoType = $response->getMemoType();
-    if ($memoType === 'text') {
-        $txBuilder->addMemo(Memo::text($response->getMemo()));
-    } elseif ($memoType === 'id') {
-        $txBuilder->addMemo(Memo::id((int)$response->getMemo()));
-    } elseif ($memoType === 'hash') {
+    $txBuilder->addMemo(match ($response->getMemoType()) {
+        'text' => Memo::text($response->getMemo()),
+        // No (int) cast: it changes ids above PHP_INT_MAX
+        'id' => Memo::id($response->getMemo()),
         // Hash memo values are base64-encoded in federation responses
-        $txBuilder->addMemo(Memo::hash(base64_decode($response->getMemo())));
-    }
+        'hash' => Memo::hash(base64_decode($response->getMemo())),
+    });
 }
 
 $transaction = $txBuilder->build();

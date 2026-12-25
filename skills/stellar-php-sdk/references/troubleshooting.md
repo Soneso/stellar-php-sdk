@@ -157,7 +157,7 @@ use Soneso\StellarSDK\Exceptions\HorizonRequestException;
 
 /**
  * Submits a transaction with automatic retry on tx_bad_seq errors.
- * The $buildTransaction callable receives an account and returns a signed Transaction.
+ * The $buildTransaction callable receives an account and returns an unsigned Transaction.
  *
  * @param StellarSDK $sdk Horizon client
  * @param string $sourceAccountId G-address of the source account
@@ -431,7 +431,9 @@ function pollTransaction(
 use GuzzleHttp\Client;
 use Soneso\StellarSDK\StellarSDK;
 
+// setHttpClient() replaces the client that holds the Horizon URL, so set base_uri here
 $httpClient = new Client([
+    'base_uri' => 'https://horizon-testnet.stellar.org',
     'timeout' => 30,            // Total request timeout in seconds
     'connect_timeout' => 10,    // Connection timeout in seconds
 ]);
@@ -537,15 +539,19 @@ $server->setLogger($yourPsr3Logger); // any PSR-3 LoggerInterface
 <?php declare(strict_types=1);
 
 use Soneso\StellarSDK\AbstractTransaction;
+use Soneso\StellarSDK\FeeBumpTransaction;
 
 // Get the base64 XDR envelope for external inspection
 $envelopeXdr = $transaction->toEnvelopeXdrBase64();
 
 // Decode and inspect a transaction from XDR string
 $decoded = AbstractTransaction::fromEnvelopeBase64XdrString($envelopeXdr);
-$operations = $decoded->getOperations();
 $fee = $decoded->getFee();
-$sourceAccount = $decoded->getSourceAccount();
+
+// A fee bump wraps the transaction that holds the operations and the source account
+$innerTx = $decoded instanceof FeeBumpTransaction ? $decoded->getInnerTx() : $decoded;
+$operations = $innerTx->getOperations();
+$sourceAccount = $innerTx->getSourceAccount();
 
 foreach ($operations as $index => $op) {
     $opClass = get_class($op);

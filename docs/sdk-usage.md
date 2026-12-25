@@ -1003,6 +1003,7 @@ To claim a balance, you need its balance ID. Get it from the transaction respons
 
 ```php
 <?php
+use Soneso\StellarSDK\Asset;
 use Soneso\StellarSDK\StellarSDK;
 use Soneso\StellarSDK\ClaimClaimableBalanceOperationBuilder;
 
@@ -1016,7 +1017,7 @@ $balancesPage = $sdk->claimableBalances()
 foreach ($balancesPage->getClaimableBalances()->toArray() as $balance) {
     echo "Balance ID: " . $balance->getBalanceId() . "\n"; // 72-character hex, as Horizon reports it
     echo "Amount: " . $balance->getAmount() . "\n";
-    echo "Asset: " . $balance->getAsset() . "\n";
+    echo "Asset: " . Asset::canonicalForm($balance->getAsset()) . "\n";
 }
 ```
 

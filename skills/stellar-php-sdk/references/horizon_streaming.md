@@ -134,7 +134,7 @@ $sdk->effects()
     ->stream(function (EffectResponse $effect): void {
         // WRONG: $effect->getType() -- EffectResponse does NOT have getType()
         // CORRECT: $effect->getHumanReadableEffectType() -- e.g. "account_created"
-        printf("Effect: %s (type: %s)\n", $effect->getId(), $effect->getHumanReadableEffectType());
+        printf("Effect: %s (type: %s)\n", $effect->getEffectId(), $effect->getHumanReadableEffectType());
     });
 ```
 

@@ -73,8 +73,8 @@ StrKey::decodeSha256Hash(string $hash): string  // X... → raw 32 bytes
 ### Signed payload (P...)
 
 ```text
-// Higher-level: accepts SignedPayloadSigner or XdrSignedPayload
-StrKey::encodeSignedPayload(SignedPayloadSigner $signer): string
+// Higher-level: works with SignedPayloadSigner
+StrKey::encodeSignedPayload(SignedPayloadSigner $signedPayloadSigner): string
 StrKey::decodeSignedPayload(string $signedPayload): SignedPayloadSigner
 
 // Lower-level: works directly with XdrSignedPayload
