@@ -767,7 +767,7 @@ The `$status` field on `SEP24Transaction`:
 |--------|-------------|
 | `incomplete` | User has not completed the interactive flow yet |
 | `pending_user_transfer_start` | Waiting for user to send funds (deposit: external; withdrawal: Stellar payment) |
-| `pending_user_transfer_complete` | Stellar payment received; off-chain processing pending |
+| `pending_user_transfer_complete` | Stellar payment received, off-chain funds ready for pickup |
 | `pending_external` | Waiting for off-chain confirmation (bank transfer, etc.) |
 | `pending_anchor` | Anchor is processing the transaction |
 | `on_hold` | Transaction held pending compliance review |

@@ -155,8 +155,6 @@ Request deposit instructions from the anchor by specifying the asset code and de
 
 use Soneso\StellarSDK\SEP\TransferServerService\DepositRequest;
 use Soneso\StellarSDK\SEP\TransferServerService\TransferServerService;
-use Soneso\StellarSDK\SEP\TransferServerService\CustomerInformationNeededException;
-use Soneso\StellarSDK\SEP\TransferServerService\CustomerInformationStatusException;
 
 $transferService = TransferServerService::fromDomain("testanchor.stellar.org");
 
@@ -168,70 +166,56 @@ $request = new DepositRequest(
     amount: "100.00"           // Optional: helps anchor determine KYC needs
 );
 
-try {
-    $response = $transferService->deposit($request);
-    
-    // Display deposit instructions to user
-    if (isset($response->how)) {
-        echo "How to deposit: " . $response->how . PHP_EOL;
-    }
-    
-    // Structured deposit instructions (preferred over 'how')
-    if (isset($response->instructions)) {
-        foreach ($response->instructions as $key => $instruction) {
-            echo "$key: " . $instruction->value . PHP_EOL;
-            if ($instruction->description) {
-                echo "  (" . $instruction->description . ")" . PHP_EOL;
-            }
+$response = $transferService->deposit($request);
+
+// Display deposit instructions to user
+if (isset($response->how)) {
+    echo "How to deposit: " . $response->how . PHP_EOL;
+}
+
+// Structured deposit instructions (preferred over 'how')
+if (isset($response->instructions)) {
+    foreach ($response->instructions as $key => $instruction) {
+        echo "$key: " . $instruction->value . PHP_EOL;
+        if ($instruction->description) {
+            echo "  (" . $instruction->description . ")" . PHP_EOL;
         }
     }
-    
-    // Save transaction ID for status tracking
-    if ($response->id) {
-        echo "Transaction ID: " . $response->id . PHP_EOL;
-    }
-    
-    // Fee info
-    if ($response->feeFixed) {
-        echo "Fixed fee: " . $response->feeFixed . PHP_EOL;
-    }
-    if ($response->feePercent) {
-        echo "Percent fee: " . $response->feePercent . "%" . PHP_EOL;
-    }
-    
-    // Amount limits
-    if ($response->minAmount) {
-        echo "Minimum deposit: " . $response->minAmount . PHP_EOL;
-    }
-    if ($response->maxAmount) {
-        echo "Maximum deposit: " . $response->maxAmount . PHP_EOL;
-    }
-    
-    // Estimated time
-    if (isset($response->eta)) {
-        echo "Estimated time: " . $response->eta . " seconds" . PHP_EOL;
-    }
-    
-    // Extra info
-    if ($response->extraInfo?->message) {
-        echo "Note: " . $response->extraInfo->message . PHP_EOL;
-    }
-    
-} catch (CustomerInformationNeededException $e) {
-    // Anchor needs KYC info via SEP-12
-    echo "Required fields: " . PHP_EOL;
-    foreach ($e->response->fields as $field) {
-        echo "  - $field" . PHP_EOL;
-    }
-    
-} catch (CustomerInformationStatusException $e) {
-    // KYC submitted but pending/denied
-    echo "KYC status: " . $e->response->status . PHP_EOL;
-    if ($e->response->moreInfoUrl) {
-        echo "More info: " . $e->response->moreInfoUrl . PHP_EOL;
-    }
+}
+
+// Save transaction ID for status tracking
+if ($response->id) {
+    echo "Transaction ID: " . $response->id . PHP_EOL;
+}
+
+// Fee info
+if ($response->feeFixed) {
+    echo "Fixed fee: " . $response->feeFixed . PHP_EOL;
+}
+if ($response->feePercent) {
+    echo "Percent fee: " . $response->feePercent . "%" . PHP_EOL;
+}
+
+// Amount limits
+if ($response->minAmount) {
+    echo "Minimum deposit: " . $response->minAmount . PHP_EOL;
+}
+if ($response->maxAmount) {
+    echo "Maximum deposit: " . $response->maxAmount . PHP_EOL;
+}
+
+// Estimated time
+if (isset($response->eta)) {
+    echo "Estimated time: " . $response->eta . " seconds" . PHP_EOL;
+}
+
+// Extra info
+if ($response->extraInfo?->message) {
+    echo "Note: " . $response->extraInfo->message . PHP_EOL;
 }
 ```
+
+An anchor that needs customer data asks for it through the status of the transaction, `incomplete` or `pending_customer_info_update`. The [complete deposit flow](#complete-deposit-flow) shows how to get the missing fields and then the deposit instructions.
 
 ### Deposit with all options
 
@@ -281,8 +265,6 @@ Request withdrawal instructions by specifying the asset and withdrawal method.
 
 use Soneso\StellarSDK\SEP\TransferServerService\WithdrawRequest;
 use Soneso\StellarSDK\SEP\TransferServerService\TransferServerService;
-use Soneso\StellarSDK\SEP\TransferServerService\CustomerInformationNeededException;
-use Soneso\StellarSDK\SEP\TransferServerService\CustomerInformationStatusException;
 
 $transferService = TransferServerService::fromDomain("testanchor.stellar.org");
 
@@ -295,52 +277,46 @@ $request = new WithdrawRequest(
     amount: "500.00"           // Optional: withdrawal amount
 );
 
-try {
-    $response = $transferService->withdraw($request);
-    
-    // Where to send the Stellar payment
-    if ($response->accountId) {
-        echo "Send payment to: " . $response->accountId . PHP_EOL;
-    }
-    
-    // Include memo in the payment
-    if ($response->memoType && $response->memo) {
-        echo "Memo ($response->memoType): " . $response->memo . PHP_EOL;
-    }
-    
-    // Save transaction ID for status tracking
-    if ($response->id) {
-        echo "Transaction ID: " . $response->id . PHP_EOL;
-    }
-    
-    // Fee info
-    if ($response->feeFixed) {
-        echo "Fixed fee: " . $response->feeFixed . PHP_EOL;
-    }
-    if ($response->feePercent) {
-        echo "Percent fee: " . $response->feePercent . "%" . PHP_EOL;
-    }
-    
-    // Amount limits
-    if ($response->minAmount) {
-        echo "Minimum withdrawal: " . $response->minAmount . PHP_EOL;
-    }
-    if ($response->maxAmount) {
-        echo "Maximum withdrawal: " . $response->maxAmount . PHP_EOL;
-    }
-    
-    // Estimated time
-    if ($response->eta) {
-        echo "Estimated time: " . $response->eta . " seconds" . PHP_EOL;
-    }
-    
-} catch (CustomerInformationNeededException $e) {
-    echo "Need KYC fields: " . implode(", ", $e->response->fields) . PHP_EOL;
-    
-} catch (CustomerInformationStatusException $e) {
-    echo "KYC status: " . $e->response->status . PHP_EOL;
+$response = $transferService->withdraw($request);
+
+// Where to send the Stellar payment
+if ($response->accountId) {
+    echo "Send payment to: " . $response->accountId . PHP_EOL;
+}
+
+// Include memo in the payment
+if ($response->memoType && $response->memo) {
+    echo "Memo ($response->memoType): " . $response->memo . PHP_EOL;
+}
+
+// Save transaction ID for status tracking
+if ($response->id) {
+    echo "Transaction ID: " . $response->id . PHP_EOL;
+}
+
+// Fee info
+if ($response->feeFixed) {
+    echo "Fixed fee: " . $response->feeFixed . PHP_EOL;
+}
+if ($response->feePercent) {
+    echo "Percent fee: " . $response->feePercent . "%" . PHP_EOL;
+}
+
+// Amount limits
+if ($response->minAmount) {
+    echo "Minimum withdrawal: " . $response->minAmount . PHP_EOL;
+}
+if ($response->maxAmount) {
+    echo "Maximum withdrawal: " . $response->maxAmount . PHP_EOL;
+}
+
+// Estimated time
+if ($response->eta) {
+    echo "Estimated time: " . $response->eta . " seconds" . PHP_EOL;
 }
 ```
+
+The anchor asks for customer data the same way as for a [deposit](#basic-deposit-request). Afterwards, at status `pending_user_transfer_start`, the transaction holds the account and memo for the payment, see [Single transaction status](#single-transaction-status).
 
 ### Withdrawal with all options
 
@@ -637,7 +613,7 @@ if ($txResponse->transaction->status === "pending_transaction_info_update") {
 
 ## Error handling
 
-The SDK throws specific exceptions for different error conditions.
+The `type` in a 403 answer to a deposit or withdrawal leads to a specific exception, every other 4xx or 5xx answer to a `GuzzleException`.
 
 ```php
 <?php
@@ -645,8 +621,6 @@ The SDK throws specific exceptions for different error conditions.
 use Soneso\StellarSDK\SEP\TransferServerService\DepositRequest;
 use Soneso\StellarSDK\SEP\TransferServerService\TransferServerService;
 use Soneso\StellarSDK\SEP\TransferServerService\AuthenticationRequiredException;
-use Soneso\StellarSDK\SEP\TransferServerService\CustomerInformationNeededException;
-use Soneso\StellarSDK\SEP\TransferServerService\CustomerInformationStatusException;
 use GuzzleHttp\Exception\GuzzleException;
 
 try {
@@ -665,29 +639,6 @@ try {
     // Endpoint requires SEP-10 authentication
     echo "Authentication required. Get a JWT token via SEP-10 first." . PHP_EOL;
     
-} catch (CustomerInformationNeededException $e) {
-    // Anchor needs KYC info - submit via SEP-12
-    echo "KYC required. Fields needed:" . PHP_EOL;
-    foreach ($e->response->fields as $field) {
-        echo "  - $field" . PHP_EOL;
-    }
-    // Now use SEP-12 to submit the required customer information
-    
-} catch (CustomerInformationStatusException $e) {
-    // KYC submitted but has issues
-    $status = $e->response->status;
-    if ($status === "denied") {
-        echo "KYC denied. Contact anchor support." . PHP_EOL;
-        if ($e->response->moreInfoUrl) {
-            echo "Details: " . $e->response->moreInfoUrl . PHP_EOL;
-        }
-    } elseif ($status === "pending") {
-        echo "KYC pending review. Try again later." . PHP_EOL;
-        if ($e->response->eta) {
-            echo "Estimated wait: " . $e->response->eta . " seconds" . PHP_EOL;
-        }
-    }
-    
 } catch (GuzzleException $e) {
     // Network/HTTP errors
     echo "Request failed: " . $e->getMessage() . PHP_EOL;
@@ -702,9 +653,9 @@ try {
 
 | Exception | Cause | Solution |
 |-----------|-------|----------|
-| `AuthenticationRequiredException` | Missing or invalid JWT | Authenticate via SEP-10 first |
-| `CustomerInformationNeededException` | KYC information required | Submit info via SEP-12 |
-| `CustomerInformationStatusException` | KYC pending or denied | Wait for review or contact anchor |
+| `AuthenticationRequiredException` | 403 with `type` `authentication_required`: missing or invalid JWT | Authenticate via SEP-10 first |
+| `CustomerInformationNeededException` | 403 with `type` `non_interactive_customer_info_needed`, from anchors that follow SEP-06 before v4.0.0 | Submit `$e->response->fields` via SEP-12, then repeat the request |
+| `CustomerInformationStatusException` | 403 with `type` `customer_info_status`, from anchors that follow SEP-06 before v4.0.0 | Show `$e->response->status` (`pending` or `denied`) and `moreInfoUrl` |
 | `GuzzleException` | Network or HTTP error | Check connectivity, retry |
 | `InvalidArgumentException` | `transaction()` response without a `transaction` object | Report the response to the anchor |
 | `Exception` | Domain/service unavailable | Verify anchor domain and availability |
@@ -715,12 +666,12 @@ try {
 |--------|---------|
 | `incomplete` | Transaction not yet ready, more info needed (non-interactive) |
 | `pending_user_transfer_start` | Waiting for user to send funds to anchor |
-| `pending_user_transfer_complete` | User sent funds, processing |
+| `pending_user_transfer_complete` | Stellar payment received, off-chain funds ready for pickup (withdrawals only) |
 | `pending_external` | Waiting on external system (bank, crypto network) |
 | `pending_anchor` | Anchor is processing the transaction |
 | `pending_stellar` | Stellar transaction pending |
 | `pending_trust` | User must add trustline for the asset |
-| `pending_customer_info_update` | Anchor needs more KYC info. Use SEP-12 `GET /customer` to find required fields |
+| `pending_customer_info_update` | Anchor needs more KYC info. Get the fields via [SEP-12](sep-12.md#transaction-based-kyc) with the transaction ID |
 | `pending_transaction_info_update` | Anchor needs more transaction info. Query `/transaction` for `required_info_updates`, then use PATCH |
 | `on_hold` | Transaction is on hold (e.g., compliance review) |
 | `completed` | Transaction successfully completed |
@@ -733,17 +684,18 @@ try {
 
 ## Complete deposit flow
 
-This example shows a complete deposit flow: authentication, info discovery, deposit initiation, and transaction polling.
+This example shows a complete deposit flow: authentication, info discovery, deposit initiation, and transaction polling with the customer data the anchor asks for.
 
 ```php
 <?php
 
 use Soneso\StellarSDK\Crypto\KeyPair;
 use Soneso\StellarSDK\Network;
+use Soneso\StellarSDK\SEP\KYCService\GetCustomerInfoRequest;
+use Soneso\StellarSDK\SEP\KYCService\KYCService;
 use Soneso\StellarSDK\SEP\TransferServerService\AnchorTransactionRequest;
 use Soneso\StellarSDK\SEP\TransferServerService\DepositRequest;
 use Soneso\StellarSDK\SEP\TransferServerService\TransferServerService;
-use Soneso\StellarSDK\SEP\TransferServerService\CustomerInformationNeededException;
 use Soneso\StellarSDK\SEP\WebAuth\WebAuth;
 
 $anchorDomain = "testanchor.stellar.org";
@@ -764,39 +716,30 @@ if (!$usdDeposit || !$usdDeposit->enabled) {
 }
 
 // 3. Initiate deposit
-try {
-    $depositRequest = new DepositRequest(
-        assetCode: "USD",
-        account: $userKeyPair->getAccountId(),
-        fundingMethod: $usdDeposit->fundingMethods[0] ?? null, // or let the user choose
-        amount: "100.00",
-        claimableBalanceSupported: "true",
-        jwt: $jwtToken
-    );
-    
-    $depositResponse = $transferService->deposit($depositRequest);
-    $transactionId = $depositResponse->id;
-    
-    echo "Deposit initiated. Transaction ID: $transactionId" . PHP_EOL;
-    
-    // Display deposit instructions
-    if (isset($depositResponse->instructions)) {
-        echo "Deposit instructions:" . PHP_EOL;
-        foreach ($depositResponse->instructions as $key => $instruction) {
-            echo "  $key: " . $instruction->value . PHP_EOL;
-        }
-    }
-    
-} catch (CustomerInformationNeededException $e) {
-    // Handle KYC requirements via SEP-12
-    echo "KYC required. Submit via SEP-12: " . implode(", ", $e->response->fields) . PHP_EOL;
-    exit(1);
-}
+$depositRequest = new DepositRequest(
+    assetCode: "USD",
+    account: $userKeyPair->getAccountId(),
+    fundingMethod: $usdDeposit->fundingMethods[0] ?? null, // or let the user choose
+    amount: "100.00",
+    claimableBalanceSupported: "true",
+    jwt: $jwtToken
+);
+
+$depositResponse = $transferService->deposit($depositRequest);
+$transactionId = $depositResponse->id;
+
+echo "Deposit initiated. Transaction ID: $transactionId" . PHP_EOL;
 
 // 4. Poll for transaction status
 $txRequest = new AnchorTransactionRequest();
 $txRequest->id = $transactionId;
 $txRequest->jwt = $jwtToken;
+
+$kycService = KYCService::fromDomain($anchorDomain);
+$kycRequest = new GetCustomerInfoRequest();
+$kycRequest->transactionId = $transactionId;
+$kycRequest->type = "sep6";
+$kycRequest->jwt = $jwtToken;
 
 $maxAttempts = 60;
 $attempt = 0;
@@ -815,14 +758,23 @@ while ($attempt < $maxAttempts) {
             
         case "pending_user_transfer_start":
             echo "Waiting for off-chain deposit..." . PHP_EOL;
+            foreach ($txResponse->transaction->instructions ?? [] as $key => $instruction) {
+                echo "  $key: " . $instruction->value . PHP_EOL;
+            }
             break;
             
         case "pending_trust":
             echo "Add trustline for the asset" . PHP_EOL;
             break;
             
+        case "incomplete":
         case "pending_customer_info_update":
-            echo "Additional KYC required" . PHP_EOL;
+            $customer = $kycService->getCustomerInfo($kycRequest);
+            echo "Customer data: " . $customer->getStatus() . PHP_EOL;
+            foreach ($customer->getFields() ?? [] as $name => $field) {
+                echo "  $name: " . $field->getDescription() . PHP_EOL;
+            }
+            // Collect these values from the user, send them with putCustomerInfo(), then go on polling
             break;
             
         case "error":
@@ -835,6 +787,8 @@ while ($attempt < $maxAttempts) {
     $attempt++;
 }
 ```
+
+[Transaction-based KYC](sep-12.md#transaction-based-kyc) shows how to submit the fields for this transaction.
 
 ## Related SEPs
 
