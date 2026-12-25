@@ -1535,16 +1535,16 @@ Handle failures after submission.
 
 ```php
 <?php
+use Soneso\StellarSDK\Soroban\Exceptions\SorobanTransactionPendingException;
 use Soneso\StellarSDK\Soroban\Responses\GetTransactionResponse;
 
 try {
     $response = $tx->signAndSend();
-    
-    if ($response->status === GetTransactionResponse::STATUS_FAILED) {
-        echo "Transaction failed: {$response->resultXdr}\n";
-    } elseif ($response->status === GetTransactionResponse::STATUS_SUCCESS) {
-        echo "Success!\n";
-    }
+    echo $response->status === GetTransactionResponse::STATUS_SUCCESS
+        ? "Success!\n" : "Transaction failed: {$response->resultXdr}\n";
+} catch (SorobanTransactionPendingException $e) {
+    // It can still succeed: don't send again, ask SorobanServer::getTransaction($hash) later
+    $hash = $e->getTransactionHash();
 } catch (\Exception $e) {
     echo "Submission error: {$e->getMessage()}\n";
 }

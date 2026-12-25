@@ -89,19 +89,7 @@ $dataValue = $sdk->accounts()->accountData($accountId, 'config_key');
 
 Account-specific transactions, operations, payments, effects, offers, and trades are accessed through their respective request builders with `forAccount()`.
 
-**IMPORTANT:** `execute()` returns a Page Response object, NOT an array. Use the getter method to extract the iterable collection. The collection implements `IteratorIterator` (works with `foreach`) but does NOT implement PHP's `Countable` interface. **NEVER use PHP's `count()` function on these collections** -- it will throw a `TypeError`. Instead, use the collection's own `->count()` method:
-
-```php
-// WRONG — throws TypeError: count() expects Countable|array
-$total = count($page->getTransactions());
-
-// CORRECT — use the collection's count() method
-$total = $page->getTransactions()->count();
-// or convert to array first
-$total = count($page->getTransactions()->toArray());
-```
-
-This applies to ALL iterable response collections: `TransactionsResponse`, `OperationsResponse`, `OffersResponse`, `TradesResponse`, `EffectsResponse`, `LedgersResponse`, `ClaimableBalancesResponse`, and `AccountSignersResponse`.
+**IMPORTANT:** `execute()` returns a Page Response object, NOT an array. Use the getter method to extract the iterable collection.
 
 ```php
 // Account transactions — execute() returns TransactionsPageResponse
@@ -407,7 +395,6 @@ $offPage = $sdk->offers()
 foreach ($offPage->getOffers() as $offer) {
     echo 'Offer ' . $offer->getOfferId() . ': ' . $offer->getAmount() . ' @ ' . $offer->getPrice() . PHP_EOL;
 }
-// Count: use ->count() method, NOT count()
 $numOffers = $offPage->getOffers()->count();
 
 // Offers by seller
@@ -493,7 +480,6 @@ foreach ($orderBook->getBids() as $bid) {
     echo 'Bid: ' . $bid->getAmount() . ' @ ' . $bid->getPrice() . PHP_EOL;
 }
 
-// Check if asks exist (use ->count() method, not count())
 $asksCount = $orderBook->getAsks()->count();
 echo 'Number of ask price levels: ' . $asksCount . PHP_EOL;
 ```
@@ -521,7 +507,6 @@ foreach ($cbPage->getClaimableBalances() as $cb) {
     echo 'Balance ID: ' . $cb->getBalanceId() . PHP_EOL;
     echo 'Amount: ' . $cb->getAmount() . PHP_EOL;
 }
-// Count: use ->count() method, NOT count()
 $numBalances = $cbPage->getClaimableBalances()->count();
 
 // By sponsor

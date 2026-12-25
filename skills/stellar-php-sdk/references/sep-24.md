@@ -675,6 +675,7 @@ The `SEP24Transaction` object is returned inside `SEP24TransactionResponse->tran
 | `$amountInAsset` | `amount_in_asset` | `string\|null` | SEP-38 format asset received (e.g. `"iso4217:USD"` or `"stellar:USDC:G..."`) |
 | `$amountOut` | `amount_out` | `string\|null` | Amount sent to user (up to 7 decimals, as string) |
 | `$amountOutAsset` | `amount_out_asset` | `string\|null` | SEP-38 format asset sent to user |
+| `$feeDetails` | `fee_details` | `SEP24FeeDetails\|null` | Fee charged by anchor: `$total` (string), `$asset` (SEP-38 format), `$breakdown` (`array<SEP24FeeDetailsBreakdown>\|null`, each with `$name`, `$amount`, `$description`). Replaces the deprecated `$amountFee` and `$amountFeeAsset` |
 | `$amountFee` | `amount_fee` | `string\|null` | Fee charged by anchor (as string) |
 | `$amountFeeAsset` | `amount_fee_asset` | `string\|null` | SEP-38 format asset for fee |
 | `$quoteId` | `quote_id` | `string\|null` | SEP-38 quote ID used when creating this transaction |
