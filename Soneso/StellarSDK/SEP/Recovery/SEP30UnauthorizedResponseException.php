@@ -23,9 +23,9 @@ use Exception;
  * HTTPS and not expired.
  *
  * @package Soneso\StellarSDK\SEP\Recovery
- * @see https://github.com/stellar/stellar-protocol/blob/v0.8.1/ecosystem/sep-0030.md#errors
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0030.md#errors
  * @see RecoveryService
- * @see https://github.com/stellar/stellar-protocol/blob/v3.4.1/ecosystem/sep-0010.md SEP-10 v3.4.1 Authentication
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0010.md SEP-10 v3.4.1 Authentication
  */
 class SEP30UnauthorizedResponseException extends Exception
 {

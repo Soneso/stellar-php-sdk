@@ -29,7 +29,7 @@ use DateTimeInterface;
  * - Binary fields (photos, documents) must be base64 encoded for transmission
  *
  * @package Soneso\StellarSDK\SEP\StandardKYCFields
- * @see https://github.com/stellar/stellar-protocol/blob/v1.17.0/ecosystem/sep-0009.md SEP-09 v1.17.0 Specification
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0009.md SEP-09 v1.17.0 Specification
  */
 class NaturalPersonKYCFields
 {

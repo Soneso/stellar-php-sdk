@@ -30,7 +30,7 @@ use Soneso\StellarSDK\Util\UrlValidator;
  * KYC/AML requirements, velocity limits, and jurisdiction-based restrictions.
  *
  * @package Soneso\StellarSDK\SEP\RegulatedAssets
- * @see https://github.com/stellar/stellar-protocol/blob/v1.7.4/ecosystem/sep-0008.md SEP-0008 v1.7.4 Specification
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0008.md SEP-0008 v1.7.4 Specification
  */
 class RegulatedAssetsService
 {
@@ -69,7 +69,7 @@ class RegulatedAssetsService
      *                                  from any available source
      *
      * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0001.md SEP-0001 stellar.toml
-     * @see https://github.com/stellar/stellar-protocol/blob/v1.7.4/ecosystem/sep-0008.md#sep-1-stellartoml SEP-0008 v1.7.4
+     * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0008.md#sep-1-stellartoml SEP-0008 v1.7.4
      */
     public function __construct(StellarToml $tomlData, ?string $horizonUrl = null, ?Network $network = null, ?Client $httpClient = null)
     {
@@ -182,7 +182,7 @@ class RegulatedAssetsService
      * @throws HorizonRequestException If the issuer account data cannot be loaded from Horizon.
      *                                  This may occur if the account doesn't exist or Horizon is unreachable.
      *
-     * @see https://github.com/stellar/stellar-protocol/blob/v1.7.4/ecosystem/sep-0008.md#authorization-flags SEP-0008 v1.7.4
+     * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0008.md#authorization-flags SEP-0008 v1.7.4
      */
     public function authorizationRequired(RegulatedAsset $asset) : bool {
         $issuerAccount = $this->sdk->requestAccount($asset->getIssuer());
@@ -220,7 +220,7 @@ class RegulatedAssetsService
      *                                              message contains details about what was invalid.
      * @throws GuzzleException If a network error occurs (connection timeout, DNS failure, etc.)
      *
-     * @see https://github.com/stellar/stellar-protocol/blob/v1.7.4/ecosystem/sep-0008.md#post-endpoint SEP-0008 v1.7.4
+     * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0008.md#post-endpoint SEP-0008 v1.7.4
      */
     public function postTransaction(string $tx, string $approvalServer) : SEP08PostTransactionResponse {
         UrlValidator::validateHttpsRequired($approvalServer);
@@ -273,7 +273,7 @@ class RegulatedAssetsService
      *                                         fields, or contains an unknown result value
      * @throws GuzzleException If a network error occurs during the request
      *
-     * @see https://github.com/stellar/stellar-protocol/blob/v1.7.4/ecosystem/sep-0008.md#following-the-action-url SEP-0008 v1.7.4
+     * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0008.md#following-the-action-url SEP-0008 v1.7.4
      * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0009.md SEP-0009 Standard KYC/AML Fields
     */
     public function postAction(string $url, array $actionFields) : SEP08PostActionResponse {

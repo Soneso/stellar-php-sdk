@@ -26,7 +26,7 @@ namespace Soneso\StellarSDK\SEP\WebAuth;
  * - Implementation error not detecting muxed account format
  *
  * @package Soneso\StellarSDK\SEP\WebAuth
- * @see https://github.com/stellar/stellar-protocol/blob/v3.4.1/ecosystem/sep-0010.md#muxed-accounts SEP-10 Muxed Account Requirements
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0010.md#muxed-accounts SEP-10 Muxed Account Requirements
  * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0023.md SEP-23 Muxed Accounts
  */
 class ChallengeValidationErrorMemoAndMuxedAccount extends \ErrorException

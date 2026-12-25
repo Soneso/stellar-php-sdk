@@ -38,11 +38,13 @@ class ResponseHandlerTest extends TestCase
     }
 
     public function testInvalidJsonBodyRejectedBeforeTypeCheck(): void {
+        $body = '{not valid json';
         try {
-            (new ResponseHandler())->handleResponse(new Response(200, [], '{not valid json'), RequestType::HEALTH, new Client());
+            (new ResponseHandler())->handleResponse(new Response(200, [], $body), RequestType::HEALTH, new Client());
             $this->fail('Expected InvalidArgumentException');
         } catch (InvalidArgumentException $e) {
-            $this->assertSame('Error in json_decode: Syntax error', $e->getMessage());
+            json_decode($body);
+            $this->assertSame('Error in json_decode: ' . json_last_error_msg(), $e->getMessage());
         }
     }
 

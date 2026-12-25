@@ -52,8 +52,8 @@ use Soneso\StellarSDK\Util\UrlValidator;
  * - Periodically check for new signers and rotate keys across all servers
  *
  * @package Soneso\StellarSDK\SEP\Recovery
- * @see https://github.com/stellar/stellar-protocol/blob/v0.8.1/ecosystem/sep-0030.md SEP-30 Specification
- * @see https://github.com/stellar/stellar-protocol/blob/v3.4.1/ecosystem/sep-0010.md SEP-10 v3.4.1 Authentication
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0030.md SEP-30 Specification
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0010.md SEP-10 v3.4.1 Authentication
  */
 class RecoveryService
 {
@@ -92,7 +92,7 @@ class RecoveryService
      * using Set Options operations. The signing address should be added with appropriate
      * weight based on your security model (e.g., weight=1 with threshold=2 for multi-server).
      *
-     * See: https://github.com/stellar/stellar-protocol/blob/v0.8.1/ecosystem/sep-0030.md#post-accountsaddress
+     * See: https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0030.md#post-accountsaddress
      *
      * @param string $address The Stellar account address to register (G... format).
      * @param SEP30Request $request Registration request containing identity information with
@@ -156,7 +156,7 @@ class RecoveryService
      * - Update identity roles (e.g., change from "owner" to "sender")
      * - Add additional parties for account sharing scenarios
      *
-     * See: https://github.com/stellar/stellar-protocol/blob/v0.8.1/ecosystem/sep-0030.md#put-accountsaddress
+     * See: https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0030.md#put-accountsaddress
      *
      * @param string $address The Stellar account address to update (G... format).
      * @param SEP30Request $request Updated identity information. All identities in this request
@@ -224,7 +224,7 @@ class RecoveryService
      * - Use the most recent signer key for key rotation best practices
      * - Periodically check accountDetails() for new signers and update account signers
      *
-     * See: https://github.com/stellar/stellar-protocol/blob/v0.8.1/ecosystem/sep-0030.md#post-accountsaddresssignsigning-address
+     * See: https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0030.md#post-accountsaddresssignsigning-address
      *
      * @param string $address The Stellar account address being recovered (G... format).
      * @param string $signingAddress The server signer public key to use for signing (G... format).
@@ -290,7 +290,7 @@ class RecoveryService
      * The response includes all registered identities and their authentication methods,
      * plus the current signer keys that can be used for signTransaction().
      *
-     * See: https://github.com/stellar/stellar-protocol/blob/v0.8.1/ecosystem/sep-0030.md#get-accountsaddress
+     * See: https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0030.md#get-accountsaddress
      *
      * @param string $address The Stellar account address to query (G... format).
      * @param string $jwt SEP-10 JWT token or identity authentication token.
@@ -350,7 +350,7 @@ class RecoveryService
      * SECURITY: After deletion, remove the server's signer keys from the Stellar account
      * to prevent any residual access risk.
      *
-     * See: https://github.com/stellar/stellar-protocol/blob/v0.8.1/ecosystem/sep-0030.md#delete-accountsaddress
+     * See: https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0030.md#delete-accountsaddress
      *
      * @param string $address The Stellar account address to delete (G... format).
      * @param string $jwt SEP-10 JWT token proving high threshold control of the account.
@@ -404,7 +404,7 @@ class RecoveryService
      * Pagination is cursor-based: use the last account address from the current page
      * as the $after parameter to retrieve the next page.
      *
-     * See: https://github.com/stellar/stellar-protocol/blob/v0.8.1/ecosystem/sep-0030.md#get-accounts
+     * See: https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0030.md#get-accounts
      *
      * @param string $jwt SEP-10 JWT token or identity authentication token.
      *                    The response includes only accounts where this JWT's identity is registered.

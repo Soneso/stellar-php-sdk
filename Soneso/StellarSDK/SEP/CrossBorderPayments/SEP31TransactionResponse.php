@@ -19,7 +19,7 @@ namespace Soneso\StellarSDK\SEP\CrossBorderPayments;
  * - Price calculation uses quote.price (not quote.total_price)
  *
  * @package Soneso\StellarSDK\SEP\CrossBorderPayments
- * @see https://github.com/stellar/stellar-protocol/blob/v3.1.0/ecosystem/sep-0031.md#transaction
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0031.md#get-transaction
  * @see CrossBorderPaymentsService::getTransaction()
  * @see SEP31FeeDetails
  * @see SEP31Refunds
@@ -46,7 +46,7 @@ class SEP31TransactionResponse
      * - expired: Transaction abandoned or quote expired
      * - error: Catch-all for unspecified errors (check status_message for details)
      *
-     * @see https://github.com/stellar/stellar-protocol/blob/v3.1.0/ecosystem/sep-0031.md#transaction-object
+     * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0031.md#get-transaction
      * @see SEP31Refunds
      */
     public string $status;

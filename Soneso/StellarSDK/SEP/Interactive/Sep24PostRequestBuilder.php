@@ -27,7 +27,7 @@ use UnexpectedValueException;
  * - Response parsing into SEP24InteractiveResponse
  *
  * @package Soneso\StellarSDK\SEP\Interactive
- * @see https://github.com/stellar/stellar-protocol/blob/v3.8.0/ecosystem/sep-0024.md SEP-24 Specification
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0024.md SEP-24 Specification
  * @see InteractiveService::deposit() For deposit flow initiation
  * @see InteractiveService::withdraw() For withdrawal flow initiation
  * @see SEP24InteractiveResponse For the response structure
