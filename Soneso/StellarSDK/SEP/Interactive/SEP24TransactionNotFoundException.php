@@ -28,7 +28,7 @@ use Exception;
  * - Check application logic for transaction ID storage and retrieval errors
  *
  * @package Soneso\StellarSDK\SEP\Interactive
- * @see https://github.com/stellar/stellar-protocol/blob/v3.8.0/ecosystem/sep-0024.md SEP-24 Hosted Deposit and Withdrawal
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0024.md SEP-24 Hosted Deposit and Withdrawal
  */
 class SEP24TransactionNotFoundException extends Exception
 {

@@ -33,7 +33,7 @@ use Soneso\StellarSDK\Xdr\XdrAsset;
  * and criteria required for the regulated assets compliance workflow.
  *
  * @package Soneso\StellarSDK\SEP\RegulatedAssets
- * @see https://github.com/stellar/stellar-protocol/blob/v1.7.4/ecosystem/sep-0008.md SEP-0008 v1.7.4 Specification
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0008.md SEP-0008 v1.7.4 Specification
  */
 class RegulatedAsset extends AssetTypeCreditAlphanum
 {

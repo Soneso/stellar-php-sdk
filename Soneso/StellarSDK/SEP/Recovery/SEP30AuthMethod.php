@@ -34,7 +34,7 @@ namespace Soneso\StellarSDK\SEP\Recovery;
  * - Check recovery server documentation for supported custom types
  *
  * @package Soneso\StellarSDK\SEP\Recovery
- * @see https://github.com/stellar/stellar-protocol/blob/v0.8.1/ecosystem/sep-0030.md#common-authentication-methods
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0030.md#common-authentication-methods
  * @see https://www.itu.int/rec/T-REC-E.164 ITU-T E.164 Phone Number Format
  * @see SEP30RequestIdentity
  * @see RecoveryService

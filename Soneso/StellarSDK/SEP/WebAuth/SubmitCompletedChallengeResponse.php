@@ -37,7 +37,7 @@ use Soneso\StellarSDK\Responses\Response;
  * such as insufficient signatures, invalid signatures, or server policy violations.
  *
  * @package Soneso\StellarSDK\SEP\WebAuth
- * @see https://github.com/stellar/stellar-protocol/blob/v3.4.1/ecosystem/sep-0010.md#token SEP-10 Token Response
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0010.md#token SEP-10 Token Response
  * @see WebAuth::jwtToken() For the complete authentication flow
  */
 class SubmitCompletedChallengeResponse extends Response {

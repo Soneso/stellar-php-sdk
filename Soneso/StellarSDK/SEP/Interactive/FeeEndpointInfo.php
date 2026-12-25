@@ -16,8 +16,8 @@ namespace Soneso\StellarSDK\SEP\Interactive;
  *
  * @deprecated The fee endpoint is deprecated in favor of SEP-38 GET /price
  * @package Soneso\StellarSDK\SEP\Interactive
- * @see https://github.com/stellar/stellar-protocol/blob/v3.8.0/ecosystem/sep-0024.md SEP-24 Specification
- * @see https://github.com/stellar/stellar-protocol/blob/v2.5.0/ecosystem/sep-0038.md SEP-38 for replacement
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0024.md SEP-24 Specification
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0038.md SEP-38 for replacement
  */
 class FeeEndpointInfo
 {

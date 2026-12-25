@@ -28,7 +28,7 @@ namespace Soneso\StellarSDK\SEP\WebAuth;
  * - Network issues causing malformed HTTP responses
  *
  * @package Soneso\StellarSDK\SEP\WebAuth
- * @see https://github.com/stellar/stellar-protocol/blob/v3.4.1/ecosystem/sep-0010.md#token SEP-10 Token Endpoint Response Codes
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0010.md#token SEP-10 Token Endpoint Response Codes
  */
 class SubmitCompletedChallengeUnknownResponseException extends \ErrorException
 {
