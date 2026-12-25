@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- SEP-6: `$how`, `$eta` and `$instructions` of a `DepositResponse` are null if the anchor leaves them out. In 1.20.0, reading such a property threw an `Error`.
+
 ## [1.20.0] - 2026-12-10
 
 ### Added

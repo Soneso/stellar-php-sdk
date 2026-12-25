@@ -31,7 +31,7 @@ class DepositResponse extends Response
      * for how to deposit the asset. In the case of most cryptocurrencies it is
      * just an address to which the deposit should be sent.
      */
-    public ?string $how;
+    public ?string $how = null;
 
     /**
      * @var string|null $id (optional) The anchor's ID for this deposit. The wallet will use this ID
@@ -42,7 +42,7 @@ class DepositResponse extends Response
     /**
      * @var int|null $eta (optional) Estimate of how long the deposit will take to credit in seconds.
      */
-    public ?int $eta;
+    public ?int $eta = null;
 
     /**
      * @var float|null $minAmount (optional) Minimum amount of an asset that a user can deposit.
@@ -72,7 +72,7 @@ class DepositResponse extends Response
     /**
      * @var array<string, DepositInstruction>|null
      */
-    public ?array $instructions;
+    public ?array $instructions = null;
 
 
     /**
