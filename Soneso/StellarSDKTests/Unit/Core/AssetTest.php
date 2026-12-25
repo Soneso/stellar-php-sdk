@@ -11,6 +11,7 @@ use phpseclib3\Math\BigInteger;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use Soneso\StellarSDK\AbstractOperation;
 use Soneso\StellarSDK\Asset;
 use Soneso\StellarSDK\AssetTypeCreditAlphanum4;
 use Soneso\StellarSDK\AssetTypeCreditAlphanum12;
@@ -18,13 +19,16 @@ use Soneso\StellarSDK\AssetTypeNative;
 use Soneso\StellarSDK\AssetTypePoolShare;
 use Soneso\StellarSDK\ChangeTrustOperation;
 use Soneso\StellarSDK\Crypto\StrKey;
+use Soneso\StellarSDK\LiquidityPoolDepositOperation;
 use Soneso\StellarSDK\Network;
+use Soneso\StellarSDK\Price;
 use Soneso\StellarSDK\Xdr\XdrAsset;
 use Soneso\StellarSDK\Xdr\XdrAssetType;
 use Soneso\StellarSDK\Xdr\XdrBuffer;
 use Soneso\StellarSDK\Xdr\XdrChangeTrustAsset;
 use Soneso\StellarSDK\Xdr\XdrChangeTrustOperation;
 use Soneso\StellarSDK\Xdr\XdrLiquidityPoolParameters;
+use Soneso\StellarSDK\Xdr\XdrOperation;
 use Soneso\StellarSDK\Xdr\XdrTrustlineAsset;
 use function PHPUnit\Framework\assertEquals;
 use function PHPUnit\Framework\assertNotNull;
@@ -43,6 +47,9 @@ class AssetTest extends TestCase
 
     private const POOL_X = 'GBUACAQDAQCQMBYIBEFAWDANBYHRAEISCMKBKFQXDAMRUGY4DUPB6CLH';
     private const POOL_Y = 'GB2ACAQDAQCQMBYIBEFAWDANBYHRAEISCMKBKFQXDAMRUGY4DUPB7BZ4';
+    private const ARST_ISSUER = 'GB7TAYRUZGE6TVT7NHP5SMIZRNQA6PLM423EYISAOAP3MKYIQMVYP2JO';
+    private const USD_ISSUER = 'GCEZWKCA5VLDNRLN3RPRJMRZOX3Z6G5CHCGSNFHEYVXM3XOJMDS674JZ';
+    private const ARST_USD_POOL_ID = 'dd7b1ab831c273310ddbec6f97870aa83c2fbd78ce22aded37ecbf4f3380fac7';
     private const POOL_PARAMETERS = 'AAAAAAAAAAFVU0RDAAAAAGgBAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fAAAAAVVTREMAAAAAdAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8AAAAe';
 
     public function testPoolIssuerByteOrderAndId(): void
@@ -50,11 +57,126 @@ class AssetTest extends TestCase
         $x = Asset::createNonNativeAsset('USDC', self::POOL_X);
         $y = Asset::createNonNativeAsset('USDC', self::POOL_Y);
         $pool = new AssetTypePoolShare($x, $y);
-        $parameters = $pool->toXdrChangeTrustAsset()->liquidityPool;
-        $this->assertSame(self::POOL_PARAMETERS, $parameters->toBase64Xdr());
-        $hash = hash('sha256', $parameters->encode());
-        $this->assertSame('2c325546b1bf03f8d1b9c0b74974cdef7609c60202d72a30e34f393ccf5eed1c', $hash);
-        $this->assertSame('LAWDEVKGWG7QH6GRXHALOSLUZXXXMCOGAIBNOKRQ4NHTSPGPL3WRYKDA', StrKey::encodeLiquidityPoolIdHex($hash));
+        $this->assertSame(self::POOL_PARAMETERS, $pool->toXdrChangeTrustAsset()->liquidityPool->toBase64Xdr());
+        $poolId = $pool->getPoolId();
+        $this->assertSame('2c325546b1bf03f8d1b9c0b74974cdef7609c60202d72a30e34f393ccf5eed1c', $poolId);
+        $this->assertSame('LAWDEVKGWG7QH6GRXHALOSLUZXXXMCOGAIBNOKRQ4NHTSPGPL3WRYKDA', StrKey::encodeLiquidityPoolIdHex($poolId));
+    }
+
+    public static function poolIdVectorsProvider(): array
+    {
+        $issuer1 = StrKey::encodeAccountId(hex2bin('0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'));
+        $issuer2 = StrKey::encodeAccountId(hex2bin('abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789'));
+        return [
+            'arst_usd' => [Asset::createNonNativeAsset('ARST', self::ARST_ISSUER), Asset::createNonNativeAsset('USD', self::USD_ISSUER), self::ARST_USD_POOL_ID],
+            'native_alphanum4_short' => [Asset::native(), Asset::createNonNativeAsset('AbC', $issuer1), 'c17f36fbd210e43dca1cda8edc5b6c0f825fcb72b39f0392fd6309844d77ff7d'],
+            'native_alphanum4_full' => [Asset::native(), Asset::createNonNativeAsset('AbCd', $issuer1), '80e0c5dc79ed76bb7e63681f6456136762f0d01ede94bb379dbc793e66db35e6'],
+            'native_alphanum12_short' => [Asset::native(), Asset::createNonNativeAsset('AbCdEfGhIjK', $issuer1), 'd2306c6e8532f99418e9d38520865e1c1059cddb6793da3cc634224f2ffb5bd4'],
+            'native_alphanum12_full' => [Asset::native(), Asset::createNonNativeAsset('AbCdEfGhIjKl', $issuer1), '807e9e66653b5fda4dd4e672ff64a929fc5fdafe152eeadc07bb460c4849d711'],
+            'alphanum4_same_code_different_issuer' => [Asset::createNonNativeAsset('aBc', $issuer1), Asset::createNonNativeAsset('aBc', $issuer2), '5d7188454299529856586e81ea385d2c131c6afdd9d58c82e9aa558c16522fea'],
+            'alphanum12_same_code_different_issuer' => [Asset::createNonNativeAsset('aBcDeFgHiJkL', $issuer1), Asset::createNonNativeAsset('aBcDeFgHiJkL', $issuer2), '93fa82ecaabe987461d1e3c8e0fd6510558b86ac82a41f7c70b112281be90c71'],
+            'alphanum4_alphanum12' => [Asset::createNonNativeAsset('aBc', $issuer1), Asset::createNonNativeAsset('aBcDeFgHiJk', $issuer2), 'c0d4c87bbaade53764b904fde2901a0353af437e9d3a976f1252670b85a36895'],
+            'raw_issuer_key_order' => [Asset::createNonNativeAsset('USD', 'GDRQL6EF772CANMYX55HXMU463OLAX46ZRCPCWS4KVL66ZS4BYA7OYDL'), Asset::createNonNativeAsset('USD', 'GD32JQHFWLIROCNQ564GLCB2M7T4GMQAP5UKHMVT64OQISWL2LHYK2HO'), 'c2a730127d006897b021d6fcb279da68b4f65f9b6a408c74eb2cdd85ea862d5e'],
+        ];
+    }
+
+    #[DataProvider('poolIdVectorsProvider')]
+    public function testGetPoolIdReferenceVectors(Asset $assetA, Asset $assetB, string $expectedId): void
+    {
+        $pool = new AssetTypePoolShare($assetA, $assetB);
+        $this->assertSame($expectedId, $pool->getPoolId());
+    }
+
+    public function testPoolIdInDepositOperationRoundTrip(): void
+    {
+        $pool = new AssetTypePoolShare(
+            Asset::createNonNativeAsset('ARST', self::ARST_ISSUER),
+            Asset::createNonNativeAsset('USD', self::USD_ISSUER),
+        );
+        $poolId = $pool->getPoolId();
+        $op = new LiquidityPoolDepositOperation($poolId, '100', '200', new Price(1, 2), new Price(2, 1));
+        $decoded = AbstractOperation::fromXdr(XdrOperation::fromBase64Xdr($op->toXdr()->toBase64Xdr()));
+        $this->assertInstanceOf(LiquidityPoolDepositOperation::class, $decoded);
+        $this->assertSame($poolId, $decoded->getLiqudityPoolId());
+    }
+
+    public static function identicalCreditAssetsProvider(): array
+    {
+        return [
+            'alphanum4' => [Asset::createNonNativeAsset('USD', self::ARST_ISSUER)],
+            'alphanum12' => [Asset::createNonNativeAsset('TESTASSET', self::ARST_ISSUER)],
+        ];
+    }
+
+    #[DataProvider('identicalCreditAssetsProvider')]
+    public function testPoolIdenticalCreditAssetsAcceptedByConstructorAndXdr(Asset $asset): void
+    {
+        $pool = new AssetTypePoolShare($asset, clone $asset);
+        $decoded = Asset::fromXdrChangeTrustAsset($pool->toXdrChangeTrustAsset());
+        $this->assertInstanceOf(AssetTypePoolShare::class, $decoded);
+        $this->assertSame(Asset::canonicalForm($asset), Asset::canonicalForm($decoded->getAssetA()));
+        $this->assertSame(Asset::canonicalForm($asset), Asset::canonicalForm($decoded->getAssetB()));
+    }
+
+    #[DataProvider('identicalCreditAssetsProvider')]
+    public function testGetPoolIdRejectsIdenticalCreditAssets(Asset $asset): void
+    {
+        $pool = new AssetTypePoolShare($asset, clone $asset);
+        $decoded = Asset::fromXdrChangeTrustAsset($pool->toXdrChangeTrustAsset());
+        $this->assertInstanceOf(AssetTypePoolShare::class, $decoded);
+        $fromJson = new AssetTypePoolShare($asset, Asset::fromXdr(XdrAsset::fromJson($asset->toXdr()->toJson())));
+        foreach ([$pool, $decoded, $fromJson] as $candidate) {
+            $caught = null;
+            try {
+                $candidate->getPoolId();
+            } catch (RuntimeException $e) {
+                $caught = $e;
+            }
+            $this->assertNotNull($caught, 'Expected RuntimeException for identical assets');
+            $this->assertStringContainsString(
+                Asset::canonicalForm($candidate->getAssetA()) . ' and ' . Asset::canonicalForm($candidate->getAssetB()),
+                $caught->getMessage(),
+            );
+            $this->assertStringContainsString(
+                'must be distinct and sorted by type, code bytes, then raw issuer public key bytes.',
+                $caught->getMessage(),
+            );
+        }
+    }
+
+    public function testGetPoolIdThrowsAfterReserveMutationBreaksOrder(): void
+    {
+        $assetA = Asset::createNonNativeAsset('ARST', self::ARST_ISSUER);
+        $assetB = Asset::createNonNativeAsset('USD', self::USD_ISSUER);
+        $pool = new AssetTypePoolShare($assetA, $assetB);
+        $this->assertSame(self::ARST_USD_POOL_ID, $pool->getPoolId());
+
+        $assetA->setCode('ZZZ');
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage(
+            'Pool assets ZZZ:' . self::ARST_ISSUER . ' and USD:' . self::USD_ISSUER
+            . ' must be distinct and sorted by type, code bytes, then raw issuer public key bytes.'
+        );
+        $pool->getPoolId();
+    }
+
+    public function testGetPoolIdThrowsAfterIssuerMutationReversesOrderWithXdrJsonAsset(): void
+    {
+        $assetA = Asset::createNonNativeAsset('USD', StrKey::encodeAccountId(str_repeat("\x00", 32)));
+        $assetB = Asset::fromXdr(XdrAsset::fromJson(Asset::createNonNativeAsset('USD', self::POOL_X)->toXdr()->toJson()));
+        $pool = new AssetTypePoolShare($assetA, $assetB);
+        $this->assertSame(
+            (new AssetTypePoolShare($assetA, Asset::createNonNativeAsset('USD', self::POOL_X)))->getPoolId(),
+            $pool->getPoolId(),
+        );
+
+        $assetA->setIssuer(self::POOL_Y);
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage(
+            'Pool assets USD:' . self::POOL_Y . ' and ' . Asset::canonicalForm($assetB)
+            . ' must be distinct and sorted by type, code bytes, then raw issuer public key bytes.'
+        );
+        $pool->getPoolId();
     }
 
     public function testPoolRejectsTextOrderedIssuers(): void

@@ -23,7 +23,7 @@ use Exception;
  * 2. Retry POST /transactions with the required fields populated
  *
  * @package Soneso\StellarSDK\SEP\CrossBorderPayments
- * @see https://github.com/stellar/stellar-protocol/blob/v3.1.0/ecosystem/sep-0031.md#post-transactions
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0031.md#post-transactions
  * @see CrossBorderPaymentsService::postTransactions()
  * @deprecated since SEP-31 v2.5.0, use SEP-12 PUT /customer instead
  */

@@ -14,6 +14,7 @@ use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
 use InvalidArgumentException;
 use phpseclib3\Math\BigInteger;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use ReflectionClass;
@@ -36,6 +37,7 @@ use Soneso\StellarSDK\Soroban\Contract\MethodOptions;
 use Soneso\StellarSDK\Soroban\Contract\SACClient;
 use Soneso\StellarSDK\Soroban\Contract\SorobanClient;
 use Soneso\StellarSDK\Soroban\Exceptions\SorobanContractParserException;
+use Soneso\StellarSDK\Soroban\Exceptions\SorobanTransactionFailedException;
 use Soneso\StellarSDK\Soroban\Responses\GetTransactionResponse;
 use Soneso\StellarSDK\Soroban\Responses\RestorePreamble;
 use Soneso\StellarSDK\Soroban\Responses\SorobanRpcErrorResponse;
@@ -99,6 +101,7 @@ class SorobanClientTest extends TestCase
     // a live server.
     private const TEST_RPC_URL = "http://localhost:1";
     private const TEST_TX_HASH = "a4721e2a61e9a6b3f97c6b06427a2f8aacbdcbdbf30bbf52a4ce2c8fcbd2fc10";
+    private const FAILED_RESULT_XDR = 'AAAAAAAAAGT////7AAAAAA==';
     private const TEST_WASM_HASH = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
     private const TEST_OWNER_ID_HEX = "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd";
     private const TEST_EXECUTABLE_TAG = "token-v1";
@@ -395,10 +398,15 @@ class SorobanClientTest extends TestCase
 
         $client = $this->createClientWithStubbedBuild('hello', null, null, $tx);
 
-        $this->expectException(Exception::class);
-        $this->expectExceptionMessage('invoke hello failed with result: AAAAFAILEDRESULT');
-
-        $client->invokeMethod('hello');
+        try {
+            $client->invokeMethod('hello');
+            $this->fail('Expected the invocation to fail');
+        } catch (Exception $e) {
+            $this->assertSame(SorobanTransactionFailedException::class, get_class($e));
+            $this->assertSame(0, $e->getCode());
+            $this->assertSame('invoke hello failed with result: AAAAFAILEDRESULT', $e->getMessage());
+            $this->assertSame($response, $e->getResponse());
+        }
     }
 
     public function testInvokeMethodThrowsWhenResultValueMissing(): void
@@ -516,29 +524,55 @@ class SorobanClientTest extends TestCase
         $this->assertSame(0, $mock->count());
     }
 
-    public function testInstallForceThrowsWhenWasmHashMissing(): void
+    /** @return array<string, array{string}> */
+    public static function missingResultStatuses(): array
     {
-        // transaction succeeds but contains no result meta, so no wasm hash can be extracted
+        return [
+            'failed transaction' => [GetTransactionResponse::STATUS_FAILED],
+            'success without result metadata' => [GetTransactionResponse::STATUS_SUCCESS],
+        ];
+    }
+
+    private function assertMissingResult(string $status, string $message, callable $submit): void
+    {
+        try {
+            $submit();
+            $this->fail('Expected a missing transaction result');
+        } catch (Exception $e) {
+            $this->assertSame($message, $e->getMessage());
+            $this->assertSame(0, $e->getCode());
+            if ($status === GetTransactionResponse::STATUS_FAILED) {
+                $this->assertSame(SorobanTransactionFailedException::class, get_class($e));
+                $this->assertSame($status, $e->getResponse()->status);
+                $this->assertSame(self::FAILED_RESULT_XDR, $e->getResponse()->resultXdr);
+            } else {
+                $this->assertSame(Exception::class, get_class($e));
+            }
+        }
+    }
+
+    #[DataProvider('missingResultStatuses')]
+    public function testInstallForceThrowsWhenWasmHashMissing(string $status): void
+    {
         $mock = new MockHandler([
             $this->accountEntryResponse(),
             $this->simulateResponse(XdrSCVal::forBytes(hex2bin(self::TEST_WASM_HASH))),
             $this->sendTransactionResponse(),
-            $this->getTransactionRpcResponse(GetTransactionResponse::STATUS_SUCCESS, null),
+            $this->getTransactionRpcResponse($status, null),
         ]);
         $server = $this->createMockedServer($mock);
         $keyPair = KeyPair::fromSeed(self::TEST_SECRET_SEED);
 
-        $this->expectException(Exception::class);
-        $this->expectExceptionMessage('Could not get wasm hash for installed contract');
-
-        SorobanClient::install($this->createInstallRequest($keyPair, $server), true);
+        $this->assertMissingResult($status, 'Could not get wasm hash for installed contract',
+            fn () => SorobanClient::install($this->createInstallRequest($keyPair, $server), true));
     }
 
     // ---------------------------------------------------------------------
     // deploy
     // ---------------------------------------------------------------------
 
-    public function testDeployThrowsWhenNoContractIdReturned(): void
+    #[DataProvider('missingResultStatuses')]
+    public function testDeployThrowsWhenNoContractIdReturned(string $status): void
     {
         $mock = new MockHandler([
             // deploy loads the spec from the uploaded code before deploying;
@@ -547,7 +581,7 @@ class SorobanClientTest extends TestCase
             $this->accountEntryResponse(),
             $this->simulateResponse(XdrSCVal::forVoid(), true),
             $this->sendTransactionResponse(),
-            $this->getTransactionRpcResponse(GetTransactionResponse::STATUS_FAILED, null),
+            $this->getTransactionRpcResponse($status, null),
         ]);
         $server = $this->createMockedServer($mock);
         $keyPair = KeyPair::fromSeed(self::TEST_SECRET_SEED);
@@ -561,10 +595,8 @@ class SorobanClientTest extends TestCase
             server: $server,
         );
 
-        $this->expectException(Exception::class);
-        $this->expectExceptionMessage('Could not get contract id for deployed contract');
-
-        SorobanClient::deploy($deployRequest);
+        $this->assertMissingResult($status, 'Could not get contract id for deployed contract',
+            fn () => SorobanClient::deploy($deployRequest));
     }
 
     public function testDeployLoadsSpecBeforeDeploying(): void
@@ -1043,7 +1075,8 @@ class SorobanClientTest extends TestCase
         $this->assertSame(XdrSCValType::SCV_LEDGER_KEY_CONTRACT_INSTANCE, $instanceKey->contractData->key->type->value);
     }
 
-    public function testDeployFromExternalRefThrowsWhenNoContractIdReturned(): void
+    #[DataProvider('missingResultStatuses')]
+    public function testDeployFromExternalRefThrowsWhenNoContractIdReturned(string $status): void
     {
         $wasmHash = hash('sha256', 'test-wasm', true);
         $byteCode = $this->createContractByteCode('hello');
@@ -1055,7 +1088,7 @@ class SorobanClientTest extends TestCase
             $this->accountEntryResponse(),
             $this->simulateResponse(XdrSCVal::forVoid(), true),
             $this->sendTransactionResponse(),
-            $this->getTransactionRpcResponse(GetTransactionResponse::STATUS_FAILED, null),
+            $this->getTransactionRpcResponse($status, null),
         ]);
         $server = $this->createMockedServer($mock);
         $keyPair = KeyPair::fromSeed(self::TEST_SECRET_SEED);
@@ -1069,10 +1102,8 @@ class SorobanClientTest extends TestCase
             server: $server,
         );
 
-        $this->expectException(Exception::class);
-        $this->expectExceptionMessage('Could not get contract id for deployed contract');
-
-        SorobanClient::deployFromExternalRef($deployRequest);
+        $this->assertMissingResult($status, 'Could not get contract id for deployed contract',
+            fn () => SorobanClient::deployFromExternalRef($deployRequest));
     }
 
     // ---------------------------------------------------------------------
@@ -1736,6 +1767,9 @@ class SorobanClientTest extends TestCase
             'oldestLedger' => 990,
             'oldestLedgerCloseTime' => '1699999000',
         ];
+        if ($status === GetTransactionResponse::STATUS_FAILED) {
+            $result['resultXdr'] = self::FAILED_RESULT_XDR;
+        }
         if ($returnValue !== null) {
             $result['resultMetaXdr'] = $this->transactionMetaXdr($returnValue);
         }

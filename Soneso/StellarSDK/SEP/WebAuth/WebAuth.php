@@ -88,7 +88,7 @@ use Soneso\StellarSDK\Xdr\XdrTransactionEnvelope;
  *    passphrase matches your intended network before proceeding with authentication.
  *
  * @package Soneso\StellarSDK\SEP\WebAuth
- * @see https://github.com/stellar/stellar-protocol/blob/v3.4.1/ecosystem/sep-0010.md SEP-10 Specification v3.4.1
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0010.md SEP-10 Specification v3.4.1
  * @see StellarToml For discovering the auth endpoint
  */
 class WebAuth
@@ -244,8 +244,8 @@ class WebAuth
      * failed domain discovery, invalid base64, invalid XDR or trailing bytes in the challenge or a callback answer, a non-string callback answer, a public-only authorization key, an empty/non-string authorization token or invalid authorization header bytes.
      * @throws \JsonException If authorization claims cannot be JSON encoded.
      * @throws \Soneso\StellarSDK\Crypto\CryptoException If a signer keypair fails to produce a signature
-     * @see https://github.com/stellar/stellar-protocol/blob/v3.4.1/ecosystem/sep-0010.md SEP-10 Complete Flow
-     * @see https://github.com/stellar/stellar-protocol/blob/v3.4.1/ecosystem/sep-0010.md#verification SEP-10 Signature Verification
+     * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0010.md SEP-10 Complete Flow
+     * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0010.md#verification SEP-10 Signature Verification
      */
     public function jwtToken(string $clientAccountId,
                              array $signers,
@@ -342,7 +342,7 @@ class WebAuth
      * @throws SubmitCompletedChallengeTimeoutResponseException
      * @throws SubmitCompletedChallengeUnknownResponseException
      * @throws GuzzleException
-     * @see https://github.com/stellar/stellar-protocol/blob/v3.4.1/ecosystem/sep-0010.md#token SEP-10 Token Endpoint
+     * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0010.md#token SEP-10 Token Endpoint
      */
     private function sendSignedChallengeTransaction(string $base64EnvelopeXDR) : string {
         // Evaluate HTTP statuses here so Guzzle cannot bypass SEP-10 response handling (lines 486-492, 505).
@@ -488,7 +488,7 @@ class WebAuth
      * @return string Base64-encoded XDR transaction envelope.
      * @throws ChallengeRequestErrorResponse
      * @throws ChallengeValidationError If the response advertises a different non-empty network passphrase.
-     * @see https://github.com/stellar/stellar-protocol/blob/v3.4.1/ecosystem/sep-0010.md#challenge SEP-10 Challenge Endpoint
+     * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0010.md#challenge SEP-10 Challenge Endpoint
      */
     private function getChallenge(string $clientAccountId, int|string|null $memo = null, ?string $homeDomain = null, ?string $clientDomain = null, KeyPair|callable|null $authorizationSigner = null) : string {
 
@@ -539,7 +539,7 @@ class WebAuth
      * @throws ChallengeValidationErrorInvalidWebAuthDomain
      * @throws ChallengeValidationErrorMemoAndMuxedAccount
      * @throws ChallengeValidationErrorInvalidOperationType
-     * @see https://github.com/stellar/stellar-protocol/blob/v3.4.1/ecosystem/sep-0010.md#challenge SEP-10 Challenge Validation
+     * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0010.md#challenge SEP-10 Challenge Validation
      */
     private function validateChallenge(string $challengeTransaction, string $userAccountId, string $expectedHomeDomain, callable $resolveClientDomainAccount, ?int $timeBoundsGracePeriod = null, int|string|null $memo = null): bool {
         $res = base64_decode($challengeTransaction, true);

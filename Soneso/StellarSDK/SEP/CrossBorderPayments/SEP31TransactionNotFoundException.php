@@ -21,7 +21,7 @@ use Exception;
  * - Transaction has been purged from the system
  *
  * @package Soneso\StellarSDK\SEP\CrossBorderPayments
- * @see https://github.com/stellar/stellar-protocol/blob/v3.1.0/ecosystem/sep-0031.md#transaction
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0031.md#get-transaction
  * @see CrossBorderPaymentsService::getTransaction()
  */
 class SEP31TransactionNotFoundException extends Exception

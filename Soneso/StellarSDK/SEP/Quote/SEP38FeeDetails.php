@@ -14,7 +14,7 @@ namespace Soneso\StellarSDK\SEP\Quote;
  * complete fee structure.
  *
  * @package Soneso\StellarSDK\SEP\Quote
- * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0038.md#fee-details-schema
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0038.md#get-price
  * @see SEP38Fee
  */
 class SEP38FeeDetails

@@ -38,10 +38,10 @@ use Soneso\StellarSDK\Util\UrlValidator;
  * - Patch Transaction: Update pending transaction information
  *
  * @package Soneso\StellarSDK\SEP\TransferServerService
- * @see https://github.com/stellar/stellar-protocol/blob/v4.3.0/ecosystem/sep-0006.md SEP-06 v4.3.0 Specification
- * @see https://github.com/stellar/stellar-protocol/blob/v3.4.1/ecosystem/sep-0010.md SEP-10 v3.4.1 Authentication
- * @see https://github.com/stellar/stellar-protocol/blob/v1.15.0/ecosystem/sep-0012.md SEP-12 v1.15.0 KYC API
- * @see https://github.com/stellar/stellar-protocol/blob/v2.5.0/ecosystem/sep-0038.md SEP-38 v2.5.0 Quotes
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0006.md SEP-06 v4.3.0 Specification
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0010.md SEP-10 v3.4.1 Authentication
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0012.md SEP-12 v1.15.0 KYC API
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0038.md SEP-38 v2.5.0 Quotes
  */
 class TransferServerService
 {
@@ -170,9 +170,7 @@ class TransferServerService
         if ($request->locationId !== null) {
             $queryParameters += ["location_id" => $request->locationId];
         }
-        if ($request->extraFields !== null) {
-            $queryParameters = array_merge($queryParameters, $request->extraFields);
-        }
+        $queryParameters = $this->addFundingAndExtraFields($queryParameters, $request->fundingMethod, $request->extraFields);
 
         $requestBuilder = $requestBuilder->forQueryParameters($queryParameters);
         return $requestBuilder->execute();
@@ -246,9 +244,7 @@ class TransferServerService
         if ($request->locationId !== null) {
             $queryParameters += ["location_id" => $request->locationId];
         }
-        if ($request->extraFields !== null) {
-            $queryParameters = array_merge($queryParameters, $request->extraFields);
-        }
+        $queryParameters = $this->addFundingAndExtraFields($queryParameters, $request->fundingMethod, $request->extraFields);
 
         $requestBuilder = $requestBuilder->forQueryParameters($queryParameters);
         return $requestBuilder->execute();
@@ -323,9 +319,7 @@ class TransferServerService
         if ($request->locationId !== null) {
             $queryParameters += ["location_id" => $request->locationId];
         }
-        if ($request->extraFields !== null) {
-            $queryParameters = array_merge($queryParameters, $request->extraFields);
-        }
+        $queryParameters = $this->addFundingAndExtraFields($queryParameters, $request->fundingMethod, $request->extraFields);
 
         $requestBuilder = $requestBuilder->forQueryParameters($queryParameters);
         return $requestBuilder->execute();
@@ -403,12 +397,26 @@ class TransferServerService
         if ($request->locationId !== null) {
             $queryParameters += ["location_id" => $request->locationId];
         }
-        if ($request->extraFields !== null) {
-            $queryParameters = array_merge($queryParameters, $request->extraFields);
-        }
+        $queryParameters = $this->addFundingAndExtraFields($queryParameters, $request->fundingMethod, $request->extraFields);
 
         $requestBuilder = $requestBuilder->forQueryParameters($queryParameters);
         return $requestBuilder->execute();
+    }
+
+    /**
+     * Extra fields take precedence over all typed parameters, including funding_method.
+     *
+     * @param array<string, mixed> $queryParameters
+     * @param string|null $fundingMethod
+     * @param array<string, string>|null $extraFields
+     * @return array<string, mixed>
+     */
+    private function addFundingAndExtraFields(array $queryParameters, ?string $fundingMethod, ?array $extraFields): array
+    {
+        if ($fundingMethod !== null) {
+            $queryParameters['funding_method'] = $fundingMethod;
+        }
+        return $extraFields === null ? $queryParameters : array_merge($queryParameters, $extraFields);
     }
 
     /**

@@ -7,7 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- PHP's `count()` works with the collections of the SDK, such as the operations of a Horizon response or the topics of an event filter. `count($operations)` gives the same number as `$operations->count()`.
+- `getLiquidityPoolId()` on `LiquidityPoolDepositOperation` and `LiquidityPoolWithdrawOperation` returns the ID of the pool.
+- The contract client (`SorobanClient`, `AssembledTransaction`, `SACClient`) has an exception class for each of five cases that an app handles differently:
+  - `SorobanTransactionPendingException`: the wait ended before the outcome was known. It holds the transaction hash.
+  - `SorobanSendTransactionException`: the RPC server did not accept the transaction. It holds the response.
+  - `SorobanTransactionFailedException`: the transaction failed on the network. It holds the response.
+  - `SorobanRestoreRequiredException`: the call needs archived state that has to be restored first.
+  - `SorobanSignaturesRequiredException`: signatures of other accounts are missing.
+
+  All five extend `Exception` and keep the messages of 1.20.0, so `catch (Exception $e)` still catches them. `signAndSend()` still returns the response of a failed transaction.
+- SEP-6: the deposit and withdraw requests, with and without exchange, take a `fundingMethod` and send it as `funding_method`. In the `/info` response, `fundingMethods` of an asset lists the methods that the anchor offers.
+- SEP-24: a transaction has `feeDetails` with the total fee, its asset, and the single fees if the anchor lists them.
+- `AssetTypePoolShare::getPoolId()` computes the ID of a liquidity pool from its two assets, without a request to Horizon. It throws a `RuntimeException` if the assets are identical or not in the order that the network requires.
+
+### Changed
+- The SDK works without the bcmath extension, and its `composer.json` does not require `ext-bcmath`. In 1.20.0, it did, so an app that calls bcmath functions itself has to name the extension in its own `composer.json`.
+
+### Deprecated
+- `getLiqudityPoolId()` on `LiquidityPoolDepositOperation` and `LiquidityPoolWithdrawOperation`. Its replacement is `getLiquidityPoolId()`.
+
 ### Fixed
+- Horizon streams of records, such as payments and ledgers, continue after the last record they delivered when the SDK reconnects. In 1.20.0, every new connection started at the cursor passed to the SDK, so an app received the same records again, or could miss some with `cursor("now")`.
+- SEP-6: `$how`, `$eta` and `$instructions` of a `DepositResponse` are null if the anchor leaves them out. In 1.20.0, reading such a property threw an `Error`.
 - An asset code read from XDR-JSON has no zero bytes at the end, so `getCode() === 'USD'` is true, as for base64 XDR. In 1.20.0, a code that does not have exactly 4 or 12 characters ended with zero bytes, such as `"USD\0"`. The same holds for `AllowTrustOperation::getAssetCode()`.
 
 ## [1.20.0] - 2026-12-10

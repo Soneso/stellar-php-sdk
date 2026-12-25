@@ -23,7 +23,7 @@ namespace Soneso\StellarSDK\Responses\PaymentPath;
  * @see PathResponse For individual path details
  * @see PathsPageResponse For paginated path results
  */
-class PathsResponse extends \IteratorIterator
+class PathsResponse extends \IteratorIterator implements \Countable
 {
 
     /**

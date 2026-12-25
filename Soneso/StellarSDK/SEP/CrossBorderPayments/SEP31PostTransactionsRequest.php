@@ -14,7 +14,7 @@ namespace Soneso\StellarSDK\SEP\CrossBorderPayments;
  * to a Receiving Client through the Receiving Anchor's direct payment server.
  *
  * @package Soneso\StellarSDK\SEP\CrossBorderPayments
- * @see https://github.com/stellar/stellar-protocol/blob/v3.1.0/ecosystem/sep-0031.md#post-transactions
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0031.md#post-transactions
  * @see CrossBorderPaymentsService::postTransactions()
  * @see SEP31PostTransactionsResponse
  */
@@ -57,7 +57,7 @@ class SEP31PostTransactionsRequest
      * 4. Transaction amounts must match quote values exactly
      * 5. For firm quotes: Submit Stellar payment before quote expires to guarantee rate
      *
-     * @see https://github.com/stellar/stellar-protocol/blob/v3.1.0/ecosystem/sep-0038.md#post-quote
+     * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0038.md#post-quote
      */
     public ?string $quoteId = null;
 
@@ -83,7 +83,7 @@ class SEP31PostTransactionsRequest
      * Migration: Move all KYC/customer data to SEP-12 customer records before using this API.
      *
      * @deprecated since SEP-31 v2.5.0, use SEP-12 PUT /customer instead
-     * @see https://github.com/stellar/stellar-protocol/blob/v3.1.0/ecosystem/sep-0012.md
+     * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0012.md
      */
     public ?array $fields = null;
 
@@ -112,7 +112,7 @@ class SEP31PostTransactionsRequest
      * This field is required to help the Anchor identify the necessary KYC information to collect.
      * Added in SEP-31 v3.1.0.
      *
-     * @see https://github.com/stellar/stellar-protocol/blob/v3.1.0/ecosystem/sep-0031.md#post-transactions
+     * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0031.md#post-transactions
      */
     public ?string $fundingMethod = null;
 

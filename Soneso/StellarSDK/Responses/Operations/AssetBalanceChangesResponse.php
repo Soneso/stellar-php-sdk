@@ -15,7 +15,7 @@ namespace Soneso\StellarSDK\Responses\Operations;
  *
  * @package Soneso\StellarSDK\Responses\Operations
  */
-class AssetBalanceChangesResponse extends \IteratorIterator
+class AssetBalanceChangesResponse extends \IteratorIterator implements \Countable
 {
 
     public function __construct(AssetBalanceChangeResponse ...$responses)

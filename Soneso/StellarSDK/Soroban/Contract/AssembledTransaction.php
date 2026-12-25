@@ -18,7 +18,12 @@ use Soneso\StellarSDK\InvokeContractHostFunction;
 use Soneso\StellarSDK\InvokeHostFunctionOperation;
 use Soneso\StellarSDK\InvokeHostFunctionOperationBuilder;
 use Soneso\StellarSDK\RestoreFootprintOperationBuilder;
+use Soneso\StellarSDK\Soroban\Exceptions\SorobanRestoreRequiredException;
+use Soneso\StellarSDK\Soroban\Exceptions\SorobanSendTransactionException;
+use Soneso\StellarSDK\Soroban\Exceptions\SorobanSignaturesRequiredException;
 use Soneso\StellarSDK\Soroban\Exceptions\SorobanSimulationException;
+use Soneso\StellarSDK\Soroban\Exceptions\SorobanTransactionFailedException;
+use Soneso\StellarSDK\Soroban\Exceptions\SorobanTransactionPendingException;
 use Soneso\StellarSDK\Soroban\Requests\SimulateTransactionRequest;
 use Soneso\StellarSDK\Soroban\Responses\GetTransactionResponse;
 use Soneso\StellarSDK\Soroban\Responses\RestorePreamble;
@@ -307,6 +312,10 @@ class AssembledTransaction
      * @param AssembledTransactionOptions $options Configuration including contract id, method name, and arguments
      * @return AssembledTransaction The assembled and optionally simulated transaction
      * @throws SorobanSimulationException If an automatic restore simulation fails, carrying events and a reported contract error
+     * @throws SorobanRestoreRequiredException If the restore simulation itself requests restoration
+     * @throws SorobanSendTransactionException If submission of the automatic restore is refused
+     * @throws SorobanTransactionPendingException If polling expires before the restore outcome is known
+     * @throws SorobanTransactionFailedException If the automatic restore fails on chain
      * @throws \InvalidArgumentException If the contract id is not a contract address, before any request
      * @throws GuzzleException If fetching the account or simulation fails
      * @throws Exception If transaction construction fails
@@ -334,6 +343,10 @@ class AssembledTransaction
      * @param AssembledTransactionOptions $options Configuration for the transaction
      * @return AssembledTransaction The assembled and optionally simulated transaction
      * @throws SorobanSimulationException If an automatic restore simulation fails, carrying events and a reported contract error
+     * @throws SorobanRestoreRequiredException If the restore simulation itself requests restoration
+     * @throws SorobanSendTransactionException If submission of the automatic restore is refused
+     * @throws SorobanTransactionPendingException If polling expires before the restore outcome is known
+     * @throws SorobanTransactionFailedException If the automatic restore fails on chain
      * @throws \InvalidArgumentException If an invoked contract id is not a contract address, before any request
      * @throws GuzzleException If fetching the account or simulation fails
      * @throws Exception If transaction construction fails
@@ -370,9 +383,8 @@ class AssembledTransaction
      * operations, memo, preconditions, inclusion fee and Soroban data, and simulated again with the
      * same restore decision. When the transaction carries Soroban data, the inclusion fee is the fee
      * less the data's resource fee if the fee covers it, the rebuilt data has a resource fee of zero,
-     * and the rebuilt transaction has no auth entries. When the restore transaction ends with a
-     * status other than success, an Exception names its status and result XDR; other errors of the
-     * restore propagate unchanged.
+     * and the rebuilt transaction has no auth entries. A failed automatic restore stops
+     * re-simulation and exposes the restore response through SorobanTransactionFailedException.
      *
      * Invocation simulation failures are retained in simulationResponse until getSimulationData(),
      * isReadCall() or sign() without force validates them. Automatic restore simulation failures
@@ -384,7 +396,11 @@ class AssembledTransaction
      *                          Requires source account keypair with private key. Default: null (uses method options)
      * @return void
      * @throws SorobanSimulationException If an automatic restore simulation fails, carrying its structured failure data
-     * @throws Exception If the transaction is not assembled or the restore transaction ends with a status other than success
+     * @throws SorobanRestoreRequiredException If the restore simulation itself requests restoration
+     * @throws SorobanSendTransactionException If submission of the automatic restore is refused
+     * @throws SorobanTransactionPendingException If polling expires before the restore outcome is known
+     * @throws SorobanTransactionFailedException If the automatic restore fails on chain
+     * @throws Exception If the transaction is not assembled or the restore cannot be built or signed
      * @throws Exception If a restore would run and the transaction was built by a read-only client
      *  (AssembledTransactionOptions::$readOnly), which has no keypair to sign the restore with
      * @throws GuzzleException If the RPC request fails
@@ -419,8 +435,11 @@ class AssembledTransaction
                 $this->simulate($shouldRestore);
                 return;
             }
-            throw new Exception("Automatic restore failed! You set 'restore: true' but the 
-            attempted restore did not work. Status: {$result->status} , transaction result xdr: {$result->resultXdr}");
+            throw new SorobanTransactionFailedException(
+                "Automatic restore failed! You set 'restore: true' but the \n" .
+                "            attempted restore did not work. Status: {$result->status} , transaction result xdr: {$result->resultXdr}",
+                $result
+            );
         }
         if ($this->simulationResponse->transactionData !== null) { //success
             $this->tx->setSorobanTransactionData($this->simulationResponse->transactionData);
@@ -438,12 +457,13 @@ class AssembledTransaction
      *
      * @param KeyPair|null $sourceAccountKeyPair The keypair with private key to sign with (overrides options)
      * @param bool $force Force signing and sending even if it is a read-only call (default: false)
-     * @return GetTransactionResponse The transaction result with status. Possible status values:
-     *         - STATUS_SUCCESS: Transaction completed successfully
-     *         - STATUS_FAILED: Transaction failed with error
-     *         - STATUS_NOT_FOUND: Transaction timeout (throws exception before returning this)
+     * @return GetTransactionResponse The final response, including status FAILED for an on-chain failure
      * @throws SorobanSimulationException If simulation validation fails during signing when force is false
-     * @throws Exception If signing fails, transaction is read-only without force, or polling expires before a terminal status
+     * @throws SorobanRestoreRequiredException If signing without force finds archived state
+     * @throws SorobanSignaturesRequiredException If account authorizations still need signatures
+     * @throws SorobanSendTransactionException If the RPC does not confirm submission
+     * @throws SorobanTransactionPendingException If polling expires before the outcome is known
+     * @throws Exception If signing fails, the client is read-only or the submission lacks a hash
      * @throws GuzzleException If the sendTransaction request fails
      * @see sign() For signing without sending
      * @see send() For sending an already-signed transaction
@@ -459,10 +479,12 @@ class AssembledTransaction
      * Sends the signed transaction to the network and waits for completion
      *
      * Submits the transaction via the sendTransaction RPC method and polls getTransaction
-     * until the transaction reaches a terminal state (SUCCESS, FAILED, or timeout).
+     * for SUCCESS or FAILED until the polling deadline.
      *
-     * @return GetTransactionResponse The transaction result after completion
-     * @throws Exception If the transaction has not been signed, sending fails, or polling expires before a terminal status
+     * @return GetTransactionResponse The final response, including status FAILED for an on-chain failure
+     * @throws SorobanSendTransactionException If the RPC does not confirm submission
+     * @throws SorobanTransactionPendingException If polling expires before the outcome is known
+     * @throws Exception If the transaction has not been signed or the submission lacks a hash
      * @throws Exception If the transaction was built by a read-only client (AssembledTransactionOptions::$readOnly),
      *  before any request, also when $signed was set by hand
      * @throws GuzzleException If the sendTransaction request fails
@@ -500,7 +522,7 @@ class AssembledTransaction
                 );
                 $message .= ", diagnostic events: " . implode(", ", $eventsXdr);
             }
-            throw new Exception($message);
+            throw new SorobanSendTransactionException($message, $sendTxResponse);
         }
         if ($sendTxResponse->hash === null) {
             throw new Exception("Send transaction response carries no transaction hash");
@@ -525,7 +547,9 @@ class AssembledTransaction
      * @param bool $force Force signing even if it is a read-only call (default: false)
      * @return void Sets the $signed property to the signed transaction clone
      * @throws SorobanSimulationException If simulation validation fails when force is false
-     * @throws Exception If the private key is missing, transaction requires multiple signers, or is read-only without force
+     * @throws SorobanRestoreRequiredException If signing without force finds archived state
+     * @throws SorobanSignaturesRequiredException If account authorizations still need signatures
+     * @throws Exception If simulation or the private key is missing, or the call is read-only without force
      * @throws Exception If the transaction was built by a read-only client (AssembledTransactionOptions::$readOnly),
      *  also with force or a keypair override
      * @see signAuthEntries() For signing authorization entries in multi-signature workflows
@@ -551,7 +575,7 @@ class AssembledTransaction
         // the delegate tree. Contract addresses never block.
         $blockingSigners = $this->getBlockingNonInvokerSigners();
         if (count($blockingSigners) > 0) {
-            throw new Exception("Transaction requires signatures from multiple signers. " .
+            throw new SorobanSignaturesRequiredException("Transaction requires signatures from multiple signers. " .
                 "See `needsNonInvokerSigningBy` for details.");
         }
 
@@ -926,6 +950,7 @@ class AssembledTransaction
      *
      * @return bool True if the transaction is read-only, false if it modifies state
      * @throws SorobanSimulationException If the simulation fails or transaction data is missing
+     * @throws SorobanRestoreRequiredException If the simulation requires archived state
      * @throws Exception If the transaction has not been simulated
      */
     public function isReadCall() : bool {
@@ -949,7 +974,8 @@ class AssembledTransaction
      *
      * @return SimulateHostFunctionResult The simulation result with return value and transaction data
      * @throws SorobanSimulationException If the simulation fails or transaction data is missing
-     * @throws Exception If the transaction has not been simulated or requires restoration
+     * @throws SorobanRestoreRequiredException If the simulation requires archived state
+     * @throws Exception If the transaction has not been simulated
      */
     public function getSimulationData() : SimulateHostFunctionResult {
         if ($this->simulationResult !== null) {
@@ -974,7 +1000,7 @@ class AssembledTransaction
             );
         }
         if ($this->simulationResponse->restorePreamble !== null) {
-            throw new Exception("You need to restore some contract state before you can invoke this method.\n" .
+            throw new SorobanRestoreRequiredException("You need to restore some contract state before you can invoke this method.\n" .
                 "You can set `restore` to true in the options in order to " .
                 "automatically restore the contract state when needed.");
         }
@@ -1030,10 +1056,13 @@ class AssembledTransaction
      * are detected. The method requires a source account with private key to sign the restore transaction.
      *
      * @param RestorePreamble $restorePreamble The restore data from simulation including footprint and fees
-     * @return GetTransactionResponse The result of the restore transaction
+     * @return GetTransactionResponse The restore response, including status FAILED for an on-chain failure
      * @throws SorobanSimulationException If the restore simulation fails, carrying its events and reported contract error
+     * @throws SorobanRestoreRequiredException If the restore simulation itself requests restoration
+     * @throws SorobanSendTransactionException If the RPC does not confirm submission
+     * @throws SorobanTransactionPendingException If polling expires before the outcome is known
      * @throws GuzzleException If the RPC request fails
-     * @throws Exception If the source account has no private key or the restore fails
+     * @throws Exception If the restore cannot be built or signed or the submission lacks a hash
      * @throws Exception If the transaction was built by a read-only client (AssembledTransactionOptions::$readOnly),
      *  before any request
      */
@@ -1060,7 +1089,7 @@ class AssembledTransaction
      *
      * @param string $transactionId The hash of the transaction to poll
      * @return GetTransactionResponse The final transaction status
-     * @throws Exception If polling expires, including the last status request error when present
+     * @throws SorobanTransactionPendingException If polling expires, including the last status request error when present
      */
     private function pollStatus(string $transactionId) : GetTransactionResponse {
         $timeout = $this->options->methodOptions->timeoutInSeconds;
@@ -1094,9 +1123,9 @@ class AssembledTransaction
                 break;
             }
         }
-        throw new Exception("Interrupted after waiting {$timeout} seconds (options->methodOptions->timeoutInSeconds)"
+        throw new SorobanTransactionPendingException("Interrupted after waiting {$timeout} seconds (options->methodOptions->timeoutInSeconds)"
             . " for the transaction {$transactionId} to complete."
-            . ($lastError === null ? '' : " Last status request error: {$lastError}"));
+            . ($lastError === null ? '' : " Last status request error: {$lastError}"), $transactionId);
     }
     /**
      * Returns a copy of the transaction on the current sequence number of its source account

@@ -265,9 +265,7 @@ class StellarAmount
         /** @var $quotient BigInteger */
         /** @var $remainder BigInteger */
         list($quotient, $remainder) = $this->stroops->divide($this->stroopScaleBignum);
-        $x = bcdiv($remainder->toString(), $this->stroopScaleBignum->toString(), 7);
-        $q = $quotient->toString();
-        return bcadd($q, strval($x), 7);
+        return $quotient->toString() . '.' . str_pad($remainder->toString(), 7, '0', STR_PAD_LEFT);
     }
     
     /**

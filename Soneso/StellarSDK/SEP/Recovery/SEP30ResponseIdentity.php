@@ -13,7 +13,7 @@ namespace Soneso\StellarSDK\SEP\Recovery;
  * authentication status for account recovery operations.
  *
  * @package Soneso\StellarSDK\SEP\Recovery
- * @see https://github.com/stellar/stellar-protocol/blob/v0.8.1/ecosystem/sep-0030.md
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0030.md
  * @see SEP30AccountResponse
  */
 class SEP30ResponseIdentity

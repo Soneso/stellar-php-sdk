@@ -18,7 +18,7 @@ use Soneso\StellarSDK\Util\UrlValidator;
 
 /**
  * Implements SEP-0024 - Hosted Deposit and Withdrawal.
- * See <https://github.com/stellar/stellar-protocol/blob/v3.8.0/ecosystem/sep-0024.md" target="_blank">Hosted Deposit and Withdrawal</a>
+ * See <a href="https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0024.md" target="_blank">Hosted Deposit and Withdrawal</a>
  */
 class InteractiveService
 {
@@ -89,7 +89,7 @@ class InteractiveService
      * @throws RequestErrorException if the server responds with an error and corresponding error message.
      * @throws SEP24AuthenticationRequiredException if the server responds with an authentication_required error.
      * @throws GuzzleException if another request error occurred.
-     * @see https://github.com/stellar/stellar-protocol/blob/v2.5.0/ecosystem/sep-0038.md SEP-38 Anchor RFQ API
+     * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0038.md SEP-38 Anchor RFQ API
      */
     public function fee(SEP24FeeRequest $request) : SEP24FeeResponse {
         $requestBuilder = new FeeRequestBuilder($this->httpClient, $this->serviceAddress, $request->jwt);

@@ -18,7 +18,7 @@ namespace Soneso\StellarSDK\SEP\TransferServerService;
  * destinations, refund preferences, and KYC requirements.
  *
  * @package Soneso\StellarSDK\SEP\TransferServerService
- * @see https://github.com/stellar/stellar-protocol/blob/v4.3.0/ecosystem/sep-0006.md SEP-06 Specification
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0006.md SEP-06 Specification
  * @see TransferServerService::withdraw()
  * @see WithdrawResponse
  */
@@ -34,6 +34,7 @@ class WithdrawRequest
      * @var string $type Type of withdrawal. Can be: crypto, bank_account, cash, mobile,
      * bill_payment or other custom values. This field may be necessary
      * for the anchor to determine what KYC information is necessary to collect.
+     * SEP-6 deprecates it in favor of funding_method (see $fundingMethod).
      */
     public string $type;
 
@@ -153,6 +154,12 @@ class WithdrawRequest
     public ?string $locationId = null;
 
     /**
+     * @var string|null $fundingMethod The method the user pays or gets paid with, such as SEPA or SWIFT.
+     * SEP-6 requires it. The /info response lists the values for each asset (see $fundingMethods of the asset).
+     */
+    public ?string $fundingMethod = null;
+
+    /**
      * @var array<string,string>|null  (optional) can be used to provide extra fields for the request.
      * E.g. required fields from the /info endpoint that are not covered by the standard parameters.
      */
@@ -169,6 +176,7 @@ class WithdrawRequest
      * @param string $type Type of withdrawal. Can be: crypto, bank_account, cash, mobile,
      * bill_payment or other custom values. This field may be necessary
      * for the anchor to determine what KYC information is necessary to collect.
+     * SEP-6 deprecates it in favor of funding_method (see $fundingMethod).
      * @param string|null $dest (deprecated) The account that the user wants to withdraw their funds to.
      * This can be a crypto account, a bank account number, IBAN, mobile number, or email address.
      * @param string|null $destExtra (deprecated, optional) Extra information to specify withdrawal location.
@@ -214,6 +222,8 @@ class WithdrawRequest
      * @param array<string,string>|null $extraFields (optional) can be used to provide extra fields for the request.
      * E.g. required fields from the /info endpoint that are not covered by the standard parameters.
      * @param string|null $jwt jwt previously received from the anchor via the SEP-10 authentication flow
+     * @param string|null $fundingMethod The method the user pays or gets paid with, such as SEPA or SWIFT.
+     * SEP-6 requires it. The /info response lists the values for each asset (see $fundingMethods of the asset).
      */
     public function __construct(
         string $assetCode,
@@ -234,7 +244,8 @@ class WithdrawRequest
         ?string $customerId = null,
         ?string $locationId = null,
         ?array $extraFields = null,
-        ?string $jwt = null)
+        ?string $jwt = null,
+        ?string $fundingMethod = null)
     {
         $this->assetCode = $assetCode;
         $this->type = $type;
@@ -255,6 +266,7 @@ class WithdrawRequest
         $this->locationId = $locationId;
         $this->extraFields = $extraFields;
         $this->jwt = $jwt;
+        $this->fundingMethod = $fundingMethod;
     }
 
 

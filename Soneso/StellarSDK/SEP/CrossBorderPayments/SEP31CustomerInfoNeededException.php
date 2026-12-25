@@ -23,8 +23,8 @@ use Exception;
  * 4. Retry POST /transactions with the updated IDs
  *
  * @package Soneso\StellarSDK\SEP\CrossBorderPayments
- * @see https://github.com/stellar/stellar-protocol/blob/v3.1.0/ecosystem/sep-0031.md#post-transactions
- * @see https://github.com/stellar/stellar-protocol/blob/v3.1.0/ecosystem/sep-0012.md
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0031.md#post-transactions
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0012.md
  * @see CrossBorderPaymentsService::postTransactions()
  */
 class SEP31CustomerInfoNeededException extends Exception

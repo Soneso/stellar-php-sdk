@@ -19,7 +19,7 @@ namespace Soneso\StellarSDK\Responses\Account;
  * @see AccountResponse For individual account entries
  * @since 1.0.0
  */
-class AccountsResponse extends \IteratorIterator
+class AccountsResponse extends \IteratorIterator implements \Countable
 {
 
     /**
