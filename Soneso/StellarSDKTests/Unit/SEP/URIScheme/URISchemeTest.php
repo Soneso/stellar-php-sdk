@@ -201,8 +201,7 @@ class URISchemeTest extends TestCase
 
         $uri = $uriScheme->generateSignTransactionURI(self::TEST_XDR);
 
-        $this->assertStringStartsWith('web+stellar:tx?', $uri);
-        $this->assertStringContainsString('xdr=', $uri);
+        $this->assertSame('web+stellar:tx?xdr=' . urlencode(self::TEST_XDR), $uri);
     }
 
     public function testGenerateSignTransactionURIWithAllParameters(): void

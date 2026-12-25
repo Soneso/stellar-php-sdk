@@ -13,7 +13,6 @@ use Soneso\StellarSDK\Soroban\Contract\ContractSpec;
 use Soneso\StellarSDK\Soroban\Contract\NativeUnionVal;
 use Soneso\StellarSDK\Xdr\XdrInt128Parts;
 use Soneso\StellarSDK\Xdr\XdrInt256Parts;
-use Soneso\StellarSDK\Xdr\XdrSCMapEntry;
 use Soneso\StellarSDK\Xdr\XdrSCSpecEntry;
 use Soneso\StellarSDK\Xdr\XdrSCSpecEntryKind;
 use Soneso\StellarSDK\Xdr\XdrSCSpecEventV0;
@@ -35,7 +34,6 @@ use Soneso\StellarSDK\Xdr\XdrSCSpecUDTErrorEnumV0;
 use Soneso\StellarSDK\Xdr\XdrSCSpecUDTStructFieldV0;
 use Soneso\StellarSDK\Xdr\XdrSCSpecUDTStructV0;
 use Soneso\StellarSDK\Xdr\XdrSCSpecUDTUnionCaseV0;
-use Soneso\StellarSDK\Xdr\XdrSCSpecUDTUnionCaseV0Kind;
 use Soneso\StellarSDK\Xdr\XdrSCSpecUDTUnionCaseTupleV0;
 use Soneso\StellarSDK\Xdr\XdrSCSpecUDTUnionCaseVoidV0;
 use Soneso\StellarSDK\Xdr\XdrSCSpecUDTUnionV0;
@@ -385,42 +383,36 @@ class ContractSpecTest extends TestCase
     public function testNativeToXdrSCValConvertsI128FromInt(): void
     {
         $spec = new ContractSpec([]);
-        $typeDef = new XdrSCSpecTypeDef(XdrSCSpecType::I128());
-
-        $result = $spec->nativeToXdrSCVal(1000, $typeDef);
-        $this->assertEquals(XdrSCValType::SCV_I128, $result->type->value);
-        $this->assertNotNull($result->i128);
+        foreach ([
+            2112 => '0000000a00000000000000000000000000000840',
+            -12345 => '0000000affffffffffffffffffffffffffffcfc7',
+        ] as $input => $hex) {
+            self::assertSame($hex, bin2hex($spec->nativeToXdrSCVal($input, XdrSCSpecTypeDef::I128())->encode()));
+        }
     }
 
     public function testNativeToXdrSCValConvertsU256FromInt(): void
     {
-        $spec = new ContractSpec([]);
-        $typeDef = new XdrSCSpecTypeDef(XdrSCSpecType::U256());
-
-        $result = $spec->nativeToXdrSCVal(1000, $typeDef);
-        $this->assertEquals(XdrSCValType::SCV_U256, $result->type->value);
-        $this->assertNotNull($result->u256);
+        $result = (new ContractSpec([]))->nativeToXdrSCVal(3112, XdrSCSpecTypeDef::U256());
+        self::assertSame('0000000b0000000000000000000000000000000000000000000000000000000000000c28', bin2hex($result->encode()));
     }
 
     public function testNativeToXdrSCValConvertsI256FromInt(): void
     {
         $spec = new ContractSpec([]);
-        $typeDef = new XdrSCSpecTypeDef(XdrSCSpecType::I256());
-
-        $result = $spec->nativeToXdrSCVal(1000, $typeDef);
-        $this->assertEquals(XdrSCValType::SCV_I256, $result->type->value);
-        $this->assertNotNull($result->i256);
+        foreach ([
+            3112 => '0000000c0000000000000000000000000000000000000000000000000000000000000c28',
+            -999999 => '0000000cfffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0bdc1',
+        ] as $input => $hex) {
+            self::assertSame($hex, bin2hex($spec->nativeToXdrSCVal($input, XdrSCSpecTypeDef::I256())->encode()));
+        }
     }
 
     public function testNativeToXdrSCValConvertsU128FromGMP(): void
     {
-        $spec = new ContractSpec([]);
-        $typeDef = new XdrSCSpecTypeDef(XdrSCSpecType::U128());
-
-        $gmp = gmp_init('1000000000000000000');
-        $result = $spec->nativeToXdrSCVal($gmp, $typeDef);
-        $this->assertEquals(XdrSCValType::SCV_U128, $result->type->value);
-        $this->assertNotNull($result->u128);
+        $gmp = gmp_init('123456789012345678901234567890');
+        $result = (new ContractSpec([]))->nativeToXdrSCVal($gmp, XdrSCSpecTypeDef::U128());
+        self::assertSame('00000009000000018ee90ff6c373e0ee4e3f0ad2', bin2hex($result->encode()));
     }
 
     public function testNativeToXdrSCValConvertsI128FromGMP(): void
@@ -452,6 +444,19 @@ class ContractSpecTest extends TestCase
         $result = $spec->nativeToXdrSCVal('-1000000000000000000', $typeDef);
         $this->assertEquals(XdrSCValType::SCV_I128, $result->type->value);
         $this->assertNotNull($result->i128);
+
+        $result = $spec->nativeToXdrSCVal('99999999999999999999999999999', $typeDef);
+        self::assertSame('0000000a00000001431e0fae6d7217ca9fffffff', bin2hex($result->encode()));
+    }
+
+    public function testNativeToXdrSCValConvertsU256FromString(): void
+    {
+        $value = '99999999999999999999999999999999999999999999999999999999999999999999999999';
+        $result = (new ContractSpec([]))->nativeToXdrSCVal($value, XdrSCSpecTypeDef::U256());
+        self::assertSame(
+            '0000000b003899162693736ac531a5a58f1fbb4b746504382ca7e3ffffffffffffffffff',
+            bin2hex($result->encode()),
+        );
     }
 
     public function testNativeToXdrSCValConvertsU128FromXdrUInt128Parts(): void
@@ -777,21 +782,21 @@ class ContractSpecTest extends TestCase
 
     public function testNativeToXdrSCValConvertsStructWithNumericFields(): void
     {
-        $fields = [
-            new XdrSCSpecUDTStructFieldV0('', '0', new XdrSCSpecTypeDef(XdrSCSpecType::U32())),
-            new XdrSCSpecUDTStructFieldV0('', '1', new XdrSCSpecTypeDef(XdrSCSpecType::U32())),
-        ];
-        $struct = $this->createStruct('Tuple', $fields);
-        $entries = [$this->createStructEntry($struct)];
-        $spec = new ContractSpec($entries);
-
         $udtType = new XdrSCSpecTypeUDT('Tuple');
         $typeDef = new XdrSCSpecTypeDef(XdrSCSpecType::UDT());
         $typeDef->udt = $udtType;
 
-        $result = $spec->nativeToXdrSCVal([10, 20], $typeDef);
-        $this->assertEquals(XdrSCValType::SCV_VEC, $result->type->value);
-        $this->assertCount(2, $result->vec);
+        foreach ([['0', '1'], ['1', '2']] as [$first, $second]) {
+            $struct = $this->createStruct('Tuple', [
+                new XdrSCSpecUDTStructFieldV0('', $first, new XdrSCSpecTypeDef(XdrSCSpecType::U32())),
+                new XdrSCSpecUDTStructFieldV0('', $second, new XdrSCSpecTypeDef(XdrSCSpecType::U32())),
+            ]);
+            $spec = new ContractSpec([$this->createStructEntry($struct)]);
+
+            $result = $spec->nativeToXdrSCVal([10, 20], $typeDef);
+            $this->assertEquals(XdrSCValType::SCV_VEC, $result->type->value);
+            $this->assertSame([10, 20], array_map(static fn(XdrSCVal $value) => $value->u32, $result->vec));
+        }
     }
 
     public function testNativeToXdrSCValConvertsUnionVoidCase(): void
@@ -817,7 +822,11 @@ class ContractSpecTest extends TestCase
     public function testNativeToXdrSCValConvertsUnionTupleCase(): void
     {
         $cases = [
-            $this->createUnionTupleCase('Some', [new XdrSCSpecTypeDef(XdrSCSpecType::U32())]),
+            $this->createUnionVoidCase('None'),
+            $this->createUnionTupleCase('Some', [
+                new XdrSCSpecTypeDef(XdrSCSpecType::U32()),
+                new XdrSCSpecTypeDef(XdrSCSpecType::STRING()),
+            ]),
         ];
         $union = $this->createUnion('Option', $cases);
         $entries = [$this->createUnionEntry($union)];
@@ -827,12 +836,13 @@ class ContractSpecTest extends TestCase
         $typeDef = new XdrSCSpecTypeDef(XdrSCSpecType::UDT());
         $typeDef->udt = $udtType;
 
-        $nativeUnion = new NativeUnionVal('Some', [42]);
+        $nativeUnion = new NativeUnionVal('Some', [42, 'hello']);
         $result = $spec->nativeToXdrSCVal($nativeUnion, $typeDef);
         $this->assertEquals(XdrSCValType::SCV_VEC, $result->type->value);
-        $this->assertCount(2, $result->vec);
+        $this->assertCount(3, $result->vec);
         $this->assertEquals('Some', $result->vec[0]->sym);
         $this->assertEquals(42, $result->vec[1]->u32);
+        $this->assertEquals('hello', $result->vec[2]->str);
     }
 
     /** @dataProvider invalid32Values */
@@ -1231,17 +1241,11 @@ class ContractSpecTest extends TestCase
 
     private function createUnionVoidCase(string $name): XdrSCSpecUDTUnionCaseV0
     {
-        $voidCase = new XdrSCSpecUDTUnionCaseVoidV0('', $name);
-        $case = new XdrSCSpecUDTUnionCaseV0(new XdrSCSpecUDTUnionCaseV0Kind(XdrSCSpecUDTUnionCaseV0Kind::SC_SPEC_UDT_UNION_CASE_VOID_V0));
-        $case->voidCase = $voidCase;
-        return $case;
+        return XdrSCSpecUDTUnionCaseV0::forVoidCase(new XdrSCSpecUDTUnionCaseVoidV0('', $name));
     }
 
     private function createUnionTupleCase(string $name, array $types): XdrSCSpecUDTUnionCaseV0
     {
-        $tupleCase = new XdrSCSpecUDTUnionCaseTupleV0('', $name, $types);
-        $case = new XdrSCSpecUDTUnionCaseV0(new XdrSCSpecUDTUnionCaseV0Kind(XdrSCSpecUDTUnionCaseV0Kind::SC_SPEC_UDT_UNION_CASE_TUPLE_V0));
-        $case->tupleCase = $tupleCase;
-        return $case;
+        return XdrSCSpecUDTUnionCaseV0::forTupleCase(new XdrSCSpecUDTUnionCaseTupleV0('', $name, $types));
     }
 }

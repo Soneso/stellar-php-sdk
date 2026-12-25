@@ -6,7 +6,6 @@
 
 namespace Soneso\StellarSDKTests\Unit\Crypto;
 
-use Exception;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -72,6 +71,13 @@ class KeyPairTest extends TestCase
         // Should not have private key when created from account ID
         assertNull($keyPair->getSecretSeed());
         assertNull($keyPair->getPrivateKey());
+    }
+
+    public function testFromAccountIdRejectsInvalidChecksum()
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('invalid checksum in encoded data');
+        KeyPair::fromAccountId('GBEJWZEYDCJIKBW7PZKIJPRHD6WSPNETCEDV5UWRLDBLKXA7QT2DTLVF');
     }
 
     public function testFromAccountIdWithMuxedAccount()

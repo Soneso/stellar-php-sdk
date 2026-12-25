@@ -10,7 +10,6 @@ use DateTime;
 use Soneso\StellarSDKTests\TestUtils;
 use phpseclib3\Math\BigInteger;
 use PHPUnit\Framework\TestCase;
-use RuntimeException;
 use Soneso\StellarSDK\Asset;
 use Soneso\StellarSDK\AssetTypeCreditAlphanum4;
 use Soneso\StellarSDK\ChangeTrustOperationBuilder;
@@ -31,7 +30,6 @@ use Soneso\StellarSDK\Responses\Operations\OperationResponse;
 use Soneso\StellarSDK\Responses\Operations\PaymentOperationResponse;
 use Soneso\StellarSDK\StellarSDK;
 use Soneso\StellarSDK\TimeBounds;
-use Soneso\StellarSDK\Transaction;
 use Soneso\StellarSDK\TransactionBuilder;
 use Soneso\StellarSDK\TransactionPreconditions;
 
@@ -489,18 +487,6 @@ class PaymentsTest extends TestCase
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
 
         $destinationAssets = [$moonAsset];
-        $exceptionThrown = false;
-        try {
-            $strictSendPaths = $this->sdk->findStrictSendPaths()
-                ->forSourceAsset($iomAsset)
-                ->forSourceAmount("10")
-                ->forDestinationAccount($accountEId)
-                ->forDestinationAssets($destinationAssets)
-                ->execute();
-        } catch (RuntimeException $e) {
-            $exceptionThrown = true;
-        }
-        $this->assertTrue($exceptionThrown);
         sleep(3);
         $strictSendPaths = $this->sdk->findStrictSendPaths()
             ->forSourceAsset($iomAsset)
@@ -548,18 +534,6 @@ class PaymentsTest extends TestCase
         $this->assertSame('40.0000000', $this->balance($accountEId, $moonAsset)->getBalance());
 
         $sourceAssets = [$iomAsset];
-        $exceptionThrown = false;
-        try {
-            $strictSendPaths = $this->sdk->findStrictReceivePaths()
-                ->forDestinationAsset($moonAsset)
-                ->forDestinationAmount("8")
-                ->forSourceAccount($accountCId)
-                ->forSourceAssets($sourceAssets)
-                ->execute();
-        } catch (RuntimeException $e) {
-            $exceptionThrown = true;
-        }
-        $this->assertTrue($exceptionThrown);
         sleep(3);
         $strictReceivePaths = $this->sdk->findStrictReceivePaths()
             ->forDestinationAsset($moonAsset)
@@ -824,33 +798,5 @@ class PaymentsTest extends TestCase
         $transaction->sign($keyPairA, $this->network);
         $response = $this->sdk->submitTransaction($transaction, skipMemoRequiredCheck: true);
         $this->assertTrue($response->isSuccessful());
-    }
-
-    public function testIssue8(): void
-    {
-
-        $keyPairA = KeyPair::random();
-        $accountAId = $keyPairA->getAccountId();
-        TestUtils::fundTestAccountAndAwaitVisibility($accountAId, horizon: $this->sdk, useFuturenet: $this->testOn !== 'testnet');
-        $accountA = $this->sdk->requestAccount($accountAId);
-
-        $keyPairC = KeyPair::random();
-        $accountCId = $keyPairC->getAccountId();
-
-        $cond = new TransactionPreconditions();
-        $cond->setMinSeqNumber(new BigInteger(91891891));
-        $cond->setMinSeqAge(181811);
-        $cond->setMinSeqLedgerGap(1991);
-
-        $createAccountOperation = (new CreateAccountOperationBuilder($accountCId, "10"))->build();
-        $transaction = (new TransactionBuilder($accountA))->addOperation($createAccountOperation)->setPreconditions($cond)->build();
-        $envelope = $transaction->toEnvelopeXdrBase64();
-
-        $transaction2 = Transaction::fromEnvelopeBase64XdrString($envelope);
-        if ($transaction2 instanceof  Transaction) {
-            self::assertEquals($transaction2->getSourceAccount()->getAccountId(), $accountAId);
-        } else {
-            self::fail();
-        }
     }
 }

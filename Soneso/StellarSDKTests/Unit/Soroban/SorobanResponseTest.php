@@ -8,7 +8,10 @@ namespace Soneso\StellarSDKTests\Unit\Soroban;
 
 use PHPUnit\Framework\TestCase;
 use Soneso\StellarSDK\Xdr\XdrContractDataDurability;
+use Soneso\StellarSDK\Xdr\XdrContractEvent;
+use Soneso\StellarSDK\Xdr\XdrDiagnosticEvent;
 use Soneso\StellarSDK\Xdr\XdrLedgerEntryType;
+use Soneso\StellarSDK\Xdr\XdrTransactionEvent;
 use Soneso\StellarSDK\Soroban\Responses\EventInfo;
 use Soneso\StellarSDK\Soroban\Responses\GetEventsResponse;
 use Soneso\StellarSDK\Soroban\Responses\GetFeeStatsResponse;
@@ -144,29 +147,31 @@ class SorobanResponseTest extends TestCase
 
     public function testGetTransactionResponseWithEvents(): void
     {
-        $json = [
-            'jsonrpc' => '2.0',
-            'id' => 1,
-            'result' => [
-                'status' => 'SUCCESS',
-                'latestLedger' => 1000,
-                'latestLedgerCloseTime' => '1234567890',
-                'oldestLedger' => 500,
-                'oldestLedgerCloseTime' => '1234567800',
-                'events' => [
-                    'transactionEventsXdr' => ['event1', 'event2'],
-                    'contractEventsXdr' => [['contractEvent1']]
-                ],
-                'diagnosticEventsXdr' => ['diagnostic1', 'diagnostic2']
-            ]
-        ];
+        $json = json_decode(
+            file_get_contents(__DIR__ . '/fixtures/get-transaction-with-events-response.json'),
+            true,
+            512,
+            JSON_THROW_ON_ERROR,
+        );
 
         $response = GetTransactionResponse::fromJson($json);
 
-        $this->assertInstanceOf(TransactionEvents::class, $response->getEvents());
-        $this->assertIsArray($response->getDiagnosticEventsXdr());
-        $this->assertCount(2, $response->getDiagnosticEventsXdr());
-        $this->assertEquals('diagnostic1', $response->getDiagnosticEventsXdr()[0]);
+        $diagnosticEventsXdr = $response->getDiagnosticEventsXdr();
+        $this->assertSame($json['result']['diagnosticEventsXdr'], $diagnosticEventsXdr);
+        foreach ($diagnosticEventsXdr as $eventXdr) {
+            $this->assertSame($eventXdr, XdrDiagnosticEvent::fromBase64Xdr($eventXdr)->toBase64Xdr());
+        }
+
+        $events = $response->getEvents();
+        $this->assertInstanceOf(TransactionEvents::class, $events);
+        $this->assertSame($json['result']['events']['transactionEventsXdr'], $events->transactionEventsXdr);
+        foreach ($events->transactionEventsXdr as $eventXdr) {
+            $this->assertSame($eventXdr, XdrTransactionEvent::fromBase64Xdr($eventXdr)->toBase64Xdr());
+        }
+        $this->assertSame($json['result']['events']['contractEventsXdr'], $events->contractEventsXdr);
+        foreach (array_merge(...$events->contractEventsXdr) as $eventXdr) {
+            $this->assertSame($eventXdr, XdrContractEvent::fromBase64Xdr($eventXdr)->toBase64Xdr());
+        }
     }
 
     public function testGetTransactionResponseSetters(): void

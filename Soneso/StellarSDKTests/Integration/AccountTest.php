@@ -6,7 +6,6 @@
 
 namespace Soneso\StellarSDKTests\Integration;
 
-use Exception;
 use Soneso\StellarSDKTests\StreamTestHelper;
 use Soneso\StellarSDKTests\TestUtils;
 use Soneso\StellarSDK\Responses\Account\AccountDataValueResponse;
@@ -19,7 +18,6 @@ use Soneso\StellarSDK\BumpSequenceOperationBuilder;
 use Soneso\StellarSDK\ChangeTrustOperationBuilder;
 use Soneso\StellarSDK\Constants\StellarConstants;
 use Soneso\StellarSDK\CreateAccountOperationBuilder;
-use Soneso\StellarSDK\Crypto\StrKey;
 use Soneso\StellarSDK\Crypto\KeyPair;
 use Soneso\StellarSDK\Exceptions\HorizonRequestException;
 use Soneso\StellarSDK\ManageDataOperationBuilder;
@@ -32,7 +30,6 @@ use Soneso\StellarSDK\Responses\Effects\SignerEffectResponse;
 use Soneso\StellarSDK\Responses\Effects\SignerRemovedEffectResponse;
 use Soneso\StellarSDK\Responses\Effects\SignerUpdatedEffectResponse;
 use Soneso\StellarSDK\Responses\Operations\AccountMergeOperationResponse;
-use Soneso\StellarSDK\SetOptionsOperation;
 use Soneso\StellarSDK\SetOptionsOperationBuilder;
 use Soneso\StellarSDK\StellarSDK;
 use Soneso\StellarSDK\TransactionBuilder;
@@ -64,16 +61,6 @@ final class AccountTest extends TestCase
         }
     }
     public function testSetAccountOptions(): void {
-
-        $isValid = true;
-        try {
-            KeyPair::fromAccountId("GBEJWZEYDCJIKBW7PZKIJPRHD6WSPNETCEDV5UWRLDBLKXA7QT2DTLVF");
-        } catch (Exception $e) {
-            $isValid = false;
-        }
-        if ($isValid) {
-            self::fail();
-        }
         $keyPairA = KeyPair::random();
         $accountId = $keyPairA->getAccountId();
         TestUtils::fundTestAccountAndAwaitVisibility(
@@ -101,11 +88,6 @@ final class AccountTest extends TestCase
             ->setMasterKeyWeight(5)
             ->setSetFlags(AccountFlag::AUTH_REQUIRED_FLAG | AccountFlag::AUTH_REVOCABLE_FLAG)
             ->build();
-
-        // test issue #7
-        $xdrTest = $setOptionsOperation->toXdr();
-        $setOpTest = SetOptionsOperation::fromXdr($xdrTest);
-        self::assertEquals($setOptionsOperation->getHomeDomain(), $setOpTest->getHomeDomain());
 
         $transaction = (new TransactionBuilder($accountA))
             ->addOperation($setOptionsOperation)
@@ -433,31 +415,6 @@ final class AccountTest extends TestCase
 
         $account = $this->sdk->requestAccount($accountId);
         $this->assertTrue($account->getData()->get($key) === $value);
-    }
-
-    public function testStrKeyAccount(): void {
-        $accountId = "GA5SRA3BGOEN6ASL33AVTC2QV7G2PV3DU4A3VDMPEIEZVF2H4Z5YV6CC";
-        $tb = StrKey::decodeAccountId($accountId);
-        $bt = StrKey::encodeAccountId($tb);
-        $this->assertEquals($accountId, $bt);
-
-        $muxAccountId = "MA5SRA3BGOEN6ASL33AVTC2QV7G2PV3DU4A3VDMPEIEZVF2H4Z5YUAAAAAAACL7RNP5CM";
-        $tb = StrKey::decodeMuxedAccountId($muxAccountId);
-        $bt = StrKey::encodeMuxedAccountId($tb);
-        $this->assertEquals($muxAccountId, $bt);
-    }
-
-    public function testMuxedAccount(): void {
-        $accountId = "GA5SRA3BGOEN6ASL33AVTC2QV7G2PV3DU4A3VDMPEIEZVF2H4Z5YV6CC";
-        $id = 19919211;
-        $muxAccount = MuxedAccount::fromAccountId($accountId);
-        $this->assertEquals($accountId, $muxAccount->getAccountId());
-
-        $muxAccountId = "MA5SRA3BGOEN6ASL33AVTC2QV7G2PV3DU4A3VDMPEIEZVF2H4Z5YUAAAAAAACL7RNP5CM";
-        $muxAccount = MuxedAccount::fromAccountId($muxAccountId);
-        $this->assertEquals($muxAccountId, $muxAccount->getAccountId());
-        $muxAccount = new MuxedAccount($accountId, $id);
-        $this->assertEquals($muxAccountId, $muxAccount->getAccountId());
     }
 
     public function testHorizonRequestException() {

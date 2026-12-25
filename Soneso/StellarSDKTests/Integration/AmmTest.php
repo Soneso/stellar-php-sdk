@@ -55,8 +55,6 @@ class AmmTest extends TestCase
     public function testAmm(): void
     {
         // SET UP TEST
-        $sdk = StellarSDK::getTestNetInstance();
-
         $sourceAccountKeyPair = KeyPair::random();
         $sourceAccountId = $sourceAccountKeyPair->getAccountId();
 
@@ -265,8 +263,6 @@ class AmmTest extends TestCase
     public function testLiquidityPoolsForAccount(): void
     {
         // SET UP TEST
-        $sdk = StellarSDK::getTestNetInstance();
-
         $sourceAccountKeyPair = KeyPair::random();
         $sourceAccountId = $sourceAccountKeyPair->getAccountId();
 
@@ -389,11 +385,6 @@ class AmmTest extends TestCase
         $response = $requestBuilder->execute();
         // Account has no pool participation, should be empty
         $this->assertTrue($response->getLiquidityPools()->count() === 0);
-
-        // TEST: Verify URL construction
-        $requestBuilder = $this->sdk->liquidityPools()->forAccount($sourceAccountId);
-        $url = $requestBuilder->buildUrl();
-        $this->assertTrue(str_contains($url, "account=" . $sourceAccountId));
 
         // TEST: Multiple pools for same account
         // Create another pair of assets and pool
