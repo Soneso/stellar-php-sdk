@@ -40,6 +40,10 @@ jobs:
         id: composer-cache
         run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
 
+      # The cache key needs composer.lock, which this library ignores in Git.
+      - name: Resolve Composer dependencies
+        run: composer update --no-install --no-progress
+
       - name: Cache Composer dependencies
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
