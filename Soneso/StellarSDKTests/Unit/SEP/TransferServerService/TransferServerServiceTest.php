@@ -24,6 +24,7 @@ use Soneso\StellarSDK\SEP\TransferServerService\DepositAsset;
 use Soneso\StellarSDK\SEP\TransferServerService\DepositExchangeAsset;
 use Soneso\StellarSDK\SEP\TransferServerService\DepositExchangeRequest;
 use Soneso\StellarSDK\SEP\TransferServerService\DepositRequest;
+use Soneso\StellarSDK\SEP\TransferServerService\DepositResponse;
 use Soneso\StellarSDK\SEP\TransferServerService\FeeRequest;
 use Soneso\StellarSDK\SEP\TransferServerService\PatchTransactionRequest;
 use Soneso\StellarSDK\SEP\TransferServerService\TransferServerService;
@@ -340,6 +341,15 @@ class TransferServerServiceTest extends TestCase
         $transferService->fee(new FeeRequest(
             operation: "deposit", assetCode: "ETH", amount: 1.0, type: "0", jwt: $this->jwtToken));
         $this->assertSame("0", $capturedType);
+    }
+
+    public function testDepositResponseWithOnlyIdDefaultsMissingFieldsToNull(): void
+    {
+        $response = DepositResponse::fromJson(['id' => 'tx1']);
+
+        $this->assertNull($response->how);
+        $this->assertNull($response->eta);
+        $this->assertNull($response->instructions);
     }
 
     public function testDepositBankPayment(): void
