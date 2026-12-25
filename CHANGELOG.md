@@ -10,6 +10,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - PHP's `count()` works with the collections of the SDK, such as the operations of a Horizon response or the topics of an event filter. `count($operations)` gives the same number as `$operations->count()`.
 - `getLiquidityPoolId()` on `LiquidityPoolDepositOperation` and `LiquidityPoolWithdrawOperation` returns the ID of the pool.
+- The contract client (`SorobanClient`, `AssembledTransaction`, `SACClient`) has an exception class for each of five cases that an app handles differently:
+  - `SorobanTransactionPendingException`: the wait ended before the outcome was known. It holds the transaction hash.
+  - `SorobanSendTransactionException`: the RPC server did not accept the transaction. It holds the response.
+  - `SorobanTransactionFailedException`: the transaction failed on the network. It holds the response.
+  - `SorobanRestoreRequiredException`: the call needs archived state that has to be restored first.
+  - `SorobanSignaturesRequiredException`: signatures of other accounts are missing.
+
+  All five extend `Exception` and keep the messages of 1.20.0, so `catch (Exception $e)` still catches them. `signAndSend()` still returns the response of a failed transaction.
 
 ### Changed
 - The SDK works without the bcmath extension, and its `composer.json` does not require `ext-bcmath`. In 1.20.0, it did, so an app that calls bcmath functions itself has to name the extension in its own `composer.json`.
