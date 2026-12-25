@@ -95,7 +95,7 @@ class XdrAssetAlphaNum12Base {
                 'AssetCode12 must not exceed 12 bytes; got ' . $len
             );
         }
-        $assetCode = str_pad($decoded, 12, "\x00", STR_PAD_RIGHT);
+        $assetCode = rtrim($decoded, "\x00");
         if (!array_key_exists('issuer', $value)) {
             throw new InvalidArgumentException(
                 'Missing required field issuer for XdrAssetAlphaNum12Base'

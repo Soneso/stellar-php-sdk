@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- An asset code read from XDR-JSON has no zero bytes at the end, so `getCode() === 'USD'` is true, as for base64 XDR. In 1.20.0, a code that does not have exactly 4 or 12 characters ended with zero bytes, such as `"USD\0"`. The same holds for `AllowTrustOperation::getAssetCode()`.
+
 ## [1.20.0] - 2026-12-10
 
 ### Added

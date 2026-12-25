@@ -8,6 +8,7 @@ namespace Soneso\StellarSDKTests\Unit\Core;
 
 use Exception;
 use phpseclib3\Math\BigInteger;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Soneso\StellarSDK\Asset;
@@ -18,11 +19,13 @@ use Soneso\StellarSDK\AssetTypePoolShare;
 use Soneso\StellarSDK\ChangeTrustOperation;
 use Soneso\StellarSDK\Crypto\StrKey;
 use Soneso\StellarSDK\Network;
+use Soneso\StellarSDK\Xdr\XdrAsset;
 use Soneso\StellarSDK\Xdr\XdrAssetType;
 use Soneso\StellarSDK\Xdr\XdrBuffer;
 use Soneso\StellarSDK\Xdr\XdrChangeTrustAsset;
 use Soneso\StellarSDK\Xdr\XdrChangeTrustOperation;
 use Soneso\StellarSDK\Xdr\XdrLiquidityPoolParameters;
+use Soneso\StellarSDK\Xdr\XdrTrustlineAsset;
 use function PHPUnit\Framework\assertEquals;
 use function PHPUnit\Framework\assertNotNull;
 use function PHPUnit\Framework\assertNull;
@@ -365,5 +368,69 @@ class AssetTest extends TestCase
         $this->expectExceptionMessageMatches('/^' . preg_quote('A liquidity pool share has no Stellar Asset Contract; '
             . 'getContractId() takes the native asset or an issued asset', '/') . '\z/');
         $poolShare->getContractId(Network::testnet());
+    }
+
+    public static function assetCodeJsonProvider(): array
+    {
+        return [
+            'USD' => ['USD'],
+            'USDC' => ['USDC'],
+            'BANANA' => ['BANANA'],
+            '12-char' => ['ABCDEFGHIJKL'],
+        ];
+    }
+
+    #[DataProvider('assetCodeJsonProvider')]
+    public function testAssetFromXdrJsonMatchesBase64AndCreated(string $code): void
+    {
+        $created = Asset::createNonNativeAsset($code, self::POOL_X);
+        $xdr = $created->toXdr();
+        $base64 = $xdr->toBase64Xdr();
+
+        $fromJsonXdr = XdrAsset::fromJson($xdr->toJson());
+        $fromJson = Asset::fromXdr($fromJsonXdr);
+        $fromBase64 = Asset::fromXdr(XdrAsset::fromBase64Xdr($base64));
+
+        $this->assertInstanceOf($created::class, $fromJson);
+        $this->assertSame($code, $fromJson->getCode());
+        $this->assertSame($fromBase64->getCode(), $fromJson->getCode());
+        $this->assertSame($created->getIssuer(), $fromJson->getIssuer());
+        $this->assertSame($base64, $fromJsonXdr->toBase64Xdr());
+    }
+
+    public function testAssetFromJsonStripsEscapedTrailingNulls(): void
+    {
+        $json12 = '{"credit_alphanum12":{"asset_code":"ABCD\\\\0","issuer":"' . self::POOL_X . '"}}';
+        $decoded12 = XdrAsset::fromJson($json12);
+        $this->assertSame(XdrAssetType::ASSET_TYPE_CREDIT_ALPHANUM12, $decoded12->getType()->getValue());
+        $this->assertSame('ABCD', $decoded12->getAlphaNum12()->getAssetCode());
+        $this->assertSame($json12, $decoded12->toJson());
+
+        $json4 = '{"credit_alphanum4":{"asset_code":"USD\\\\0","issuer":"' . self::POOL_X . '"}}';
+        $decoded4 = Asset::fromXdr(XdrAsset::fromJson($json4));
+        $this->assertInstanceOf(AssetTypeCreditAlphanum4::class, $decoded4);
+        $this->assertSame('USD', $decoded4->getCode());
+    }
+
+    public function testChangeTrustAssetFromJsonStripsTrailingNulls(): void
+    {
+        $xdr = Asset::createNonNativeAsset('USD', self::POOL_X)->toXdrChangeTrustAsset();
+        $fromJsonXdr = XdrChangeTrustAsset::fromJson($xdr->toJson());
+        $asset = Asset::fromXdrChangeTrustAsset($fromJsonXdr);
+
+        $this->assertInstanceOf(AssetTypeCreditAlphanum4::class, $asset);
+        $this->assertSame('USD', $asset->getCode());
+        $this->assertSame($xdr->toBase64Xdr(), $fromJsonXdr->toBase64Xdr());
+    }
+
+    public function testTrustlineAssetFromJsonStripsTrailingNulls(): void
+    {
+        $xdr = Asset::createNonNativeAsset('BANANA', self::POOL_X)->toXdrTrustlineAsset();
+        $fromJsonXdr = XdrTrustlineAsset::fromJson($xdr->toJson());
+        $asset = Asset::fromXdrTrustlineAsset($fromJsonXdr);
+
+        $this->assertInstanceOf(AssetTypeCreditAlphanum12::class, $asset);
+        $this->assertSame('BANANA', $asset->getCode());
+        $this->assertSame($xdr->toBase64Xdr(), $fromJsonXdr->toBase64Xdr());
     }
 }

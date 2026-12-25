@@ -589,18 +589,17 @@ class SpecAnchorTest extends TestCase
           }
         }
         JSON;
-        // Round-trip via fromJson must reproduce the same instance.
+        // Round-trip via fromJson strips trailing NULs in memory and re-encodes
+        // to the same 4-byte padded XDR.
         $decoded = XdrAsset::fromJson($expected);
         $this->assertNotNull($decoded->alphaNum4);
-        // Per SEP-0051 §AssetCode4, decoding "ABC" must restore the trailing
-        // zero byte to fill four bytes.
-        $this->assertSame("ABC\x00", $decoded->alphaNum4->assetCode);
+        $this->assertSame('ABC', $decoded->alphaNum4->assetCode);
         $this->assertSame($asset->toBase64Xdr(), $decoded->toBase64Xdr());
     }
 
     public function testAssetCode12FiveByteFromJsonAnchor(): void
     {
-        // SEP-0051 line 789: AssetCode12 "ABCDE" -> bytes "ABCDE\0..\0" (12 total).
+        // SEP-0051 line 789: AssetCode12 "ABCDE" stores "ABCDE" and encodes to 12 bytes.
         $specJson = <<<'JSON'
         {
           "credit_alphanum12": {
@@ -611,17 +610,14 @@ class SpecAnchorTest extends TestCase
         JSON;
         $decoded = XdrAsset::fromJson($specJson);
         $this->assertNotNull($decoded->alphaNum12);
-        $this->assertSame(
-            "ABCDE\x00\x00\x00\x00\x00\x00\x00",
-            $decoded->alphaNum12->assetCode
-        );
+        $this->assertSame('ABCDE', $decoded->alphaNum12->assetCode);
+        $this->assertSame("ABCDE\x00\x00\x00\x00\x00\x00\x00", substr($decoded->encode(), 4, 12));
     }
 
     public function testAssetCode12ThreeByteWithPaddingFromJsonAnchor(): void
     {
-        // SEP-0051 line 808-810: AssetCode12 "ABC\\0\\0" (5-character padded
-        // form) -> bytes "ABC\0\0\0\0\0\0\0\0\0" (12 total). The escape ladder
-        // converts JSON "\\0" -> "\0" -> single nul byte.
+        // SEP-0051 line 808-810: AssetCode12 "ABC\\0\\0" strips trailing NULs
+        // in memory and encodes to 12 zero-padded bytes.
         $specJson = <<<'JSON'
         {
           "credit_alphanum12": {
@@ -632,10 +628,8 @@ class SpecAnchorTest extends TestCase
         JSON;
         $decoded = XdrAsset::fromJson($specJson);
         $this->assertNotNull($decoded->alphaNum12);
-        $this->assertSame(
-            "ABC\x00\x00\x00\x00\x00\x00\x00\x00\x00",
-            $decoded->alphaNum12->assetCode
-        );
+        $this->assertSame('ABC', $decoded->alphaNum12->assetCode);
+        $this->assertSame("ABC\x00\x00\x00\x00\x00\x00\x00\x00\x00", substr($decoded->encode(), 4, 12));
     }
 
     public function testFullTransactionEnvelopeFromJsonAnchor(): void
