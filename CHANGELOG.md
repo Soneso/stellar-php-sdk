@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - SEP-6: `$how`, `$eta` and `$instructions` of a `DepositResponse` are null if the anchor leaves them out. In 1.20.0, reading such a property threw an `Error`.
 - SEP-6: an anchor can refuse a deposit or withdrawal, with or without exchange, because the user has to log in, because customer data is missing, or because that data is pending or denied. The SDK throws `AuthenticationRequiredException`, `CustomerInformationNeededException` or `CustomerInformationStatusException`. In 1.20.0, all three cases threw Guzzle's `ClientException` with the default HTTP client. If your code handles them in a catch block for `ClientException` or `GuzzleException`, it has to catch the three exceptions, because they extend `Exception`.
 - An asset code read from XDR-JSON has no zero bytes at the end, so `getCode() === 'USD'` is true, as for base64 XDR. In 1.20.0, a code that does not have exactly 4 or 12 characters ended with zero bytes, such as `"USD\0"`. The same holds for `AllowTrustOperation::getAssetCode()`.
+- If you call `simulate()` on a contract call that the SDK has already simulated, the fee is the one from `MethodOptions` plus the resource fee of the new simulation. In 1.20.0, the new resource fee was added to the previous one, so the transaction offered a higher fee than it needed.
 
 ## [1.20.0] - 2026-12-10
 

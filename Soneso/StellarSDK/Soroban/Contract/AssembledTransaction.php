@@ -374,17 +374,20 @@ class AssembledTransaction
      * Simulates the transaction and updates it with the simulation results
      *
      * Calls the Soroban RPC simulateTransaction method to get resource fees and footprint data.
-     * The simulation results are applied to the transaction, including soroban transaction data,
-     * resource fees, and authorization entries.
+     * The results are applied to the transaction: Soroban transaction data, authorization entries
+     * and the fee, which becomes the inclusion fee plus the response's minResourceFee. The inclusion
+     * fee is the current fee less the resource fee of the attached Soroban data if the fee covers it.
+     * A repeated call therefore replaces the previous resource fee, and a fee set with
+     * Transaction::setFee() counts as the total.
      *
      * When restore is enabled and the response carries a restore preamble, a restore transaction is
      * signed and sent with the source account keypair of the client options. After its success the
      * transaction is rebuilt on the current sequence number of its own source account, with its
      * operations, memo, preconditions, inclusion fee and Soroban data, and simulated again with the
-     * same restore decision. When the transaction carries Soroban data, the inclusion fee is the fee
-     * less the data's resource fee if the fee covers it, the rebuilt data has a resource fee of zero,
-     * and the rebuilt transaction has no auth entries. A failed automatic restore stops
-     * re-simulation and exposes the restore response through SorobanTransactionFailedException.
+     * same restore decision. When the transaction carries Soroban data, the rebuilt data has a
+     * resource fee of zero and the rebuilt transaction has no auth entries. A failed automatic
+     * restore stops re-simulation and exposes the restore response through
+     * SorobanTransactionFailedException.
      *
      * Invocation simulation failures are retained in simulationResponse until getSimulationData(),
      * isReadCall() or sign() without force validates them. Automatic restore simulation failures
@@ -442,6 +445,8 @@ class AssembledTransaction
             );
         }
         if ($this->simulationResponse->transactionData !== null) { //success
+            // The inclusion fee depends on the resource fee of the data replaced below.
+            $this->tx->setFee(self::inclusionFee($this->tx));
             $this->tx->setSorobanTransactionData($this->simulationResponse->transactionData);
             $this->tx->addResourceFee($this->simulationResponse->minResourceFee);
             $this->tx->setSorobanAuth($this->simulationResponse->getSorobanAuth());
@@ -1037,7 +1042,7 @@ class AssembledTransaction
         $restoreOp = (new RestoreFootprintOperationBuilder())->build();
         $sourceAccount = $restoreTx->getSourceAccount();
         $restoreTx->raw = (new TransactionBuilder(sourceAccount: $sourceAccount))->addOperation($restoreOp)
-            ->setMaxOperationFee($fee)
+            ->setMaxOperationFee($options->methodOptions->fee + $fee)
             ->setTimeBounds(new TimeBounds((new DateTime())->modify("- " . NetworkConstants::DEFAULT_TIME_BOUNDS_OFFSET_SECONDS . " seconds"),
                 (new DateTime())->modify("+ " . $restoreTx->options->methodOptions->timeoutInSeconds ." seconds")));
         $restoreTx->tx = $restoreTx->raw->build();
@@ -1131,10 +1136,9 @@ class AssembledTransaction
      * Returns a copy of the transaction on the current sequence number of its source account
      *
      * The copy keeps the source with its muxed id, the memo and the preconditions, and holds copies
-     * of the operations. Without Soroban data the copy's fee is the fee. With Soroban data the copy
-     * holds a copy of the data with a resource fee of zero, its fee is the fee less the data's
-     * resource fee when the fee covers it and the fee otherwise, and its invoke host function
-     * operations have no auth entries.
+     * of the operations. Its fee is the inclusion fee. With Soroban data it holds a copy of the
+     * data with a resource fee of zero, and its invoke host function operations have no auth
+     * entries.
      *
      * @param Transaction $transaction The transaction to copy
      * @return Transaction The copy on the next sequence number of its source account
@@ -1144,12 +1148,9 @@ class AssembledTransaction
     private function rebuiltOnCurrentSequence(Transaction $transaction): Transaction {
         $source = $transaction->getSourceAccount();
         $account = $this->getSourceAccount($source->getEd25519AccountId());
-        $fee = $transaction->getFee();
+        $fee = self::inclusionFee($transaction);
         $data = $transaction->getSorobanTransactionData();
         if ($data !== null) {
-            if ($fee >= $data->resourceFee) {
-                $fee -= $data->resourceFee;
-            }
             $data = XdrSorobanTransactionData::fromBase64Xdr($data->toBase64Xdr());
             $data->setResourceFee(0);
         }
@@ -1161,6 +1162,22 @@ class AssembledTransaction
             $rebuilt->setSorobanAuth([]);
         }
         return $rebuilt;
+    }
+
+    /**
+     * Returns the transaction's inclusion fee by subtracting the resource fee of its attached
+     * Soroban data when the fee covers it.
+     *
+     * @param Transaction $transaction The transaction to read the fee from
+     * @return int The inclusion fee in stroops
+     */
+    private static function inclusionFee(Transaction $transaction): int {
+        $fee = $transaction->getFee();
+        $data = $transaction->getSorobanTransactionData();
+        if ($data !== null && $fee >= $data->resourceFee) {
+            return $fee - $data->resourceFee;
+        }
+        return $fee;
     }
 
     /**
