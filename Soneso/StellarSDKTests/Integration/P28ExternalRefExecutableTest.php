@@ -12,14 +12,14 @@ use Soneso\StellarSDK\Crypto\StrKey;
 use Soneso\StellarSDK\Network;
 use Soneso\StellarSDK\Soroban\Address;
 use Soneso\StellarSDK\Soroban\Contract\DeployFromExternalRefRequest;
-use Soneso\StellarSDK\Soroban\Contract\DeployRequest;
 use Soneso\StellarSDK\Soroban\Contract\InstallRequest;
 use Soneso\StellarSDK\Soroban\Contract\SorobanClient;
+use Soneso\StellarSDK\Soroban\Responses\GetTransactionResponse;
 use Soneso\StellarSDK\Soroban\SorobanServer;
-use Soneso\StellarSDK\StellarSDK;
 use Soneso\StellarSDK\Xdr\XdrContractDataDurability;
 use Soneso\StellarSDK\Xdr\XdrContractExecutableExternalRef;
 use Soneso\StellarSDK\Xdr\XdrContractExecutableType;
+use Soneso\StellarSDK\Xdr\XdrLedgerKey;
 use Soneso\StellarSDK\Xdr\XdrSCVal;
 use Soneso\StellarSDKTests\TestUtils;
 
@@ -38,75 +38,51 @@ use Soneso\StellarSDKTests\TestUtils;
  */
 class P28ExternalRefExecutableTest extends TestCase
 {
-    const OWNER_FIXTURE_PATH = __DIR__ . '/../wasm/p28_owner_fixture.wasm';
+    use SorobanTestHelpers;
+
     const TARGET_CONTRACT_PATH = __DIR__ . '/../wasm/soroban_hello_world_contract.wasm';
     const EXECUTABLE_TAG = 'sdk-e2e-v1';
 
     const TESTNET_SERVER_URL = "https://soroban-testnet.stellar.org";
-    const FUTURENET_SERVER_URL = "https://rpc-futurenet.stellar.org";
 
-    private string $testOn = 'testnet'; // 'futurenet'
     private Network $network;
     private KeyPair $keyPair;
     private string $accountId;
     private SorobanServer $server;
-    private StellarSDK $sdk;
-    private string $rpcUrl;
 
     public function setUp(): void
     {
         error_reporting(E_ALL);
         $this->keyPair = KeyPair::random();
         $this->accountId = $this->keyPair->getAccountId();
-        if ($this->testOn === 'testnet') {
-            $this->network = Network::testnet();
-            $this->rpcUrl = self::TESTNET_SERVER_URL;
-            $this->sdk = StellarSDK::getTestNetInstance();
-        } elseif ($this->testOn === 'futurenet') {
-            $this->network = Network::futurenet();
-            $this->rpcUrl = self::FUTURENET_SERVER_URL;
-            $this->sdk = StellarSDK::getFutureNetInstance();
-        }
-        $this->server = new SorobanServer($this->rpcUrl);
+        $this->network = Network::testnet();
+        $this->server = new SorobanServer(self::TESTNET_SERVER_URL);
 
         TestUtils::requireProtocol($this->server, 28, 'External reference executables');
 
-        TestUtils::fundTestAccountAndAwaitVisibility(
-            $this->accountId,
-            rpc: $this->server,
-            horizon: $this->sdk,
-            useFuturenet: $this->testOn !== 'testnet',
-        );
+        TestUtils::fundTestAccountAndAwaitVisibility($this->accountId, rpc: $this->server);
     }
 
     public function testExternalRefLifecycle(): void
     {
         // Install and deploy the owner fixture holding the executable tag entries.
-        $ownerWasmId = SorobanClient::install(new InstallRequest(
-            wasmBytes: file_get_contents(self::OWNER_FIXTURE_PATH, false),
-            rpcUrl: $this->rpcUrl,
-            network: $this->network,
-            sourceAccountKeyPair: $this->keyPair,
-        ));
-        $owner = SorobanClient::deploy(new DeployRequest(
-            rpcUrl: $this->rpcUrl,
-            network: $this->network,
-            sourceAccountKeyPair: $this->keyPair,
-            wasmHash: $ownerWasmId,
-        ));
+        $owner = self::deployContract('p28_owner_fixture.wasm', $this->keyPair);
         $this->assertContains('set_executable', $owner->getMethodNames());
 
         // Install the target code and write the tag entry naming it.
         $targetWasmId = SorobanClient::install(new InstallRequest(
             wasmBytes: file_get_contents(self::TARGET_CONTRACT_PATH, false),
-            rpcUrl: $this->rpcUrl,
+            rpcUrl: self::TESTNET_SERVER_URL,
             network: $this->network,
             sourceAccountKeyPair: $this->keyPair,
         ));
-        $owner->invokeMethod('set_executable', [
+        self::awaitLedgerEntry($this->server, XdrLedgerKey::forContractCode(hex2bin($targetWasmId)));
+        $setResponse = $owner->buildInvokeMethodTx('set_executable', [
             XdrSCVal::forString(self::EXECUTABLE_TAG),
             XdrSCVal::forBytes(hex2bin($targetWasmId)),
-        ]);
+        ])->signAndSend();
+        $this->assertSame(GetTransactionResponse::STATUS_SUCCESS, $setResponse->getStatus());
+        self::awaitRpcLedger($this->server, $this->ledgerOf($setResponse));
 
         // The reference resolves to the stored wasm id; an unknown tag stays null.
         $ownerAddress = Address::fromContractId(StrKey::decodeContractIdHex($owner->getContractId()));
@@ -121,7 +97,7 @@ class P28ExternalRefExecutableTest extends TestCase
         $predictedContractId = Address::deriveContractId(
             Address::fromAccountId($this->accountId), $salt, $this->network);
         $client = SorobanClient::deployFromExternalRef(new DeployFromExternalRefRequest(
-            rpcUrl: $this->rpcUrl,
+            rpcUrl: self::TESTNET_SERVER_URL,
             network: $this->network,
             sourceAccountKeyPair: $this->keyPair,
             executableOwner: $ownerAddress,
@@ -130,6 +106,11 @@ class P28ExternalRefExecutableTest extends TestCase
         ));
         $this->assertSame($predictedContractId, $client->getContractId());
         $this->assertContains('hello', $client->getMethodNames());
+        self::awaitLedgerEntry($this->server, XdrLedgerKey::forContractData(
+            Address::fromContractId($client->getContractId())->toXdr(),
+            XdrSCVal::forLedgerKeyContractInstance(),
+            XdrContractDataDurability::PERSISTENT(),
+        ));
 
         // The instance entry carries the external reference arm naming owner and tag.
         $instanceEntry = $this->server->getContractData(

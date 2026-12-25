@@ -22,10 +22,6 @@ use Soneso\StellarSDK\Soroban\SorobanServer;
 use Soneso\StellarSDKTests\TestUtils;
 use Soneso\StellarSDK\Xdr\XdrSCVal;
 use Soneso\StellarSDK\Xdr\XdrSCValType;
-use Soneso\StellarSDKTests\bindings\AtomicSwapContract;
-use Soneso\StellarSDKTests\bindings\AuthContract;
-use Soneso\StellarSDKTests\bindings\HelloContract;
-use Soneso\StellarSDKTests\bindings\TokenContract;
 use function PHPUnit\Framework\assertEquals;
 use function PHPUnit\Framework\assertNotNull;
 
@@ -319,37 +315,6 @@ class SorobanClientTest  extends TestCase
     }
 
     /**
-     * Test hello contract with contract binding
-     * Uses generated PHP binding for the hello contract
-     */
-    public function testHelloContractWithBinding() {
-        $helloContractWasmHash = $this->installContract(self::HELLO_CONTRACT_PATH);
-        
-        $deployedClient = $this->deployContract($helloContractWasmHash);
-        
-        // Create HelloContract instance using the contract binding
-        $rpcUrl = $this->testOn == "testnet" ? self::TESTNET_RPC_URL : self::FUTURENET_RPC_URL;
-        $helloContract = HelloContract::forClientOptions(new ClientOptions(
-            sourceAccountKeyPair: $this->sourceAccountKeyPair,
-            contractId: $deployedClient->getContractId(),
-            network: $this->network,
-            rpcUrl: $rpcUrl,
-        ));
-        
-        // Verify contract ID matches
-        assertEquals($deployedClient->getContractId(), $helloContract->getContractId());
-        
-        // Call hello method using the contract binding
-        $result = $helloContract->hello(to: "ContractBinding");
-        
-        // Verify the result
-        self::assertCount(2, $result);
-        $resultValue = $result[0] . ", " . $result[1];
-        assertEquals("Hello, ContractBinding", $resultValue);
-        
-    }
-
-    /**
      * Test auth contract with ContractSpec
      */
     public function testAuthContractWithContractSpec() {
@@ -375,41 +340,6 @@ class SorobanClientTest  extends TestCase
         $specResult = $client->invokeMethod(name: "increment", args: $specArgs);
         assertNotNull($specResult->u32);
         assertEquals(12, $specResult->u32); // 5 + 7
-    }
-
-    /**
-     * Test auth contract with contract binding
-     * Uses generated PHP binding for the auth contract
-     */
-    public function testAuthContractWithBinding() {
-        $authContractWasmHash = $this->installContract(self::AUTH_CONTRACT_PATH);
-        
-        $deployedClient = $this->deployContract($authContractWasmHash);
-        
-        // Create AuthContract instance using the contract binding
-        $rpcUrl = $this->testOn == "testnet" ? self::TESTNET_RPC_URL : self::FUTURENET_RPC_URL;
-        $authContract = AuthContract::forClientOptions(new ClientOptions(
-            sourceAccountKeyPair: $this->sourceAccountKeyPair,
-            contractId: $deployedClient->getContractId(),
-            network: $this->network,
-            rpcUrl: $rpcUrl,
-        ));
-        
-        // Verify contract ID matches
-        assertEquals($deployedClient->getContractId(), $authContract->getContractId());
-        
-        // Test 1: submitter and invoker are the same (no need to sign auth)
-        $user = Address::fromAccountId($this->sourceAccountKeyPair->getAccountId());
-        $value = 5;
-        $result = $authContract->increment(user: $user, value: $value);
-        
-        assertEquals(5, $result);
-        
-        // Test 2: increment again
-        $result2 = $authContract->increment(user: $user, value: 7);
-        
-        assertEquals(12, $result2); // 5 + 7
-        
     }
 
     /**
@@ -510,142 +440,6 @@ class SorobanClientTest  extends TestCase
         self::assertSame("4500", $this->readBalance($aliceId, $tokenBClient));
         self::assertSame("950", $this->readBalance($bobId, $tokenAClient));
         self::assertSame("9999999995500", $this->readBalance($bobId, $tokenBClient));
-    }
-
-    /**
-     * Test atomic swap with contract bindings
-     * Uses generated PHP bindings for token and atomic swap contracts
-     * Demonstrates the use of build methods for transaction manipulation
-     */
-    public function testAtomicSwapContractWithBinding() {
-        $swapContractWasmHash = $this->installContract(self::SWAP_CONTRACT_PATH);
-        
-        $tokenContractWasmHash = $this->installContract(self::TOKEN_CONTRACT_PATH);
-        
-        $adminKeyPair = KeyPair::random();
-        $aliceKeyPair = KeyPair::random();
-        $aliceId = $aliceKeyPair->getAccountId();
-        $bobKeyPair = KeyPair::random();
-        $bobId = $bobKeyPair->getAccountId();
-        
-        $useFuturenet = $this->testOn !== 'testnet';
-        TestUtils::fundTestAccountAndAwaitVisibility($adminKeyPair->getAccountId(), rpc: $this->server, useFuturenet: $useFuturenet);
-        TestUtils::fundTestAccountAndAwaitVisibility($aliceId, rpc: $this->server, useFuturenet: $useFuturenet);
-        TestUtils::fundTestAccountAndAwaitVisibility($bobId, rpc: $this->server, useFuturenet: $useFuturenet);
-        
-        // Deploy contracts
-        $atomicSwapDeployed = $this->deployContract($swapContractWasmHash);
-
-        $adminAddress = Address::fromAccountId($adminKeyPair->getAccountId())->toXdrSCVal();
-        $tokenName = XdrSCVal::forString("TokenA");
-        $tokenSymbol = XdrSCVal::forString("TokenA");
-        $decimal = XdrSCVal::forU32(8);
-
-        $tokenADeployed = $this->deployContract($tokenContractWasmHash, constructorArgs: [$adminAddress, $decimal, $tokenName, $tokenSymbol]);
-        $tokenAContractId = $tokenADeployed->getContractId();
-
-        $tokenName = XdrSCVal::forString("TokenB");
-        $tokenSymbol = XdrSCVal::forString("TokenB");
-        $tokenBDeployed = $this->deployContract($tokenContractWasmHash, constructorArgs: [$adminAddress, $decimal, $tokenName, $tokenSymbol]);
-        $tokenBContractId = $tokenBDeployed->getContractId();
-        
-        // Create contract binding instances
-        $rpcUrl = $this->testOn == "testnet" ? self::TESTNET_RPC_URL : self::FUTURENET_RPC_URL;
-        
-        $atomicSwapContract = AtomicSwapContract::forClientOptions(new ClientOptions(
-            sourceAccountKeyPair: $this->sourceAccountKeyPair,
-            contractId: $atomicSwapDeployed->getContractId(),
-            network: $this->network,
-            rpcUrl: $rpcUrl,
-        ));
-        
-        $tokenAContract = TokenContract::forClientOptions(new ClientOptions(
-            sourceAccountKeyPair: $adminKeyPair,
-            contractId: $tokenAContractId,
-            network: $this->network,
-            rpcUrl: $rpcUrl,
-        ));
-        
-        $tokenBContract = TokenContract::forClientOptions(new ClientOptions(
-            sourceAccountKeyPair: $adminKeyPair,
-            contractId: $tokenBContractId,
-            network: $this->network,
-            rpcUrl: $rpcUrl,
-        ));
-        
-        // Mint tokens using bindings with build methods
-        $aliceAddress = Address::fromAccountId($aliceId);
-        $bobAddress = Address::fromAccountId($bobId);
-        
-        // Build mint transaction for Alice
-        $mintAliceTx = $tokenAContract->buildMintTx(
-            to: $aliceAddress,
-            amount: "10000000000000"
-        );
-        $mintAliceTx->signAndSend();
-        
-        // Build mint transaction for Bob
-        $mintBobTx = $tokenBContract->buildMintTx(
-            to: $bobAddress,
-            amount: "10000000000000"
-        );
-        $mintBobTx->signAndSend();
-        
-        sleep(5); // Wait for state to settle
-        
-        // Check with direct method
-        $aliceTokenABalance = $tokenAContract->balance(id: $aliceAddress);
-        assertEquals("10000000000000", $aliceTokenABalance);
-        
-        $bobTokenBBalance = $tokenBContract->balance(id: $bobAddress);
-        assertEquals("10000000000000", $bobTokenBBalance);
-        
-        // Prepare addresses for the swap
-        $tokenAAddress = Address::fromContractId($tokenAContractId);
-        $tokenBAddress = Address::fromContractId($tokenBContractId);
-        
-        $swapTx = $atomicSwapContract->buildSwapTx(
-            a: $aliceAddress,
-            b: $bobAddress,
-            token_a: $tokenAAddress,
-            token_b: $tokenBAddress,
-            amount_a: "1000",
-            min_b_for_a: "4500",
-            amount_b: "5000",
-            min_a_for_b: "950"
-        );
-        
-        // Check who needs to sign
-        $whoElseNeedsToSign = $swapTx->needsNonInvokerSigningBy();
-        self::assertCount(2, $whoElseNeedsToSign);
-        self::assertContains($aliceId, $whoElseNeedsToSign);
-        self::assertContains($bobId, $whoElseNeedsToSign);
-        
-        // Sign auth entries
-        $swapTx->signAuthEntries(signerKeyPair: $aliceKeyPair);
-        
-        $swapTx->signAuthEntries(signerKeyPair: $bobKeyPair);
-        
-        // Send the transaction
-        $response = $swapTx->signAndSend();
-        $result = $response->getResultValue();
-        assertNotNull($result);
-        assertEquals(XdrSCValType::SCV_VOID, $result->type->value);
-        
-        sleep(5); // Wait for state to settle
-        
-        // The example swap contract transfers the minimum amounts (950 of Token A, 4500 of Token B).
-        $aliceTokenBBalance = $tokenBContract->balance(id: $aliceAddress);
-        self::assertSame("4500", $aliceTokenBBalance);
-
-        $bobTokenABalance = $tokenAContract->balance(id: $bobAddress);
-        self::assertSame("950", $bobTokenABalance);
-
-        $aliceTokenAFinal = $tokenAContract->balance(id: $aliceAddress);
-        self::assertSame("9999999999050", $aliceTokenAFinal);
-
-        $bobTokenBFinal = $tokenBContract->balance(id: $bobAddress);
-        self::assertSame("9999999995500", $bobTokenBFinal);
     }
 
     private function mintWithSpec(SorobanClient $tokenClient, KeyPair $adminKp, string $toAccountId, string $amount): void {

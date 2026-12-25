@@ -9,7 +9,6 @@ namespace Soneso\StellarSDKTests\Integration;
 use GMP;
 use PHPUnit\Framework\Attributes\Depends;
 use PHPUnit\Framework\TestCase;
-use RuntimeException;
 use Soneso\StellarSDK\Asset;
 use Soneso\StellarSDK\AssetTypeCreditAlphanum4;
 use Soneso\StellarSDK\ChangeTrustOperationBuilder;
@@ -47,6 +46,8 @@ use Soneso\StellarSDKTests\TestUtils;
  */
 class SACClientTest extends TestCase
 {
+    use SorobanTestHelpers;
+
     const TESTNET_SERVER_URL = "https://soroban-testnet.stellar.org";
     const TESTNET_NATIVE_SAC_ID = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
     const ASSET_CODE = "TEST";
@@ -55,7 +56,6 @@ class SACClientTest extends TestCase
     private string $rpcUrl;
     private SorobanServer $server;
     private StellarSDK $sdk;
-    private ?int $protocolVersion;
 
     public function setUp(): void
     {
@@ -64,7 +64,6 @@ class SACClientTest extends TestCase
         $this->rpcUrl = self::TESTNET_SERVER_URL;
         $this->server = new SorobanServer($this->rpcUrl);
         $this->sdk = StellarSDK::getTestNetInstance();
-        $this->protocolVersion = $this->server->getNetwork()->getProtocolVersion();
     }
 
     /**
@@ -98,7 +97,7 @@ class SACClientTest extends TestCase
         $trustTx->sign($b, $this->network);
         $trustResponse = $this->sdk->submitTransaction($trustTx);
         $this->assertTrue($trustResponse->isSuccessful());
-        $this->awaitRpcLedger($trustResponse->getLedger());
+        self::awaitRpcLedger($this->server, $trustResponse->getLedger());
 
         // 2. Deploy the asset's contract with the issuer as source.
         $deployOp = (new InvokeHostFunctionOperationBuilder(new DeploySACWithAssetHostFunction($asset)))->build();
@@ -117,7 +116,7 @@ class SACClientTest extends TestCase
         $createdContractId = $deployResponse->getCreatedContractId();
         $this->assertNotNull($createdContractId);
         $this->assertSame($asset->getContractId(Network::testnet()), StrKey::encodeContractIdHex($createdContractId));
-        $this->awaitRpcLedger($this->ledgerOf($deployResponse));
+        self::awaitRpcLedger($this->server, $this->ledgerOf($deployResponse));
         $this->awaitHorizonLedger($this->ledgerOf($deployResponse));
         $assets = $this->sdk->assets()->forAssetCode(self::ASSET_CODE)->forAssetIssuer($issuerId)->execute()->getAssets();
         $this->assertSame(1, $assets->count());
@@ -132,7 +131,7 @@ class SACClientTest extends TestCase
         $paymentTx->sign($issuer, $this->network);
         $paymentResponse = $this->sdk->submitTransaction($paymentTx);
         $this->assertTrue($paymentResponse->isSuccessful());
-        $this->awaitRpcLedger($paymentResponse->getLedger());
+        self::awaitRpcLedger($this->server, $paymentResponse->getLedger());
 
         // 4. The generic client detects the SAC and opens it with the embedded spec.
         $detected = SorobanClient::forClientOptions(new ClientOptions(
@@ -156,12 +155,16 @@ class SACClientTest extends TestCase
         $this->assertSame(7, $reader->decimals());
         $this->assertSame(self::ASSET_CODE . ':' . $issuerId, $reader->name());
         $this->assertSame(self::ASSET_CODE, $reader->symbol());
+        $readerById = SACClient::readOnlyForContractId($sacId, $this->network, $this->rpcUrl);
+        $this->assertSame('10000000000', gmp_strval($readerById->balance($aAddress)));
+        $clientById = SACClient::forContractId($sacId, $a, $this->network, $this->rpcUrl);
+        $this->assertSame('10000000000', gmp_strval($clientById->balance($aAddress)));
 
         // 6. A to B with A as source.
         $aClient = SACClient::forAsset($asset, $a, $this->network, $this->rpcUrl);
         $sendResponse = $aClient->transferAndSend($bAddress, SACClient::toBaseUnits("100"));
         $this->assertSame(GetTransactionResponse::STATUS_SUCCESS, $sendResponse->getStatus());
-        $this->awaitRpcLedger($this->ledgerOf($sendResponse));
+        self::awaitRpcLedger($this->server, $this->ledgerOf($sendResponse));
         $this->assertSame('1000000000', gmp_strval($reader->balance($bAddress)));
         $this->assertSame('9000000000', gmp_strval($reader->balance($aAddress)));
 
@@ -174,7 +177,7 @@ class SACClientTest extends TestCase
         $this->assertSame($bId, $event->topics[2]->address?->toStrKey());
         $this->assertSame('250000000', gmp_strval($this->i128Entry($event->data, 'amount')));
         $this->assertSame(4242, $this->u64Entry($event->data, 'to_muxed_id'));
-        $this->awaitRpcLedger($this->ledgerOf($muxedResponse));
+        self::awaitRpcLedger($this->server, $this->ledgerOf($muxedResponse));
         $this->assertSame('1250000000', gmp_strval($reader->balance($bAddress)));
 
         // 8. The issuer submits a transfer from A, which A authorizes.
@@ -184,7 +187,7 @@ class SACClientTest extends TestCase
         $authTx->signAuthEntries($a);
         $authResponse = $authTx->signAndSend();
         $this->assertSame(GetTransactionResponse::STATUS_SUCCESS, $authResponse->getStatus());
-        $this->awaitRpcLedger($this->ledgerOf($authResponse));
+        self::awaitRpcLedger($this->server, $this->ledgerOf($authResponse));
         $this->assertSame('1355000000', gmp_strval($reader->balance($bAddress)));
 
         // 9. The native asset's contract.
@@ -210,12 +213,7 @@ class SACClientTest extends TestCase
     #[Depends('testSacClient')]
     public function testTransferToMuxedContract(array $context): void
     {
-        $this->assertNotNull($this->protocolVersion,
-            'The getNetwork response of ' . $this->rpcUrl . ' carries no protocol version');
-        if ($this->protocolVersion < 30) {
-            $this->markTestSkipped('The network reports protocol ' . $this->protocolVersion
-                . '; muxed contract destinations need protocol 30.');
-        }
+        TestUtils::requireProtocol($this->server, 30, 'A muxed contract destination');
         $asset = $context['asset'];
         $a = $context['a'];
         $sacId = $context['contractId'];
@@ -227,7 +225,7 @@ class SACClientTest extends TestCase
         $event = $this->transferEvent($response);
         $this->assertSame(7, $this->u64Entry($event->data, 'to_muxed_id'));
         $this->assertSame('50000000', gmp_strval($this->i128Entry($event->data, 'amount')));
-        $this->awaitRpcLedger($this->ledgerOf($response));
+        self::awaitRpcLedger($this->server, $this->ledgerOf($response));
 
         $reader = SACClient::readOnlyForAsset($asset, $this->network, $this->rpcUrl);
         $this->assertSame('50000000', gmp_strval($reader->balance(Address::fromContractId($sacId))));
@@ -280,34 +278,6 @@ class SACClientTest extends TestCase
         $value = $this->mapEntry($map, $key);
         $this->assertSame(XdrSCValType::SCV_U64, $value->type->value);
         return $value->u64;
-    }
-
-    private function ledgerOf(GetTransactionResponse $response): int
-    {
-        $ledger = $response->getLedger();
-        $this->assertNotNull($ledger);
-        return $ledger;
-    }
-
-    /**
-     * Waits until the RPC serves the given ledger in consecutive rounds, so that the next read
-     * or account lookup sees the state a transaction of that ledger wrote.
-     */
-    private function awaitRpcLedger(int $ledger, int $timeoutSeconds = 60): void
-    {
-        $streak = 0;
-        $start = microtime(true);
-        while (true) {
-            $latest = $this->server->getLatestLedger()->sequence;
-            $streak = ($latest !== null && $latest >= $ledger) ? $streak + 1 : 0;
-            if ($streak >= 3) {
-                return;
-            }
-            if (microtime(true) - $start >= $timeoutSeconds) {
-                throw new RuntimeException("The RPC did not serve ledger {$ledger} within {$timeoutSeconds} s");
-            }
-            sleep(1);
-        }
     }
 
     /**
