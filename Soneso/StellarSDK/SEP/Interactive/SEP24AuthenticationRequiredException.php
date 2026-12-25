@@ -25,7 +25,7 @@ use Exception;
  * - Verify the token has appropriate permissions for the requested operation
  *
  * @package Soneso\StellarSDK\SEP\Interactive
- * @see https://github.com/stellar/stellar-protocol/blob/v3.8.0/ecosystem/sep-0024.md SEP-24 Hosted Deposit and Withdrawal
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0024.md SEP-24 Hosted Deposit and Withdrawal
  * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0010.md SEP-10 Stellar Authentication
  * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0045.md SEP-45 Stellar Smart Accounts Authentication
  */

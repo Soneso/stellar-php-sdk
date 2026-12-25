@@ -45,7 +45,7 @@ use Soneso\StellarSDK\SEP\StandardKYCFields\StandardKYCFields;
  * experience.
  *
  * @package Soneso\StellarSDK\SEP\Interactive
- * @see https://github.com/stellar/stellar-protocol/blob/v3.8.0/ecosystem/sep-0024.md SEP-24 Specification
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0024.md SEP-24 Specification
  * @see InteractiveService For executing deposit requests
  * @see SEP24InteractiveResponse For the interactive URL response
  * @see SEP24Transaction For the transaction response
@@ -74,7 +74,7 @@ class SEP24DepositRequest
 
     /**
      * @var string|null $sourceAsset (optional) - string in Asset Identification Format - The asset user wants to send.
-     * See: https://github.com/stellar/stellar-protocol/blob/v2.5.0/ecosystem/sep-0038.md#asset-identification-format.
+     * See: https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0038.md#asset-identification-format.
      * Note, that this is the asset user initially holds (off-chain or fiat asset).
      * If this is not provided, it will be collected in the interactive flow.
      * When quoteId is specified, this parameter must match the quote's sell_asset asset code or be omitted.
@@ -218,7 +218,7 @@ class SEP24DepositRequest
 
     /**
      * @return string|null string in Asset Identification Format - The asset user wants to send.
-     *  See: https://github.com/stellar/stellar-protocol/blob/v2.5.0/ecosystem/sep-0038.md#asset-identification-format.
+     *  See: https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0038.md#asset-identification-format.
      *  Note, that this is the asset user initially holds (off-chain or fiat asset).
      *  If this is not provided, it will be collected in the interactive flow.
      *  When quoteId is specified, this parameter must match the quote's sell_asset asset code or be omitted.
@@ -230,7 +230,7 @@ class SEP24DepositRequest
 
     /**
      * @param string|null $sourceAsset string in Asset Identification Format - The asset user wants to send.
-     *  See: https://github.com/stellar/stellar-protocol/blob/v2.5.0/ecosystem/sep-0038.md#asset-identification-format.
+     *  See: https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0038.md#asset-identification-format.
      *  Note, that this is the asset user initially holds (off-chain or fiat asset).
      *  If this is not provided, it will be collected in the interactive flow.
      *  When quoteId is specified, this parameter must match the quote's sell_asset asset code or be omitted.

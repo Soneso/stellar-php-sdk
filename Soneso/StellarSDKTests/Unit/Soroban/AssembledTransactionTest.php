@@ -631,7 +631,8 @@ class AssembledTransactionTest extends TestCase
                     $this->assertSame($cause, $error->getPrevious());
                 } else {
                     $this->assertSame(InvalidArgumentException::class, get_class($error));
-                    $this->assertSame('Error in json_decode: Syntax error', $error->getMessage());
+                    json_decode($input);
+                    $this->assertSame('Error in json_decode: ' . json_last_error_msg(), $error->getMessage());
                 }
             }
         }

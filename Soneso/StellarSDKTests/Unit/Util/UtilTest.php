@@ -8,6 +8,7 @@ namespace Soneso\StellarSDKTests\Unit\Util;
 
 use InvalidArgumentException;
 use phpseclib3\Math\BigInteger;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Soneso\StellarSDK\Crypto\CryptoKeyType;
 use Soneso\StellarSDK\Util\CustomFriendBot;
@@ -299,6 +300,28 @@ class UtilTest extends TestCase
 
         assertTrue($stroops instanceof \phpseclib3\Math\BigInteger);
         assertEquals("1005000000", $stroops->toString());
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function stellarAmountDecimalProvider(): array
+    {
+        return [
+            'zero' => ['0', '0.0000000'],
+            'one stroop' => ['1', '0.0000001'],
+            'just below one XLM' => ['9999999', '0.9999999'],
+            'one XLM' => ['10000000', '1.0000000'],
+            'just above one XLM' => ['10000001', '1.0000001'],
+            'max int64 stroops' => ['9223372036854775807', '922337203685.4775807'],
+        ];
+    }
+
+    #[DataProvider('stellarAmountDecimalProvider')]
+    public function testStellarAmountGetDecimalValueAsString(string $stroops, string $expected): void
+    {
+        $amount = new StellarAmount(new BigInteger($stroops));
+        $this->assertSame($expected, $amount->getDecimalValueAsString());
     }
 
     // Hash Tests

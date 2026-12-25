@@ -762,10 +762,11 @@ class OperationTest extends TestCase
 
         $operation = new LiquidityPoolDepositOperation($liquidityPoolId, $maxAmountA, $maxAmountB, $minPrice, $maxPrice);
 
-        $xdr = $operation->toXdr();
+        $xdr = XdrOperation::fromBase64Xdr($operation->toXdr()->toBase64Xdr());
         $parsed = AbstractOperation::fromXdr($xdr);
 
         assertEquals(LiquidityPoolDepositOperation::class, get_class($parsed));
+        assertEquals($liquidityPoolId, $parsed->getLiquidityPoolId());
         assertEquals($liquidityPoolId, $parsed->getLiqudityPoolId());
         assertEquals($maxAmountA, $parsed->getMaxAmountA());
         assertEquals($maxAmountB, $parsed->getMaxAmountB());
@@ -784,10 +785,11 @@ class OperationTest extends TestCase
 
         $operation = new LiquidityPoolWithdrawOperation($liquidityPoolId, $amount, $minAmountA, $minAmountB);
 
-        $xdr = $operation->toXdr();
+        $xdr = XdrOperation::fromBase64Xdr($operation->toXdr()->toBase64Xdr());
         $parsed = AbstractOperation::fromXdr($xdr);
 
         assertEquals(LiquidityPoolWithdrawOperation::class, get_class($parsed));
+        assertEquals($liquidityPoolId, $parsed->getLiquidityPoolId());
         assertEquals($liquidityPoolId, $parsed->getLiqudityPoolId());
         assertEquals($amount, $parsed->getAmount());
         assertEquals($minAmountA, $parsed->getMinAmountA());

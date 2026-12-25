@@ -16,7 +16,7 @@ namespace Soneso\StellarSDK\Responses\ClaimableBalances;
  * @see ClaimableBalanceResponse For individual claimable balance details
  * @since 1.0.0
  */
-class ClaimableBalancesResponse extends \IteratorIterator
+class ClaimableBalancesResponse extends \IteratorIterator implements \Countable
 {
 
     /**

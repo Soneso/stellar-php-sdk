@@ -23,7 +23,7 @@ namespace Soneso\StellarSDK\Responses\TradeAggregations;
  * @see TradeAggregationResponse For individual aggregation details
  * @see TradeAggregationsPageResponse For paginated aggregation results
  */
-class TradeAggregationsResponse extends \IteratorIterator
+class TradeAggregationsResponse extends \IteratorIterator implements \Countable
 {
 
     /**

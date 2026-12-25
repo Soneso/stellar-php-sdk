@@ -27,7 +27,7 @@ namespace Soneso\StellarSDK\Responses\Transaction;
  * @see InnerTransactionResponse For inner transaction signatures
  * @since 1.0.0
  */
-class TransactionSignaturesResponse extends \IteratorIterator
+class TransactionSignaturesResponse extends \IteratorIterator implements \Countable
 {
 
     /**

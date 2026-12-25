@@ -18,8 +18,8 @@ namespace Soneso\StellarSDK\SEP\TransferServerService;
  * (off-chain asset to receive), amount, and type. Optional quote_id locks in exchange rates.
  *
  * @package Soneso\StellarSDK\SEP\TransferServerService
- * @see https://github.com/stellar/stellar-protocol/blob/v4.3.0/ecosystem/sep-0006.md SEP-06 Specification
- * @see https://github.com/stellar/stellar-protocol/blob/v2.5.0/ecosystem/sep-0038.md SEP-38 v2.5.0 Quotes
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0006.md SEP-06 Specification
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0038.md SEP-38 v2.5.0 Quotes
  * @see TransferServerService::withdrawExchange()
  * @see WithdrawResponse
  */

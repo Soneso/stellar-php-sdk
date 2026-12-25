@@ -28,7 +28,7 @@ namespace Soneso\StellarSDK\SEP\WebAuth;
  * - Callback signature merge exceeds the envelope limit
  *
  * @package Soneso\StellarSDK\SEP\WebAuth
- * @see https://github.com/stellar/stellar-protocol/blob/v3.4.1/ecosystem/sep-0010.md#challenge SEP-10 Server Signature Verification
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0010.md#challenge SEP-10 Server Signature Verification
  */
 class ChallengeValidationErrorInvalidSignature extends \ErrorException
 {

@@ -22,7 +22,7 @@ namespace Soneso\StellarSDK\Responses\OrderBook;
  * @see OrderBookRowResponse For individual price level details
  * @see OrderBookResponse For the complete order book
  */
-class OrderBookRowsResponse extends \IteratorIterator
+class OrderBookRowsResponse extends \IteratorIterator implements \Countable
 {
 
     /**
