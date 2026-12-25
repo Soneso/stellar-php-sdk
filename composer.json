@@ -20,7 +20,6 @@
 		"phpseclib/phpseclib" : "^3.0.58",
 		"psr/log": "^1.1 || ^2.0 || ^3.0",
 		"yosymfony/toml" : "~1.0",
-      	"ext-bcmath": "*",
 		"ext-gmp": "*",
 		"ext-mbstring": "*",
 		"ext-sodium": "*"

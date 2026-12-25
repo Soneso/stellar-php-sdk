@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - PHP's `count()` works with the collections of the SDK, such as the operations of a Horizon response or the topics of an event filter. `count($operations)` gives the same number as `$operations->count()`.
 
+### Changed
+- The SDK works without the bcmath extension, and its `composer.json` does not require `ext-bcmath`. In 1.20.0, it did, so an app that calls bcmath functions itself has to name the extension in its own `composer.json`.
+
 ## [1.20.0] - 2026-12-10
 
 ### Added

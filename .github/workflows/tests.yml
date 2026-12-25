@@ -32,7 +32,8 @@ jobs:
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2.40.0
         with:
           php-version: ${{ matrix.php }}
-          extensions: mbstring, xml, ctype, json, bcmath, gmp, pcntl, sodium
+          # :bcmath disables the preinstalled extension so the tests prove the SDK works without it.
+          extensions: mbstring, xml, ctype, json, :bcmath, gmp, pcntl, sodium
           coverage: pcov
           tools: composer:v2
 
