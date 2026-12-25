@@ -26,7 +26,7 @@ namespace Soneso\StellarSDK\SEP\WebAuth;
  * - Man-in-the-middle attack attempting to substitute domains
  *
  * @package Soneso\StellarSDK\SEP\WebAuth
- * @see https://github.com/stellar/stellar-protocol/blob/v3.4.1/ecosystem/sep-0010.md#challenge SEP-10 Challenge Operations
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0010.md#challenge SEP-10 Challenge Operations
  */
 class ChallengeValidationErrorInvalidHomeDomain extends \ErrorException
 {

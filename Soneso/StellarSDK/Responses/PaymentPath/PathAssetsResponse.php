@@ -25,7 +25,7 @@ use Soneso\StellarSDK\Asset;
  * @see Asset For individual asset details
  * @see PathResponse For the complete payment path information
  */
-class PathAssetsResponse extends \IteratorIterator
+class PathAssetsResponse extends \IteratorIterator implements \Countable
 {
 
     /**

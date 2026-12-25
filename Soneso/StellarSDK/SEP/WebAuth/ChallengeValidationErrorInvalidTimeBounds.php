@@ -29,7 +29,7 @@ namespace Soneso\StellarSDK\SEP\WebAuth;
  * - Network delays causing challenge to expire during transmission
  *
  * @package Soneso\StellarSDK\SEP\WebAuth
- * @see https://github.com/stellar/stellar-protocol/blob/v3.4.1/ecosystem/sep-0010.md#challenge SEP-10 Time Bounds Requirements
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0010.md#challenge SEP-10 Time Bounds Requirements
  */
 class ChallengeValidationErrorInvalidTimeBounds extends \ErrorException
 {

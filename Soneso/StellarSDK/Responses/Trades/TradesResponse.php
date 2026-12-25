@@ -22,7 +22,7 @@ namespace Soneso\StellarSDK\Responses\Trades;
  * @see TradeResponse For individual trade details
  * @see TradesPageResponse For paginated trade results
  */
-class TradesResponse extends \IteratorIterator
+class TradesResponse extends \IteratorIterator implements \Countable
 {
 
     /**

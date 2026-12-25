@@ -34,6 +34,10 @@ use Soneso\StellarSDK\Soroban\Contract\AssembledTransactionOptions;
 use Soneso\StellarSDK\Soroban\Contract\ClientOptions;
 use Soneso\StellarSDK\Soroban\Contract\MethodOptions;
 use Soneso\StellarSDK\Soroban\Contract\SimulateHostFunctionResult;
+use Soneso\StellarSDK\Soroban\Exceptions\SorobanRestoreRequiredException;
+use Soneso\StellarSDK\Soroban\Exceptions\SorobanSendTransactionException;
+use Soneso\StellarSDK\Soroban\Exceptions\SorobanTransactionFailedException;
+use Soneso\StellarSDK\Soroban\Exceptions\SorobanTransactionPendingException;
 use Soneso\StellarSDK\Soroban\Responses\ContractErrorProvenance;
 use Soneso\StellarSDK\Soroban\Responses\RestorePreamble;
 use Soneso\StellarSDK\Soroban\Responses\GetTransactionResponse;
@@ -627,7 +631,8 @@ class AssembledTransactionTest extends TestCase
                     $this->assertSame($cause, $error->getPrevious());
                 } else {
                     $this->assertSame(InvalidArgumentException::class, get_class($error));
-                    $this->assertSame('Error in json_decode: Syntax error', $error->getMessage());
+                    json_decode($input);
+                    $this->assertSame('Error in json_decode: ' . json_last_error_msg(), $error->getMessage());
                 }
             }
         }
@@ -1031,11 +1036,7 @@ class AssembledTransactionTest extends TestCase
             $elapsed = (hrtime(true) - $started) / 1e9;
             $this->assertGreaterThanOrEqual(4.0, $elapsed);
             $this->assertLessThan(6.0, $elapsed);
-            $this->assertStringContainsString('Interrupted after waiting 4 seconds', $e->getMessage());
-            $this->assertStringContainsString('options->methodOptions->timeoutInSeconds', $e->getMessage());
-            $this->assertStringContainsString(str_repeat('ab', 32), $e->getMessage());
-            $this->assertStringContainsString('Last status request error: RPC error code: -32001, message: last RPC error', $e->getMessage());
-            $this->assertStringNotContainsString('first error', $e->getMessage());
+            $this->assertPending($e, 4, 'RPC error code: -32001, message: last RPC error');
         }
         $this->assertSame(0, $mock->count());
         $this->assertCount(4, $history);
@@ -1063,9 +1064,23 @@ class AssembledTransactionTest extends TestCase
         $this->injectMockedServer($tx, [
             $this->createSendTransactionStatusResponse('PENDING'), $error,
         ], $history, ['http_errors' => false]);
-        $this->expectException(Exception::class);
-        $this->expectExceptionMessage('Last status request error: ' . $message);
-        $tx->signAndSend();
+        try {
+            $tx->signAndSend();
+            $this->fail('Expected the polling deadline to expire');
+        } catch (Exception $e) {
+            $this->assertPending($e, 0, $message);
+        }
+    }
+
+    private function assertPending(Exception $e, int $seconds, ?string $lastError = null): void
+    {
+        $hash = str_repeat('ab', 32);
+        $this->assertSame(SorobanTransactionPendingException::class, get_class($e));
+        $this->assertSame(0, $e->getCode());
+        $this->assertSame($hash, $e->getTransactionHash());
+        $this->assertSame("Interrupted after waiting {$seconds} seconds (options->methodOptions->timeoutInSeconds)"
+            . " for the transaction {$hash} to complete."
+            . ($lastError === null ? '' : " Last status request error: {$lastError}"), $e->getMessage());
     }
 
     public static function pollRequestExceptions(): array
@@ -1090,8 +1105,7 @@ class AssembledTransactionTest extends TestCase
             $tx->signAndSend();
             $this->fail('Expected the polling deadline to expire');
         } catch (Exception $e) {
-            $this->assertStringContainsString('Interrupted after waiting 0 seconds', $e->getMessage());
-            $this->assertStringNotContainsString('Last status request error', $e->getMessage());
+            $this->assertPending($e, 0);
         }
         $options = $history[1]['options'];
         $this->assertArrayHasKey('timeout', $options);
@@ -1112,6 +1126,25 @@ class AssembledTransactionTest extends TestCase
         $this->assertSame(0, $mock->count());
     }
 
+    public function testSendPreservesSubmissionRpcError(): void
+    {
+        $tx = $this->createWriteReadyAssembledTransaction();
+        $this->injectMockedServer($tx, [
+            new Response(200, [], '{"error":{"code":-32600,"message":"invalid request"}}'),
+        ]);
+        $tx->sign();
+        try {
+            $tx->send();
+            $this->fail('Expected a refused submission');
+        } catch (Exception $e) {
+            $this->assertSame(SorobanSendTransactionException::class, get_class($e));
+            $this->assertSame(0, $e->getCode());
+            $this->assertSame('Send transaction failed with status: unknown', $e->getMessage());
+            $this->assertSame(-32600, $e->getResponse()->error->code);
+            $this->assertSame('invalid request', $e->getResponse()->error->message);
+        }
+    }
+
     public function testSignAndSendThrowsOnTryAgainLater(): void
     {
         // TRY_AGAIN_LATER means the network did not accept the transaction, so
@@ -1121,9 +1154,15 @@ class AssembledTransactionTest extends TestCase
             $this->createSendTransactionStatusResponse('TRY_AGAIN_LATER'),
         ]);
 
-        $this->expectException(Exception::class);
-        $this->expectExceptionMessage('Send transaction failed with status: TRY_AGAIN_LATER');
-        $tx->signAndSend();
+        try {
+            $tx->signAndSend();
+            $this->fail('Expected a refused submission');
+        } catch (Exception $e) {
+            $this->assertSame(SorobanSendTransactionException::class, get_class($e));
+            $this->assertSame(0, $e->getCode());
+            $this->assertSame('Send transaction failed with status: TRY_AGAIN_LATER', $e->getMessage());
+            $this->assertSame('TRY_AGAIN_LATER', $e->getResponse()->status);
+        }
     }
 
     public function testSignAndSendThrowsOnErrorNamingResultXdr(): void
@@ -1144,14 +1183,13 @@ class AssembledTransactionTest extends TestCase
         try {
             $tx->signAndSend();
         } catch (Exception $e) {
-            $this->assertStringContainsString(
-                'Send transaction failed with status: ERROR, error result xdr: AAAAAAAAAGT////7AAAAAA==',
-                $e->getMessage()
-            );
-            $this->assertStringContainsString(
-                'diagnostic events: ' . $diagnosticEventXdr,
-                $e->getMessage()
-            );
+            $this->assertSame(SorobanSendTransactionException::class, get_class($e));
+            $this->assertSame(0, $e->getCode());
+            $this->assertSame('Send transaction failed with status: ERROR, error result xdr: AAAAAAAAAGT////7AAAAAA=='
+                . ', parsed error: {"fee_charged":"100","result":"tx_bad_seq","ext":"v0"}'
+                . ', diagnostic events: ' . $diagnosticEventXdr, $e->getMessage());
+            $this->assertSame('ERROR', $e->getResponse()->status);
+            $this->assertSame('AAAAAAAAAGT////7AAAAAA==', $e->getResponse()->errorResultXdr);
             return;
         }
         $this->fail('An ERROR submission must not be polled');
@@ -1588,6 +1626,17 @@ class AssembledTransactionTest extends TestCase
         $this->assertNotNull($tx->simulationResponse);
         $this->assertNotNull($tx->simulationResponse->restorePreamble);
         $this->assertSame(['simulateTransaction'], $this->readOnlyRequestMethods($history));
+
+        try {
+            $tx->getSimulationData();
+            $this->fail('Expected archived state to require restoration');
+        } catch (Exception $e) {
+            $this->assertSame(SorobanRestoreRequiredException::class, get_class($e));
+            $this->assertSame(0, $e->getCode());
+            $this->assertSame("You need to restore some contract state before you can invoke this method.\n"
+                . 'You can set `restore` to true in the options in order to automatically restore the contract state when needed.',
+                $e->getMessage());
+        }
     }
 
     public function testReadOnlySignAfterReadSimulationKeepsReadCallMessage(): void
@@ -2016,6 +2065,10 @@ class AssembledTransactionTest extends TestCase
             AssembledTransaction::build($this->restoreOptions($mock, $history, new MethodOptions()));
             $this->fail('A failed restore was accepted');
         } catch (Exception $e) {
+            $this->assertSame(SorobanTransactionFailedException::class, get_class($e));
+            $this->assertSame(0, $e->getCode());
+            $this->assertSame(GetTransactionResponse::STATUS_FAILED, $e->getResponse()->status);
+            $this->assertSame(self::FAILED_RESTORE_RESULT_XDR, $e->getResponse()->resultXdr);
             $this->assertSame("Automatic restore failed! You set 'restore: true' but the \n" . str_repeat(' ', 12)
                 . 'attempted restore did not work. Status: FAILED , transaction result xdr: '
                 . self::FAILED_RESTORE_RESULT_XDR, $e->getMessage());

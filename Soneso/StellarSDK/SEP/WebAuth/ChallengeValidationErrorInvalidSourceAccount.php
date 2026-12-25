@@ -30,7 +30,7 @@ namespace Soneso\StellarSDK\SEP\WebAuth;
  * - Server misconfiguration attributing operations incorrectly
  *
  * @package Soneso\StellarSDK\SEP\WebAuth
- * @see https://github.com/stellar/stellar-protocol/blob/v3.4.1/ecosystem/sep-0010.md#challenge SEP-10 Operation Source Accounts
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0010.md#challenge SEP-10 Operation Source Accounts
  */
 class ChallengeValidationErrorInvalidSourceAccount extends \ErrorException
 {

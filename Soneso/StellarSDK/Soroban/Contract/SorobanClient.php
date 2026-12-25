@@ -15,7 +15,12 @@ use Soneso\StellarSDK\InvokeHostFunctionOperationBuilder;
 use Soneso\StellarSDK\Soroban\Address;
 use Soneso\StellarSDK\Soroban\ContractAddressGuard;
 use Soneso\StellarSDK\Soroban\Exceptions\SorobanContractParserException;
+use Soneso\StellarSDK\Soroban\Exceptions\SorobanRestoreRequiredException;
+use Soneso\StellarSDK\Soroban\Exceptions\SorobanSendTransactionException;
+use Soneso\StellarSDK\Soroban\Exceptions\SorobanSignaturesRequiredException;
 use Soneso\StellarSDK\Soroban\Exceptions\SorobanSimulationException;
+use Soneso\StellarSDK\Soroban\Exceptions\SorobanTransactionFailedException;
+use Soneso\StellarSDK\Soroban\Exceptions\SorobanTransactionPendingException;
 use Soneso\StellarSDK\Soroban\Responses\GetTransactionResponse;
 use Soneso\StellarSDK\Soroban\SecretSeedRedaction;
 use Soneso\StellarSDK\Soroban\SorobanServer;
@@ -180,6 +185,11 @@ class SorobanClient
      * @throws SorobanContractParserException If parsing fails before deployment, or when loading
      * the contract by its ID after deployment if the initial code entry was missing
      * @throws SorobanSimulationException If an invocation or automatic restore simulation fails
+     * @throws SorobanRestoreRequiredException If simulation data requires archived state
+     * @throws SorobanSignaturesRequiredException If account authorizations still need signatures
+     * @throws SorobanSendTransactionException If submission of the deployment or automatic restore is refused
+     * @throws SorobanTransactionPendingException If polling expires for the deployment or automatic restore
+     * @throws SorobanTransactionFailedException If the deployment or automatic restore fails on chain
      * @throws Exception If deployment fails or contract ID cannot be extracted
      * @throws GuzzleException If the RPC request fails
      */
@@ -221,7 +231,7 @@ class SorobanClient
         $response = $tx->signAndSend();
         $contractId = $response->getCreatedContractId();
         if ($contractId === null) {
-            throw new Exception("Could not get contract id for deployed contract");
+            throw self::missingResult($response, "Could not get contract id for deployed contract");
         }
         $clientOptions->contractId = StrKey::encodeContractIdHex($contractId);
         if ($contractInfo !== null) {
@@ -254,6 +264,11 @@ class SorobanClient
      * @throws SorobanContractParserException If parsing the resolved code fails before deployment,
      * or when loading the contract by its ID after deployment if the initial code entry was missing
      * @throws SorobanSimulationException If an invocation or automatic restore simulation fails
+     * @throws SorobanRestoreRequiredException If simulation data requires archived state
+     * @throws SorobanSignaturesRequiredException If account authorizations still need signatures
+     * @throws SorobanSendTransactionException If submission of the deployment or automatic restore is refused
+     * @throws SorobanTransactionPendingException If polling expires for the deployment or automatic restore
+     * @throws SorobanTransactionFailedException If the deployment or automatic restore fails on chain
      * @throws Exception If the reference does not resolve (the owner holds no entry under
      * the tag; the message shows the tag with anything that may be a secret seed replaced),
      * if deployment fails, or if the contract ID cannot be extracted
@@ -310,7 +325,7 @@ class SorobanClient
         $response = $tx->signAndSend();
         $contractId = $response->getCreatedContractId();
         if ($contractId === null) {
-            throw new Exception("Could not get contract id for deployed contract");
+            throw self::missingResult($response, "Could not get contract id for deployed contract");
         }
         $clientOptions->contractId = StrKey::encodeContractIdHex($contractId);
         if ($contractInfo !== null) {
@@ -330,6 +345,11 @@ class SorobanClient
      * @param bool $force Force transaction submission even if code is already installed (default: false)
      * @return string The WASM hash (hex-encoded) of the installed contract code
      * @throws SorobanSimulationException If simulation validation fails, including an automatic restore simulation
+     * @throws SorobanRestoreRequiredException If simulation data requires archived state
+     * @throws SorobanSignaturesRequiredException If account authorizations still need signatures
+     * @throws SorobanSendTransactionException If submission of the installation or automatic restore is refused
+     * @throws SorobanTransactionPendingException If polling expires for the installation or automatic restore
+     * @throws SorobanTransactionFailedException If the installation or automatic restore fails on chain
      * @throws GuzzleException If the RPC request fails
      * @throws Exception If installation fails or WASM hash cannot be extracted
      */
@@ -365,9 +385,24 @@ class SorobanClient
         $wasmHash = $response->getWasmId();
 
         if ($wasmHash === null) {
-            throw new Exception("Could not get wasm hash for installed contract");
+            throw self::missingResult($response, "Could not get wasm hash for installed contract");
         }
         return $wasmHash;
+    }
+
+    /**
+     * Both a failed transaction and a success without result metadata yield a null value.
+     *
+     * @param GetTransactionResponse $response The final deployment or installation response
+     * @param string $message The missing contract ID or WASM hash message
+     * @return Exception The failure with its response, or a plain extraction error on success
+     */
+    private static function missingResult(GetTransactionResponse $response, string $message): Exception
+    {
+        if ($response->getStatus() !== GetTransactionResponse::STATUS_SUCCESS) {
+            return new SorobanTransactionFailedException($message, $response);
+        }
+        return new Exception($message);
     }
 
     /**
@@ -427,6 +462,11 @@ class SorobanClient
      * @param MethodOptions|null $methodOptions Options for simulation, fees, and timeouts (optional)
      * @return XdrSCVal The method return value as an XDR SCVal
      * @throws SorobanSimulationException If simulation validation fails, including an automatic restore simulation
+     * @throws SorobanRestoreRequiredException If simulation data requires archived state
+     * @throws SorobanSignaturesRequiredException If account authorizations still need signatures
+     * @throws SorobanSendTransactionException If submission of the invocation or automatic restore is refused
+     * @throws SorobanTransactionPendingException If polling expires for the invocation or automatic restore
+     * @throws SorobanTransactionFailedException If the invocation or automatic restore fails on chain
      * @throws GuzzleException If the RPC request fails
      * @throws Exception If the method does not exist or invocation fails
      */
@@ -443,7 +483,7 @@ class SorobanClient
         }
 
         if ($response->getStatus() !== GetTransactionResponse::STATUS_SUCCESS) {
-            throw new Exception("invoke {$name} failed with result: {$response->resultXdr}");
+            throw new SorobanTransactionFailedException("invoke {$name} failed with result: {$response->resultXdr}", $response);
         }
 
         $result = $response->getResultValue();
@@ -470,6 +510,10 @@ class SorobanClient
      * @param MethodOptions|null $methodOptions Options for simulation, fees, and timeouts (optional)
      * @return AssembledTransaction The assembled transaction ready for signing and sending
      * @throws SorobanSimulationException If an automatic restore simulation fails, carrying its structured failure data
+     * @throws SorobanRestoreRequiredException If the restore simulation itself requests restoration
+     * @throws SorobanSendTransactionException If submission of the automatic restore is refused
+     * @throws SorobanTransactionPendingException If polling expires before the restore outcome is known
+     * @throws SorobanTransactionFailedException If the automatic restore fails on chain
      * @throws GuzzleException If the RPC request fails
      * @throws Exception If the method does not exist or transaction building fails
      */

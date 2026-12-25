@@ -28,6 +28,7 @@ use Soneso\StellarSDK\Soroban\Contract\AssembledTransactionOptions;
 use Soneso\StellarSDK\Soroban\Contract\ClientOptions;
 use Soneso\StellarSDK\Soroban\Contract\MethodOptions;
 use Soneso\StellarSDK\Soroban\Contract\SimulateHostFunctionResult;
+use Soneso\StellarSDK\Soroban\Exceptions\SorobanSignaturesRequiredException;
 use Soneso\StellarSDK\Soroban\SorobanAddressCredentials;
 use Soneso\StellarSDK\Soroban\SorobanAddressCredentialsWithDelegates;
 use Soneso\StellarSDK\Soroban\SorobanAuthorizationEntry;
@@ -459,6 +460,8 @@ class UnsignedPlaceholderTest extends TestCase
             $tx->sign(force: true);
             return null;
         } catch (Exception $e) {
+            $this->assertSame(SorobanSignaturesRequiredException::class, get_class($e));
+            $this->assertSame(0, $e->getCode());
             return $e->getMessage();
         }
     }

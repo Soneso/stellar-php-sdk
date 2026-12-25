@@ -16,7 +16,7 @@ namespace Soneso\StellarSDK\Soroban\Requests;
  * @see https://soroban.stellar.org/api/methods/getEvents
  * @package Soneso\StellarSDK\Soroban\Requests
  */
-class EventFilters extends \IteratorIterator
+class EventFilters extends \IteratorIterator implements \Countable
 {
 
     /**

@@ -22,7 +22,7 @@ use Exception;
  * - 503 Service Unavailable: Temporary service disruption
  *
  * @package Soneso\StellarSDK\SEP\CrossBorderPayments
- * @see https://github.com/stellar/stellar-protocol/blob/v3.1.0/ecosystem/sep-0031.md
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0031.md
  * @see CrossBorderPaymentsService
  */
 class SEP31UnknownResponseException extends Exception

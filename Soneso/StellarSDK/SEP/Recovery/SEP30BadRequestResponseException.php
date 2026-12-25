@@ -23,7 +23,7 @@ use Exception;
  * Check the exception message for specific validation failure details.
  *
  * @package Soneso\StellarSDK\SEP\Recovery
- * @see https://github.com/stellar/stellar-protocol/blob/v0.8.1/ecosystem/sep-0030.md#errors
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0030.md#errors
  * @see RecoveryService
  */
 class SEP30BadRequestResponseException extends Exception

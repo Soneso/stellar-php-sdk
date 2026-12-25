@@ -29,7 +29,7 @@ namespace Soneso\StellarSDK\SEP\WebAuth;
  * - Temporary server maintenance or degraded performance
  *
  * @package Soneso\StellarSDK\SEP\WebAuth
- * @see https://github.com/stellar/stellar-protocol/blob/v3.4.1/ecosystem/sep-0010.md#token SEP-10 Token Endpoint
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0010.md#token SEP-10 Token Endpoint
  */
 class SubmitCompletedChallengeTimeoutResponseException extends \ErrorException
 {

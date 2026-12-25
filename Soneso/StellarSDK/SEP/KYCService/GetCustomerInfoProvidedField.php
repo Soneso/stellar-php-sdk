@@ -48,7 +48,7 @@ class GetCustomerInfoProvidedField extends Response
     public bool $optional  = false;
 
     /**
-     * @var string|null $status One of the values described here: https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0012.md#field-statuses
+     * @var string|null $status One of the values described here: https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0012.md#provided-field-statuses
      * If the server does not wish to expose which field(s) were accepted or rejected, this property will be omitted.
      */
     public ?string $status = null;
