@@ -1085,10 +1085,14 @@ class AssembledTransactionTest extends TestCase
 
     public static function pollRequestExceptions(): array
     {
+        $body = '<html>unavailable</html>';
+        json_decode($body);
+        $message = 'Error in json_decode: ' . json_last_error_msg();
+
         return [
             'GuzzleException' => [new class('status connection lost') extends Exception implements \GuzzleHttp\Exception\GuzzleException {}, 'status connection lost'],
             'RuntimeException' => [new Response(503, [], 'status unavailable'), 'status unavailable'],
-            'InvalidArgumentException' => [new Response(200, [], '<html>unavailable</html>'), 'Error in json_decode: Syntax error'],
+            'InvalidArgumentException' => [new Response(200, [], $body), $message],
         ];
     }
 
