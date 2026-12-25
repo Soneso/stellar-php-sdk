@@ -117,11 +117,18 @@ class PaymentsTest extends TestCase
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
 
         $precond = new TransactionPreconditions();
-        $testTb = new TimeBounds((new DateTime)->setTimestamp(1652110741), (new DateTime)->setTimestamp(1846805141));
-        $precond->setTimeBounds($testTb);
-        $testLb =  new LedgerBounds(1,18779025);
-        $precond->setLedgerBounds($testLb);
-        sleep(6);
+        $minTime = time() - 300;
+        $maxTime = time() + 300;
+        $precond->setTimeBounds(new TimeBounds(
+            (new DateTime)->setTimestamp($minTime),
+            (new DateTime)->setTimestamp($maxTime),
+        ));
+        $minLedger = $response->getLedger();
+        $maxLedger = $minLedger + 1000;
+        $precond->setLedgerBounds(new LedgerBounds($minLedger, $maxLedger));
+        // The network measures sequence age and ledger gap from the previous transaction, so the next ledger
+        // has to be closed. This read waits for it: $this->sdk repeats it while the ledger is a 404.
+        $this->sdk->requestLedger((string) ($minLedger + 1));
         $precond->setMinSeqAge(1);
         $precond->setMinSeqLedgerGap(1);
         $testSeqNr = $accountA->getSequenceNumber();
@@ -140,11 +147,11 @@ class PaymentsTest extends TestCase
         $this->assertNotNull($trans->getPreconditions());
         $conds = $trans->getPreconditions();
         $this->assertNotNull($conds->getTimeBounds());
-        $this->assertEquals("1652110741", $conds->getTimeBounds()->getMinTime());
-        $this->assertEquals("1846805141", $conds->getTimeBounds()->getMaxTime());
+        $this->assertSame((string) $minTime, $conds->getTimeBounds()->getMinTime());
+        $this->assertSame((string) $maxTime, $conds->getTimeBounds()->getMaxTime());
         $this->assertNotNull($conds->getLedgerBounds());
-        $this->assertEquals(1, $conds->getLedgerBounds()->getMinLedger());
-        $this->assertEquals(18779025, $conds->getLedgerBounds()->getMaxLedger());
+        $this->assertSame($minLedger, $conds->getLedgerBounds()->getMinLedger());
+        $this->assertSame($maxLedger, $conds->getLedgerBounds()->getMaxLedger());
         $this->assertEquals($testSeqNr, new BigInteger($conds->getMinAccountSequence()));
         $this->assertEquals("1", $conds->getMinAccountSequenceAge());
         $this->assertEquals(1, $conds->getMinAccountSequenceLedgerGap());
@@ -487,7 +494,6 @@ class PaymentsTest extends TestCase
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
 
         $destinationAssets = [$moonAsset];
-        sleep(3);
         $strictSendPaths = $this->sdk->findStrictSendPaths()
             ->forSourceAsset($iomAsset)
             ->forSourceAmount("10")
@@ -534,7 +540,6 @@ class PaymentsTest extends TestCase
         $this->assertSame('40.0000000', $this->balance($accountEId, $moonAsset)->getBalance());
 
         $sourceAssets = [$iomAsset];
-        sleep(3);
         $strictReceivePaths = $this->sdk->findStrictReceivePaths()
             ->forDestinationAsset($moonAsset)
             ->forDestinationAmount("8")

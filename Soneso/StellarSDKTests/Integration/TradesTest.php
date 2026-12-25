@@ -18,6 +18,7 @@ use Soneso\StellarSDK\Network;
 use Soneso\StellarSDK\PaymentOperationBuilder;
 use Soneso\StellarSDK\Responses\Offers\OfferResponse;
 use Soneso\StellarSDK\Responses\OrderBook\OrderBookRowResponse;
+use Soneso\StellarSDK\Responses\Transaction\SubmitTransactionResponse;
 use Soneso\StellarSDK\StellarSDK;
 use Soneso\StellarSDK\TransactionBuilder;
 
@@ -82,7 +83,7 @@ class TradesTest extends TestCase
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
 
         // The ledger keeps a buy offer as a sell offer: 100 ASTRO at 0.5 XLM are 50 XLM at 2 ASTRO.
-        $offer = $this->onlyOffer($buyerId, Asset::native(), $astroDollar);
+        $offer = $this->onlyOffer($buyerId, Asset::native(), $astroDollar, $response);
         $this->assertHolds($offer, '50.0000000', 2, 1);
         $offerId = $offer->getOfferId();
         $offers = $this->sdk->offers()->forBuyingAsset($astroDollar)->execute()->getOffers()->toArray();
@@ -102,7 +103,7 @@ class TradesTest extends TestCase
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
 
         // 150 ASTRO at 0.3 XLM are 45 XLM at 10/3 ASTRO.
-        $this->assertHolds($this->onlyOffer($buyerId, Asset::native(), $astroDollar), '45.0000000', 10, 3);
+        $this->assertHolds($this->onlyOffer($buyerId, Asset::native(), $astroDollar, $response), '45.0000000', 10, 3);
         $this->assertOrderBookHolds(Asset::native(), $astroDollar, '45.0000000', 10, 3);
 
         // delete offer
@@ -171,7 +172,7 @@ class TradesTest extends TestCase
         $this->assertTrue($response->isSuccessful());
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
 
-        $offer = $this->onlyOffer($sellerId, $moonDollar, Asset::native());
+        $offer = $this->onlyOffer($sellerId, $moonDollar, Asset::native(), $response);
         $this->assertHolds($offer, '100.0000000', 1, 2);
         $offerId = $offer->getOfferId();
         $offers = $this->sdk->offers()->forSellingAsset($moonDollar)->execute()->getOffers()->toArray();
@@ -190,7 +191,7 @@ class TradesTest extends TestCase
         $this->assertTrue($response->isSuccessful());
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
 
-        $this->assertHolds($this->onlyOffer($sellerId, $moonDollar, Asset::native()), '150.0000000', 3, 10);
+        $this->assertHolds($this->onlyOffer($sellerId, $moonDollar, Asset::native(), $response), '150.0000000', 3, 10);
         $this->assertOrderBookHolds($moonDollar, Asset::native(), '150.0000000', 3, 10);
 
         // delete offer
@@ -207,13 +208,27 @@ class TradesTest extends TestCase
         $this->assertTrue($offers->count() == 0);
     }
 
-    private function onlyOffer(string $sellerId, Asset $selling, Asset $buying): OfferResponse
-    {
+    /**
+     * @param string $sellerId Account with exactly one offer
+     * @param Asset $selling Asset the offer sells
+     * @param Asset $buying Asset the offer buys
+     * @param SubmitTransactionResponse $lastChange Transaction that created or last changed the offer
+     * @return OfferResponse The offer
+     */
+    private function onlyOffer(
+        string $sellerId,
+        Asset $selling,
+        Asset $buying,
+        SubmitTransactionResponse $lastChange,
+    ): OfferResponse {
         $offers = $this->sdk->offers()->forAccount($sellerId)->execute()->getOffers()->toArray();
         $this->assertCount(1, $offers);
         $this->assertSame($sellerId, $offers[0]->getSeller());
         $this->assertSame(Asset::canonicalForm($selling), Asset::canonicalForm($offers[0]->getSelling()));
         $this->assertSame(Asset::canonicalForm($buying), Asset::canonicalForm($offers[0]->getBuying()));
+        $this->assertSame($lastChange->getLedger(), $offers[0]->getLastModifiedLedger());
+        // Both times are the close time of that ledger.
+        $this->assertSame($lastChange->getCreatedAt(), $offers[0]->getLastModifiedTime());
         return $offers[0];
     }
 
@@ -221,6 +236,7 @@ class TradesTest extends TestCase
     {
         $this->assertSame($amount, $offer->getAmount());
         $this->assertSame([$n, $d], [$offer->getPriceR()->getN(), $offer->getPriceR()->getD()]);
+        $this->assertSame(sprintf('%.7F', $n / $d), $offer->getPrice());
     }
 
     /**
@@ -236,6 +252,8 @@ class TradesTest extends TestCase
     private function assertOrderBookHolds(Asset $selling, Asset $buying, string $amount, int $n, int $d): void
     {
         $orderBook = $this->sdk->orderBook()->forSellingAsset($selling)->forBuyingAsset($buying)->execute();
+        $this->assertSame(Asset::canonicalForm($selling), Asset::canonicalForm($orderBook->getBase()));
+        $this->assertSame(Asset::canonicalForm($buying), Asset::canonicalForm($orderBook->getCounter()));
         $this->assertCount(0, $orderBook->getBids()->toArray());
         $asks = $orderBook->getAsks()->toArray();
         $this->assertCount(1, $asks);
@@ -243,6 +261,8 @@ class TradesTest extends TestCase
 
         // The reverse direction shows the offer as a bid: Horizon inverts the price and keeps the amount.
         $orderBook = $this->sdk->orderBook()->forSellingAsset($buying)->forBuyingAsset($selling)->execute();
+        $this->assertSame(Asset::canonicalForm($buying), Asset::canonicalForm($orderBook->getBase()));
+        $this->assertSame(Asset::canonicalForm($selling), Asset::canonicalForm($orderBook->getCounter()));
         $this->assertCount(0, $orderBook->getAsks()->toArray());
         $bids = $orderBook->getBids()->toArray();
         $this->assertCount(1, $bids);

@@ -61,8 +61,7 @@ class SubmitAsyncTransactionTest  extends TestCase
         $response = $this->sdk->submitAsyncTransaction($transaction);
         $this->assertEquals(SubmitAsyncTransactionResponse::TX_STATUS_PENDING, $response->txStatus);
 
-        // wait a couple of seconds for the ledger to close
-        sleep(5);
+        // This read waits for the ledger: $this->sdk repeats it while the transaction is a 404.
         $transactionResponse = $this->sdk->requestTransaction($response->hash);
         $this->assertTrue($transactionResponse->isSuccessful());
         $this->assertEquals($bumpTo, $this->sdk->requestAccount($accountId)->getSequenceNumber());

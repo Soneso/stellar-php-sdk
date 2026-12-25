@@ -7,9 +7,9 @@ use Soneso\StellarSDK\Crypto\KeyPair;
 use Soneso\StellarSDK\TransactionBuilder;
 use Soneso\StellarSDKTests\TestUtils;
 
-trait StreamTestAccounts
+trait HorizonTestAccounts
 {
-    private function fundedStreamAccount(): KeyPair
+    private function fundedAccount(): KeyPair
     {
         $key = KeyPair::random();
         TestUtils::fundTestAccountAndAwaitVisibility(
@@ -20,7 +20,7 @@ trait StreamTestAccounts
         return $key;
     }
 
-    private function submitStreamOperations(KeyPair $key, AbstractOperation ...$operations): string
+    private function submitOperations(KeyPair $key, AbstractOperation ...$operations): string
     {
         $account = $this->sdk->requestAccount($key->getAccountId());
         $transaction = (new TransactionBuilder($account))->addOperations($operations)->build();

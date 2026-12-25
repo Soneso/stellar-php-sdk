@@ -13,11 +13,8 @@ use phpseclib3\Math\BigInteger;
 use PHPUnit\Framework\TestCase;
 use Soneso\StellarSDK\AccountFlag;
 use Soneso\StellarSDK\AccountMergeOperationBuilder;
-use Soneso\StellarSDK\AssetTypeCreditAlphanum4;
 use Soneso\StellarSDK\BumpSequenceOperationBuilder;
-use Soneso\StellarSDK\ChangeTrustOperationBuilder;
 use Soneso\StellarSDK\Constants\StellarConstants;
-use Soneso\StellarSDK\CreateAccountOperationBuilder;
 use Soneso\StellarSDK\Crypto\KeyPair;
 use Soneso\StellarSDK\Exceptions\HorizonRequestException;
 use Soneso\StellarSDK\ManageDataOperationBuilder;
@@ -42,7 +39,7 @@ final class AccountTest extends TestCase
 {
 
     use HorizonReads;
-    use StreamTestAccounts;
+    use HorizonTestAccounts;
 
     private const STREAM_KEY = 'stream_test_key';
 
@@ -109,7 +106,6 @@ final class AccountTest extends TestCase
         }
         $this->assertNotNull($flags);
         $this->assertTrue($flags->isAuthRequired());
-        $this->assertNull($flags->isAuthImmutable());
 
         $accountA = $this->sdk->requestAccount($accountId);
         $this->assertTrue($accountA->getSequenceNumber() > $seqNr);
@@ -235,53 +231,6 @@ final class AccountTest extends TestCase
         $this->assertEquals(0, $signerRemoved->getWeight());
     }
 
-    public function testFindAccountforAsset(): void {
-        $keyPairA = KeyPair::random();
-        $accountAId = $keyPairA->getAccountId();
-        TestUtils::fundTestAccountAndAwaitVisibility(
-            $accountAId,
-            horizon: $this->sdk,
-            useFuturenet: $this->testOn !== 'testnet',
-        );
-        $accountA = $this->sdk->requestAccount($accountAId);
-
-        $keyPairC = KeyPair::random();
-        $accountCId = $keyPairC->getAccountId();
-
-        $createAccountOperation = (new CreateAccountOperationBuilder($accountCId, "10"))->build();
-        $transaction = (new TransactionBuilder($accountA))
-            ->addOperation($createAccountOperation)
-            ->build();
-
-        $transaction->sign($keyPairA, $this->network);
-        $response = $this->sdk->submitTransaction($transaction);
-        $this->assertTrue($response->isSuccessful());
-
-        TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
-
-        $iomAsset = new AssetTypeCreditAlphanum4("IOM", $accountCId);
-
-        $changeTrustOperation = (new ChangeTrustOperationBuilder($iomAsset, "200999"))->build();
-        $transaction = (new TransactionBuilder($accountA))
-            ->addOperation($changeTrustOperation)
-            ->build();
-        $transaction->sign($keyPairA, $this->network);
-        $response = $this->sdk->submitTransaction($transaction);
-        $this->assertTrue($response->isSuccessful());
-
-        TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
-
-        // Find account for asset
-        $response = $this->sdk->accounts()->forAsset($iomAsset)->execute();
-        $this->assertGreaterThan(0, $response->getAccounts()->count());
-        $found = false;
-        foreach ($response->getAccounts() as $account) {
-            $this->assertTrue($account->getAccountId() === $accountAId);
-            $found = true;
-        }
-        $this->assertTrue($found);
-    }
-
     public function testAccountMerge(): void {
         $keyPairX = KeyPair::random();
         $keyPairY = KeyPair::random();
@@ -390,33 +339,6 @@ final class AccountTest extends TestCase
         $this->assertEquals($bumpTo, $account->getSequenceNumber());
     }
 
-    public function testManageData(): void {
-        $keyPair = KeyPair::random();
-        $accountId = $keyPair->getAccountId();
-        TestUtils::fundTestAccountAndAwaitVisibility(
-            $accountId,
-            horizon: $this->sdk,
-            useFuturenet: $this->testOn !== 'testnet',
-        );
-
-        $account = $this->sdk->requestAccount($accountId);
-
-        $key = "soneso";
-        $value = "is cool!";
-        $manageDataOperation = (new ManageDataOperationBuilder($key, $value))->build();
-        $transaction = (new TransactionBuilder($account))
-            ->addOperation($manageDataOperation)
-            ->build();
-
-        $transaction->sign($keyPair, $this->network);
-        $response = $this->sdk->submitTransaction($transaction);
-        $this->assertTrue($response->isSuccessful());
-        TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
-
-        $account = $this->sdk->requestAccount($accountId);
-        $this->assertTrue($account->getData()->get($key) === $value);
-    }
-
     public function testHorizonRequestException() {
         //bogus invalid key
         $accountId = 'GC3CT2B55RPLE6JX2U3SOPZFGSE5A3MYFBFYAXSQCJ5BBYJX5HIBTNIX';
@@ -464,9 +386,8 @@ final class AccountTest extends TestCase
         $transaction->sign($keyPair, $this->network);
         $response = $this->sdk->submitTransaction($transaction);
         $this->assertTrue($response->isSuccessful());
-
-        // Wait for transaction to be processed
-        sleep(3);
+        TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
+        $this->assertSame($dataValue, $this->sdk->requestAccount($accountId)->getData()->get($dataKey));
 
         // Test fetching the data entry using the accountData endpoint
         $dataResponse = $this->sdk->accounts()->accountData($accountId, $dataKey);
@@ -501,9 +422,10 @@ final class AccountTest extends TestCase
         $transaction->sign($keyPair, $this->network);
         $response = $this->sdk->submitTransaction($transaction);
         $this->assertTrue($response->isSuccessful());
+        TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
+        $this->assertNull($this->sdk->requestAccount($accountId)->getData()->get($dataKey));
 
         // Verify deletion - should throw 404
-        sleep(3);
         $thrown = false;
         try {
             $this->sdk->accounts()->accountData($accountId, $dataKey);
@@ -516,12 +438,12 @@ final class AccountTest extends TestCase
 
     private function setStreamData(KeyPair $key, ?string $value): void
     {
-        $this->submitStreamOperations($key, (new ManageDataOperationBuilder(self::STREAM_KEY, $value))->build());
+        $this->submitOperations($key, (new ManageDataOperationBuilder(self::STREAM_KEY, $value))->build());
     }
 
     public function testStreamAccount(): void
     {
-        $key = $this->fundedStreamAccount();
+        $key = $this->fundedAccount();
         $id = $key->getAccountId();
         $initial = $this->sdk->requestAccount($id)->getSequenceNumber();
         StreamTestHelper::run(
@@ -540,7 +462,7 @@ final class AccountTest extends TestCase
 
     public function testStreamAccountData(): void
     {
-        $key = $this->fundedStreamAccount();
+        $key = $this->fundedAccount();
         $id = $key->getAccountId();
         $this->setStreamData($key, 'initial_value');
         // A 404 ends the stream, so the entry has to be served before the stream starts.

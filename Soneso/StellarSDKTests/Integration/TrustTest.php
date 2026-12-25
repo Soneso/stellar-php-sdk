@@ -20,9 +20,11 @@ use Soneso\StellarSDK\Network;
 use Soneso\StellarSDK\PaymentOperationBuilder;
 use Soneso\StellarSDK\Price;
 use Soneso\StellarSDK\SetOptionsOperationBuilder;
+use Soneso\StellarSDK\SetTrustLineFlagsOperationBuilder;
 use Soneso\StellarSDK\StellarSDK;
 use Soneso\StellarSDK\Transaction;
 use Soneso\StellarSDK\TransactionBuilder;
+use Soneso\StellarSDK\Xdr\XdrTrustLineFlags;
 
 class TrustTest  extends TestCase
 {
@@ -219,9 +221,14 @@ class TrustTest  extends TestCase
         $this->assertTrue($offer->getBuying()->getType() == Asset::TYPE_NATIVE);
         $this->assertTrue($offer->getSelling()->getType() == Asset::TYPE_CREDIT_ALPHANUM_12);
 
-        $allowTrustOperation = (new AllowTrustOperationBuilder($trustorAccountId, $astroDollar->getCode(), false, false))->build();
+        $setTrustLineFlagsOperation = (new SetTrustLineFlagsOperationBuilder(
+            $trustorAccountId,
+            $astroDollar,
+            clearFlags: XdrTrustLineFlags::AUTHORIZED_FLAG,
+            setFlags: 0,
+        ))->build();
         $transaction = (new TransactionBuilder($issuerAccount))
-            ->addOperation($allowTrustOperation)
+            ->addOperation($setTrustLineFlagsOperation)
             ->build();
         $transaction->sign($issuerKeyPair, $this->network);
         $response = $this->sdk->submitTransaction($transaction);
@@ -235,9 +242,14 @@ class TrustTest  extends TestCase
         $trustorAccount = $this->sdk->requestAccount($trustorAccountId);
         $this->assertSame('100.0000000', $this->balance($trustorAccountId, $astroDollar)->getBalance());
 
-        $allowTrustOperation = (new AllowTrustOperationBuilder($trustorAccountId, $astroDollar->getCode(), true, false))->build();
+        $setTrustLineFlagsOperation = (new SetTrustLineFlagsOperationBuilder(
+            $trustorAccountId,
+            $astroDollar,
+            clearFlags: 0,
+            setFlags: XdrTrustLineFlags::AUTHORIZED_FLAG,
+        ))->build();
         $transaction = (new TransactionBuilder($issuerAccount))
-            ->addOperation($allowTrustOperation)
+            ->addOperation($setTrustLineFlagsOperation)
             ->build();
         $transaction->sign($issuerKeyPair, $this->network);
         $response = $this->sdk->submitTransaction($transaction);
@@ -257,9 +269,14 @@ class TrustTest  extends TestCase
         $response = $requestBuilder->execute();
         $this->assertTrue($response->getOffers()->count() == 1);
 
-        $allowTrustOperation = (new AllowTrustOperationBuilder($trustorAccountId, $astroDollar->getCode(), false, true))->build();
+        $setTrustLineFlagsOperation = (new SetTrustLineFlagsOperationBuilder(
+            $trustorAccountId,
+            $astroDollar,
+            clearFlags: XdrTrustLineFlags::AUTHORIZED_FLAG,
+            setFlags: XdrTrustLineFlags::AUTHORIZED_TO_MAINTAIN_LIABILITIES_FLAG,
+        ))->build();
         $transaction = (new TransactionBuilder($issuerAccount))
-            ->addOperation($allowTrustOperation)
+            ->addOperation($setTrustLineFlagsOperation)
             ->build();
         $transaction->sign($issuerKeyPair, $this->network);
         $response = $this->sdk->submitTransaction($transaction);

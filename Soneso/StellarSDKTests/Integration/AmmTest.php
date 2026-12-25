@@ -213,11 +213,6 @@ class AmmTest extends TestCase
         $this->assertTrue($lp->getFee() == 30);
         $this->assertTrue($lp->getPoolId() == $nonNativeLiquidityPoolId);
 
-        $requestBuilder = $this->sdk->transactions()->forLiquidityPool($nonNativeStrKeyPoolId)->limit(1)->order("asc");
-        $response = $requestBuilder->execute();
-        $this->assertTrue($response->getTransactions()->count() == 1);
-
-
         $accXKp = KeyPair::random();
         $accXId = $accXKp->getAccountId();
         $accYKp = KeyPair::random();

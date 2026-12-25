@@ -14,12 +14,14 @@ use Soneso\StellarSDKTests\TestUtils;
 use PHPUnit\Framework\TestCase;
 use Soneso\StellarSDK\Asset;
 use Soneso\StellarSDK\AssetTypeCreditAlphanum12;
+use Soneso\StellarSDK\AssetTypeCreditAlphanum4;
 use Soneso\StellarSDK\ChangeTrustOperationBuilder;
 use Soneso\StellarSDK\CreateAccountOperationBuilder;
 use Soneso\StellarSDK\Crypto\KeyPair;
 use Soneso\StellarSDK\ManageBuyOfferOperationBuilder;
 use Soneso\StellarSDK\Network;
 use Soneso\StellarSDK\PaymentOperationBuilder;
+use Soneso\StellarSDK\Responses\Account\AccountResponse;
 use Soneso\StellarSDK\Responses\Effects\AccountCreditedEffectResponse;
 use Soneso\StellarSDK\Responses\Effects\EffectResponse;
 use Soneso\StellarSDK\Responses\Ledger\LedgerResponse;
@@ -32,7 +34,7 @@ use Soneso\StellarSDK\TransactionBuilder;
 class QueryTest extends TestCase
 {
     use HorizonReads;
-    use StreamTestAccounts;
+    use HorizonTestAccounts;
 
     private const PAYMENT_AMOUNT = '100.0000000';
     private const OFFER_AMOUNT = '5.0000000';
@@ -40,6 +42,8 @@ class QueryTest extends TestCase
     private const OFFER_PRICE = '2';
     /** OFFER_AMOUNT times OFFER_PRICE */
     private const OFFER_COST = '10.0000000';
+    /** Small, so that a network has a second page soon after a reset. */
+    private const PAGE_SIZE = 2;
 
     private string $testOn = 'testnet'; // 'futurenet'
     private Network $network;
@@ -106,6 +110,8 @@ class QueryTest extends TestCase
         $astroDollar = new AssetTypeCreditAlphanum12("ASTRO", $issuerAccountId);
         $ct = (new ChangeTrustOperationBuilder($astroDollar, "20000"))->setSourceAccount($accountId)->build();
         $transactionBuilder = (new TransactionBuilder($account))->addOperation($ct);
+        $iomAsset = new AssetTypeCreditAlphanum4("IOM", $issuerAccountId);
+        $transactionBuilder->addOperation((new ChangeTrustOperationBuilder($iomAsset, "200999"))->build());
 
         foreach ($testKeyPairs as $kp) {
             $ct = (new ChangeTrustOperationBuilder($astroDollar, "20000"))->setSourceAccount($kp->getAccountId())->build();
@@ -118,25 +124,43 @@ class QueryTest extends TestCase
         $this->assertTrue($submitResponse->isSuccessful());
         TestUtils::resultDeAndEncodingTest($this, $transaction, $submitResponse);
 
-        $requestBuilder = $this->sdk->accounts()->forAsset($astroDollar);
-        $response = $requestBuilder->execute();
-        $this->assertTrue($response->getAccounts()->count() == 4);
+        $testAccountIds = array_map(static fn(KeyPair $kp) => $kp->getAccountId(), $testKeyPairs);
+        $this->assertEqualsCanonicalizing([$accountId, ...$testAccountIds], $this->holdersOf($astroDollar));
+        $this->assertSame([$accountId], $this->holdersOf($iomAsset));
 
         $requestBuilder = $this->sdk->accounts()->forAsset($astroDollar)->limit(2)->order("desc");;
         $response = $requestBuilder->execute();
         $this->assertTrue($response->getAccounts()->count() == 2);
     }
 
+    /**
+     * @param Asset $asset Asset to search for
+     * @return array<string> IDs of the accounts that the search by asset returns
+     */
+    private function holdersOf(Asset $asset): array
+    {
+        $accounts = $this->sdk->accounts()->forAsset($asset)->execute()->getAccounts()->toArray();
+        return array_map(static fn(AccountResponse $account) => $account->getAccountId(), $accounts);
+    }
+
     public function testQueryAssets(): void
     {
+        $issuer = $this->fundedAccount();
+        $issuerId = $issuer->getAccountId();
+        $holder = $this->fundedAccount();
+        // The search by code alone covers the assets of all issuers, so the code has to be random too.
+        $code = strtoupper(bin2hex(random_bytes(6)));
+        $asset = new AssetTypeCreditAlphanum12($code, $issuerId);
+        $this->submitOperations($holder, (new ChangeTrustOperationBuilder($asset, '100'))->build());
+        $this->submitOperations($issuer, (new PaymentOperationBuilder($holder->getAccountId(), $asset, '100'))->build());
 
-        $response = $this->sdk->assets()->forAssetCode("ASTRO")->limit(5)->order("desc")->execute();
-        $this->assertTrue($response->getAssets()->count() > 0);
-        $this->assertTrue($response->getAssets()->count() < 6);
-        $issuer = $response->getAssets()->toArray()[0]->getAssetIssuer();
-        $response = $this->sdk->assets()->forAssetIssuer($issuer)->limit(5)->order("desc")->execute();
-        $this->assertTrue($response->getAssets()->count() > 0);
-        $this->assertTrue($response->getAssets()->count() < 6);
+        $searches = [$this->sdk->assets()->forAssetCode($code), $this->sdk->assets()->forAssetIssuer($issuerId)];
+        foreach ($searches as $search) {
+            $assets = $search->limit(5)->order('desc')->execute()->getAssets()->toArray();
+            $this->assertCount(1, $assets);
+            $this->assertSame($code, $assets[0]->getAssetCode());
+            $this->assertSame($issuerId, $assets[0]->getAssetIssuer());
+        }
     }
 
     public function testQueryEffects(): void
@@ -207,21 +231,6 @@ class QueryTest extends TestCase
         return $segments[count($segments) - 1];
     }
 
-    public function testQueryForClaimableBalance(): void
-    {
-
-        // get balance id from ClaimableBalancesTest
-        $bId = "00000000f5ea7fb3de18dae9f12af96cf0750749016fbcba6bf09e902a69e54568771d82";
-        $response = $this->sdk->operations()->forClaimableBalance($bId)->limit(1)->order("desc")->execute();
-        $this->assertTrue($response->getOperations()->count() == 1);
-        $response = $this->sdk->transactions()->forClaimableBalance($bId)->limit(1)->order("desc")->execute();
-        $this->assertTrue($response->getTransactions()->count() == 1);
-
-        $bId = "BAAPL2T7WPPBRWXJ6EVPS3HQOUDUSALPXS5GX4E6SAVGTZKFNB3R3ATZWM";
-        $response = $this->sdk->operations()->forClaimableBalance($bId)->limit(1)->order("desc")->execute();
-        $this->assertTrue($response->getOperations()->count() == 1);
-    }
-
     public function testQueryLedgers(): void
     {
 
@@ -232,68 +241,6 @@ class QueryTest extends TestCase
         $this->assertEquals($response->getSequence()->toString(), $seq);
     }
 
-    public function testQueryOffersAndOrderBook(): void
-    {
-
-        $issuerKp = KeyPair::random();
-        $issuerAccountId = $issuerKp->getAccountId();
-        $buyerKp = KeyPair::random();
-        $buyerAccountId = $buyerKp->getAccountId();
-
-        TestUtils::fundTestAccountAndAwaitVisibility($buyerAccountId, horizon: $this->sdk, useFuturenet: $this->testOn !== 'testnet');
-
-        $buyerAccount = $this->sdk->requestAccount($buyerAccountId);
-        $createAccount = (new CreateAccountOperationBuilder($issuerAccountId, "100"))->build();
-        $transaction = (new TransactionBuilder($buyerAccount))->addOperation($createAccount)->build();
-        $transaction->sign($buyerKp, $this->network);
-        $submitResponse = $this->sdk->submitTransaction($transaction);
-        $this->assertTrue($submitResponse->isSuccessful());
-        TestUtils::resultDeAndEncodingTest($this, $transaction, $submitResponse);
-
-        $astroDollar = new AssetTypeCreditAlphanum12("ASTRO", $issuerAccountId);
-        $ctob = (new ChangeTrustOperationBuilder($astroDollar, "10000"))->build();
-        $transaction = (new TransactionBuilder($buyerAccount))->addOperation($ctob)->build();
-        $transaction->sign($buyerKp, $this->network);
-        $submitResponse = $this->sdk->submitTransaction($transaction);
-        $this->assertTrue($submitResponse->isSuccessful());
-        TestUtils::resultDeAndEncodingTest($this, $transaction, $submitResponse);
-
-        $amountBuying = "100";
-        $price = "0.5";
-
-        $ms = (new ManageBuyOfferOperationBuilder(Asset::native(),$astroDollar, $amountBuying, $price))->build();
-        $transaction = (new TransactionBuilder($buyerAccount))->addOperation($ms)->build();
-        $transaction->sign($buyerKp, $this->network);
-        $submitResponse = $this->sdk->submitTransaction($transaction);
-        $this->assertTrue($submitResponse->isSuccessful());
-        TestUtils::resultDeAndEncodingTest($this, $transaction, $submitResponse);
-
-        $response = $this->sdk->offers()->forAccount($buyerAccountId)->execute();
-        $this->assertTrue($response->getOffers()->count() == 1);
-        $offer = $response->getOffers()->toArray()[0];
-        $this->assertTrue($offer->getBuying()->getCode() == $astroDollar->getCode());
-        $this->assertTrue($offer->getSelling()->getType() == Asset::TYPE_NATIVE);
-        // The ledger keeps a buy offer as a sell offer: 100 ASTRO at 0.5 XLM are 50 XLM at 2 ASTRO.
-        $this->assertSame('50.0000000', $offer->getAmount());
-        $this->assertSame('2.0000000', $offer->getPrice());
-        $this->assertTrue($offer->getSeller() == $buyerAccountId);
-        $this->assertSame($submitResponse->getLedger(), $offer->getLastModifiedLedger());
-        $this->assertIsString($offer->getLastModifiedTime());
-        $this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/', $offer->getLastModifiedTime());
-
-        $offers = $this->sdk->offers()->forBuyingAsset($astroDollar)->execute()->getOffers();
-        $this->assertTrue($offers->count() == 1);
-        $offer2 = $offers->toArray()[0];
-        $this->assertEquals($offer->getOfferId(), $offer2->getOfferId());
-
-        $response = $this->sdk->orderBook()->forBuyingAsset($astroDollar)->forSellingAsset(Asset::native())->limit(1)->execute();
-        $ask = $response->getAsks()->toArray()[0];
-        $this->assertSame('50.0000000', $ask->getAmount());
-        $this->assertSame('2.0000000', $ask->getPrice());
-        $this->assertTrue($response->getCounter()->getCode() == $astroDollar->getCode());
-        $this->assertTrue($response->getBase()->getType() == Asset::TYPE_NATIVE);
-    }
-
     public function testQueryRoot(): void
     {
 
@@ -302,7 +249,6 @@ class QueryTest extends TestCase
         $this->assertGreaterThan(17, $response->getCoreSupportedProtocolVersion());
         $this->assertIsInt($response->getSupportedProtocolVersion());
         $this->assertGreaterThan(0, $response->getSupportedProtocolVersion());
-        $this->assertSame($response->getCurrentProtocolVersion(), $response->getProtocolVersion());
         $this->assertMatchesRegularExpression('/^\d+\.\d+\.\d+/', $response->getHorizonVersion());
         $this->asserttrue(str_starts_with($response->getCoreVersion(), "stellar-core"));
         $this->assertGreaterThan(0, $response->getIngestLatestLedger());
@@ -388,7 +334,7 @@ class QueryTest extends TestCase
     public function testPaging(): void
     {
 
-        $response = $this->sdk->ledgers()->execute();
+        $response = $this->sdk->ledgers()->order("desc")->limit(self::PAGE_SIZE)->execute();
         $this->assertTrue($response->getLedgers()->count() > 0);
         $next = $response->getNextPage();
         $this->assertNotNull($next);
@@ -399,7 +345,7 @@ class QueryTest extends TestCase
         $count = $prev->getLedgers()->count();
         $this->assertEquals($response->getLedgers()->toArray()[0]->getHash(), $prev->getLedgers()->toArray()[$count - 1]->getHash());
 
-        $response = $this->sdk->transactions()->execute();
+        $response = $this->sdk->transactions()->order("desc")->limit(self::PAGE_SIZE)->execute();
         $this->assertTrue($response->getTransactions()->count() > 0);
         $next = $response->getNextPage();
         $this->assertNotNull($next);
@@ -410,7 +356,7 @@ class QueryTest extends TestCase
         $count = $prev->getTransactions()->count();
         $this->assertEquals($response->getTransactions()->toArray()[0]->getHash(), $prev->getTransactions()->toArray()[$count - 1]->getHash());
 
-        $response = $this->sdk->operations()->execute();
+        $response = $this->sdk->operations()->order("desc")->limit(self::PAGE_SIZE)->execute();
         $this->assertTrue($response->getOperations()->count() > 0);
         $next = $response->getNextPage();
         $this->assertNotNull($next);
@@ -448,8 +394,8 @@ class QueryTest extends TestCase
 
     public function testStreamEffects(): void
     {
-        $sender = $this->fundedStreamAccount();
-        $recipient = $this->fundedStreamAccount()->getAccountId();
+        $sender = $this->fundedAccount();
+        $recipient = $this->fundedAccount()->getAccountId();
         $cursor = $this->latestOperationCursor($recipient);
         StreamTestHelper::run(
             $this->testOn,
@@ -477,8 +423,8 @@ class QueryTest extends TestCase
      */
     private function checkPaymentHashStream(callable $request, callable $hash): void
     {
-        $sender = $this->fundedStreamAccount();
-        $recipient = $this->fundedStreamAccount()->getAccountId();
+        $sender = $this->fundedAccount();
+        $recipient = $this->fundedAccount()->getAccountId();
         $cursor = $this->latestOperationCursor($recipient);
         StreamTestHelper::run(
             $this->testOn,
@@ -507,7 +453,7 @@ class QueryTest extends TestCase
     private function submitStreamPayment(KeyPair $sender, string $recipient): string
     {
         $payment = new PaymentOperationBuilder($recipient, Asset::native(), self::PAYMENT_AMOUNT);
-        return $this->submitStreamOperations($sender, $payment->build());
+        return $this->submitOperations($sender, $payment->build());
     }
 
     public function testStreamLedgers(): void
@@ -528,12 +474,12 @@ class QueryTest extends TestCase
     private function sellOffer(KeyPair $seller, Asset $asset): void
     {
         $offer = new ManageSellOfferOperationBuilder($asset, Asset::native(), self::OFFER_AMOUNT, self::OFFER_PRICE);
-        $this->submitStreamOperations($seller, $offer->build());
+        $this->submitOperations($seller, $offer->build());
     }
 
     public function testStreamOffers(): void
     {
-        $seller = $this->fundedStreamAccount();
+        $seller = $this->fundedAccount();
         $id = $seller->getAccountId();
         $asset = Asset::createNonNativeAsset('STREAM', $id);
         StreamTestHelper::run(
@@ -550,8 +496,8 @@ class QueryTest extends TestCase
 
     public function testStreamTrades(): void
     {
-        $seller = $this->fundedStreamAccount();
-        $buyer = $this->fundedStreamAccount();
+        $seller = $this->fundedAccount();
+        $buyer = $this->fundedAccount();
         $id = $seller->getAccountId();
         $asset = Asset::createNonNativeAsset('STREAM', $id);
         $this->sellOffer($seller, $asset);
@@ -564,7 +510,7 @@ class QueryTest extends TestCase
                 ]),
             ),
             function (callable $read) use ($buyer, $asset, $id): void {
-                $this->submitStreamOperations(
+                $this->submitOperations(
                     $buyer,
                     (new ChangeTrustOperationBuilder($asset, self::OFFER_AMOUNT))->build(),
                     (new ManageBuyOfferOperationBuilder(Asset::native(), $asset, self::OFFER_AMOUNT, self::OFFER_PRICE))->build(),

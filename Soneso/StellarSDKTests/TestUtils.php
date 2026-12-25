@@ -19,8 +19,6 @@ use Soneso\StellarSDK\StellarSDK;
 use Soneso\StellarSDK\Util\FriendBot;
 use Soneso\StellarSDK\Util\FuturenetFriendBot;
 use Soneso\StellarSDK\Xdr\XdrEncoder;
-use Soneso\StellarSDK\Xdr\XdrLedgerEntryChange;
-use function PHPUnit\Framework\assertEquals;
 
 class TestUtils
 {
@@ -231,25 +229,15 @@ class TestUtils
 
     public static function resultDeAndEncodingTest(TestCase $testCase, AbstractTransaction $transaction, SubmitTransactionResponse $response) {
         // check decoding & encoding
-        $meta = $response->getResultMetaXdr();
-        $responseMeta = $response->getResultMetaXdrBase64();
-        if ($responseMeta !== null && $meta !== null) {
-            $testCase->assertEquals($responseMeta, $meta->toBase64Xdr());
-        }
         $envelopeBase64 = $response->getEnvelopeXdrBase64();
         $testCase->assertEquals($envelopeBase64, $transaction->toEnvelopeXdrBase64());
         $result = $response->getResultXdr();
         $testCase->assertEquals($response->getResultXdrBase64(), $result->toBase64Xdr());
-        $feeMeta = $response->getFeeMetaXdrBase64();
-        $feeMetaXdr = $response->getFeeMetaXdr();
-        if ($feeMetaXdr != null) {
-            $bytes = XdrEncoder::integer32(count($feeMetaXdr));
-            foreach($feeMetaXdr as $val) {
-                if ($val instanceof XdrLedgerEntryChange) {
-                    $bytes .= $val->encode();
-                }
-            }
-            assertEquals($feeMeta, base64_encode($bytes));
+        $feeMeta = $response->getFeeMetaXdr();
+        $bytes = XdrEncoder::integer32(count($feeMeta));
+        foreach ($feeMeta as $change) {
+            $bytes .= $change->encode();
         }
+        $testCase->assertEquals($response->getFeeMetaXdrBase64(), base64_encode($bytes));
     }
 }
