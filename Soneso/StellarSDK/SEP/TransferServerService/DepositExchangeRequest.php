@@ -61,7 +61,7 @@ class DepositExchangeRequest
      * If this parameter is provided and the user delivers the deposit funds
      * to the Anchor before the quote expiration, the Anchor should respect the
      * conversion rate agreed in that quote. If the values of destination_asset,
-     * source_asset and amount conflict with the ones used to create the
+     * source_asset, amount and funding_method conflict with the ones used to create the
      * SEP-38 quote, this request should be rejected with a 400.
      */
     public ?string $quoteId = null;
@@ -95,6 +95,7 @@ class DepositExchangeRequest
      * @var string|null $type (optional) Type of deposit. If the anchor supports multiple deposit
      * methods (e.g. SEPA or SWIFT), the wallet should specify type. This field
      * may be necessary for the anchor to determine which KYC fields to collect.
+     * SEP-6 deprecates it in favor of funding_method (see $fundingMethod).
      */
     public ?string $type = null;
 
@@ -158,6 +159,12 @@ class DepositExchangeRequest
     public ?string $locationId = null;
 
     /**
+     * @var string|null $fundingMethod The method the user pays or gets paid with, such as SEPA or SWIFT.
+     * SEP-6 requires it. The /info response lists the values for each asset (see $fundingMethods of the asset).
+     */
+    public ?string $fundingMethod = null;
+
+    /**
      * @var array<string,string>|null  (optional) can be used to provide extra fields for the request.
      * E.g. required fields from the /info endpoint that are not covered by the standard parameters.
      */
@@ -188,7 +195,7 @@ class DepositExchangeRequest
      * If this parameter is provided and the user delivers the deposit funds
      * to the Anchor before the quote expiration, the Anchor should respect the
      * conversion rate agreed in that quote. If the values of destination_asset,
-     * source_asset and amount conflict with the ones used to create the
+     * source_asset, amount and funding_method conflict with the ones used to create the
      * SEP-38 quote, this request should be rejected with a 400.
      * @param string|null $memoType (optional) Type of memo that the anchor should attach to the
      * Stellar payment transaction, one of text, id or hash.
@@ -203,6 +210,7 @@ class DepositExchangeRequest
      * @param string|null $type (optional) Type of deposit. If the anchor supports multiple deposit
      *  methods (e.g. SEPA or SWIFT), the wallet should specify type. This field
      *  may be necessary for the anchor to determine which KYC fields to collect.
+     * SEP-6 deprecates it in favor of funding_method (see $fundingMethod).
      * @param string|null $walletName (deprecated, optional) In communications / pages about the deposit,
      *  anchor should display the wallet name to the user to explain where funds
      *  are going. However, anchors should use client_domain (for non-custodial)
@@ -230,6 +238,8 @@ class DepositExchangeRequest
      * @param array<string,string>|null $extraFields (optional) can be used to provide extra fields for the request.
      * E.g. required fields from the /info endpoint that are not covered by the standard parameters.
      * @param string|null $jwt jwt token previously received from the anchor via the SEP-10 authentication flow.
+     * @param string|null $fundingMethod The method the user pays or gets paid with, such as SEPA or SWIFT.
+     * SEP-6 requires it. The /info response lists the values for each asset (see $fundingMethods of the asset).
      */
     public function __construct(
         string $destinationAsset,
@@ -250,7 +260,8 @@ class DepositExchangeRequest
         ?string $customerId = null,
         ?string $locationId = null,
         ?array $extraFields = null,
-        ?string $jwt = null)
+        ?string $jwt = null,
+        ?string $fundingMethod = null)
     {
         $this->destinationAsset = $destinationAsset;
         $this->sourceAsset = $sourceAsset;
@@ -271,5 +282,6 @@ class DepositExchangeRequest
         $this->locationId = $locationId;
         $this->extraFields = $extraFields;
         $this->jwt = $jwt;
+        $this->fundingMethod = $fundingMethod;
     }
 }

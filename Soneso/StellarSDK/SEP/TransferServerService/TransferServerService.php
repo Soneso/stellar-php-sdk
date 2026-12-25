@@ -170,9 +170,7 @@ class TransferServerService
         if ($request->locationId !== null) {
             $queryParameters += ["location_id" => $request->locationId];
         }
-        if ($request->extraFields !== null) {
-            $queryParameters = array_merge($queryParameters, $request->extraFields);
-        }
+        $queryParameters = $this->addFundingAndExtraFields($queryParameters, $request->fundingMethod, $request->extraFields);
 
         $requestBuilder = $requestBuilder->forQueryParameters($queryParameters);
         return $requestBuilder->execute();
@@ -246,9 +244,7 @@ class TransferServerService
         if ($request->locationId !== null) {
             $queryParameters += ["location_id" => $request->locationId];
         }
-        if ($request->extraFields !== null) {
-            $queryParameters = array_merge($queryParameters, $request->extraFields);
-        }
+        $queryParameters = $this->addFundingAndExtraFields($queryParameters, $request->fundingMethod, $request->extraFields);
 
         $requestBuilder = $requestBuilder->forQueryParameters($queryParameters);
         return $requestBuilder->execute();
@@ -323,9 +319,7 @@ class TransferServerService
         if ($request->locationId !== null) {
             $queryParameters += ["location_id" => $request->locationId];
         }
-        if ($request->extraFields !== null) {
-            $queryParameters = array_merge($queryParameters, $request->extraFields);
-        }
+        $queryParameters = $this->addFundingAndExtraFields($queryParameters, $request->fundingMethod, $request->extraFields);
 
         $requestBuilder = $requestBuilder->forQueryParameters($queryParameters);
         return $requestBuilder->execute();
@@ -403,12 +397,26 @@ class TransferServerService
         if ($request->locationId !== null) {
             $queryParameters += ["location_id" => $request->locationId];
         }
-        if ($request->extraFields !== null) {
-            $queryParameters = array_merge($queryParameters, $request->extraFields);
-        }
+        $queryParameters = $this->addFundingAndExtraFields($queryParameters, $request->fundingMethod, $request->extraFields);
 
         $requestBuilder = $requestBuilder->forQueryParameters($queryParameters);
         return $requestBuilder->execute();
+    }
+
+    /**
+     * Extra fields take precedence over all typed parameters, including funding_method.
+     *
+     * @param array<string, mixed> $queryParameters
+     * @param string|null $fundingMethod
+     * @param array<string, string>|null $extraFields
+     * @return array<string, mixed>
+     */
+    private function addFundingAndExtraFields(array $queryParameters, ?string $fundingMethod, ?array $extraFields): array
+    {
+        if ($fundingMethod !== null) {
+            $queryParameters['funding_method'] = $fundingMethod;
+        }
+        return $extraFields === null ? $queryParameters : array_merge($queryParameters, $extraFields);
     }
 
     /**

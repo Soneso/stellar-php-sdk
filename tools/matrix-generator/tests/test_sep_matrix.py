@@ -113,6 +113,49 @@ class HeaderLinesTest(unittest.TestCase):
         self.assertEqual(self.render_header(None)[3], "**SEP Version:** N/A  ")
 
 
+class TransferFieldsTest(unittest.TestCase):
+    def sections(self, analyzer):
+        document = sep.SEPDocument(analyzer.sep_url, "", sep.SEPPreamble(status="Active", version=None))
+        matrix = analyzer(sep.SDKAnalyzer(REPO_ROOT), document).analyze()
+        return matrix.sections
+
+    def test_sep6_funding_methods(self):
+        sections = self.sections(sep.SEP06Analyzer)
+        fields = [field for section in sections for field in section.fields]
+        for name, suffix, prop in [('funding_method', 'Request', 'fundingMethod'),
+                                   ('funding_methods', 'Asset', 'fundingMethods')]:
+            self.assertCountEqual(
+                [field.sdk_class for field in fields if field.name == name],
+                [f'Required. {kind}{suffix}.${prop}' for kind in
+                 ('Deposit', 'DepositExchange', 'Withdraw', 'WithdrawExchange')],
+            )
+        withdrawal = next(field for field in fields if field.sdk_class.endswith('WithdrawRequest.$type'))
+        self.assertEqual(withdrawal.sdk_class, 'WithdrawRequest.$type')
+        self.assertIn('deprecated', withdrawal.notes)
+        self.assertIn('funding_method', withdrawal.notes)
+        names = [section.name for section in sections]
+        response = names.index('Withdraw Response Fields')
+        for offset, operation in enumerate(('Deposit', 'Withdraw'), start=1):
+            section = sections[response + offset]
+            self.assertEqual(section.name, f'{operation} Exchange Request Parameters')
+            self.assertIn(f'GET /{operation.lower()}-exchange', section.description)
+            self.assertEqual([field.name for field in section.fields], ['funding_method'])
+
+    def test_sep24_fee_details(self):
+        rows = {(field.name, field.sdk_class) for section in self.sections(sep.SEP24Analyzer)
+                for field in section.fields}
+        for name, member in [
+            ('fee_details', 'Required. SEP24Transaction.$feeDetails'),
+            ('total', 'Required. SEP24FeeDetails.$total'),
+            ('asset', 'Required. SEP24FeeDetails.$asset'),
+            ('breakdown', 'SEP24FeeDetails.$breakdown'),
+            ('name', 'Required. SEP24FeeDetailsBreakdown.$name'),
+            ('amount', 'Required. SEP24FeeDetailsBreakdown.$amount'),
+            ('description', 'SEP24FeeDetailsBreakdown.$description'),
+        ]:
+            self.assertIn((name, member), rows)
+
+
 class GeneratorRunTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

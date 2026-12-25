@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- SEP-6: the deposit and withdraw requests, with and without exchange, take a `fundingMethod` and send it as `funding_method`. In the `/info` response, `fundingMethods` of an asset lists the methods that the anchor offers.
+- SEP-24: a transaction has `feeDetails` with the total fee, its asset, and the single fees if the anchor lists them.
+
 ## [1.20.0] - 2026-12-10
 
 ### Added
