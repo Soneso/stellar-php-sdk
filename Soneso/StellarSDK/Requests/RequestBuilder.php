@@ -214,6 +214,11 @@ abstract class RequestBuilder
      * data to the provided callback function. The stream automatically reconnects on
      * server exceptions if retryOnServerException is true.
      *
+     * Within this call, reconnects resume after the last record delivered with
+     * an SSE id. Horizon uses Last-Event-ID in preference to the URL cursor,
+     * including "now". Until a record with an id is delivered, each connection
+     * uses the original cursor.
+     *
      * Horizon streaming uses SSE to push real-time updates. The stream sends:
      * - "hello" message on connection
      * - "byebye" message on disconnection
@@ -227,14 +232,13 @@ abstract class RequestBuilder
      */
     public function getAndStream(string $relativeUrl, callable $callback, bool $retryOnServerException = true) : void
     {
+        $headers = ['Accept' => 'text/event-stream'];
         while (true) {
             try {
                 $response = $this->httpClient->get($relativeUrl, [
                     'stream' => true,
                     'read_timeout' => null,
-                    'headers' => [
-                        'Accept' => 'text/event-stream',
-                    ]
+                    'headers' => $headers,
                 ]);
 
                 $resource = $response->getBody()->detach();
@@ -246,6 +250,7 @@ abstract class RequestBuilder
                 // releasing data, which stalls sparse event streams.
                 stream_set_chunk_size($resource, 1);
                 $buffer = '';
+                $pendingEventId = null;
 
                 try {
                     while (!feof($resource)) {
@@ -256,9 +261,12 @@ abstract class RequestBuilder
                         }
                         $buffer .= $line;
 
-                        $result = self::consumeStreamEvents($buffer);
+                        $result = self::consumeStreamEvents($buffer, $pendingEventId);
                         foreach ($result['events'] as $event) {
-                            $callback($event);
+                            $callback($event['data']);
+                            if ($event['id'] !== null) {
+                                $headers['Last-Event-ID'] = $event['id'];
+                            }
                         }
                         // A "data: byebye" line was received; restart the connection.
                         if ($result['stop']) {
@@ -286,23 +294,27 @@ abstract class RequestBuilder
      *
      * Complete lines are removed from $buffer; any trailing partial line (not
      * yet terminated by a newline) is left in place so it can be completed by
-     * the next read. Empty lines, the "hello" handshake, and non-"data:" lines
-     * are ignored. A "byebye" line stops consumption and sets the stop flag,
-     * signalling the caller to reconnect.
+     * the next read. Horizon sends the paging token before the record, so
+     * the id is kept for the data line that follows on this connection.
+     * A "byebye" line signals the caller to reconnect.
      *
      * @param string $buffer Accumulated stream bytes; mutated in place.
-     * @return array{events: array<int, mixed>, stop: bool}
+     * @param string|null $pendingEventId Last SSE id seen on this connection; mutated in place.
+     * @return array{events: list<array{id: ?string, data: mixed}>, stop: bool}
      */
-    private static function consumeStreamEvents(string &$buffer): array
+    private static function consumeStreamEvents(string &$buffer, ?string &$pendingEventId): array
     {
         $events = [];
+        $idPrefix = 'id: ';
         $sentinel = 'data: ';
         while (($pos = strpos($buffer, "\n")) !== false) {
             $line = substr($buffer, 0, $pos);
             $buffer = substr($buffer, $pos + 1);
 
-            // Ignore empty lines
-            if ($line === '') continue;
+            if (str_starts_with($line, $idPrefix)) {
+                $pendingEventId = rtrim(substr($line, strlen($idPrefix)), "\r");
+                continue;
+            }
 
             // Ignore "data: hello" handshake
             if (str_starts_with($line, 'data: "hello"')) continue;
@@ -318,7 +330,7 @@ abstract class RequestBuilder
             // Remove sentinel prefix and decode
             $decoded = json_decode(substr($line, strlen($sentinel)), true);
             if ($decoded) {
-                $events[] = $decoded;
+                $events[] = ['id' => $pendingEventId, 'data' => $decoded];
             }
         }
         return ['events' => $events, 'stop' => false];

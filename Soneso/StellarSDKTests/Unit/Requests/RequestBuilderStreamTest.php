@@ -9,7 +9,9 @@ namespace Soneso\StellarSDKTests\Unit\Requests;
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response as HttpResponse;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
 use Soneso\StellarSDK\Requests\RequestBuilder;
@@ -20,15 +22,20 @@ use Soneso\StellarSDK\Responses\Response;
  */
 class RequestBuilderStreamTest extends TestCase
 {
+    private const OPEN = "retry: 1000\nevent: open\ndata: \"hello\"\n\n";
+    private const CLOSE = "retry: 10\nevent: close\ndata: \"byebye\"\n\n";
+    private const RECORD_A = "id: 101\ndata: {\"id\":\"A\"}\n\n";
+    private const RECORD_B = "id: 102\ndata: {\"id\":\"B\"}\n\n";
+
     /**
-     * Invokes the private static RequestBuilder::consumeStreamEvents with a by-reference buffer.
-     *
-     * @return array{events: array<int, mixed>, stop: bool}
+     * @param string $buffer
+     * @return array{events: list<array{id: ?string, data: mixed}>, stop: bool}
      */
     private function consume(string &$buffer): array
     {
         $method = new ReflectionMethod(RequestBuilder::class, 'consumeStreamEvents');
-        $args = array(&$buffer);
+        $pendingEventId = null;
+        $args = [&$buffer, &$pendingEventId];
         return $method->invokeArgs(null, $args);
     }
 
@@ -39,8 +46,8 @@ class RequestBuilderStreamTest extends TestCase
 
         $this->assertFalse($result['stop']);
         $this->assertCount(2, $result['events']);
-        $this->assertEquals('1', $result['events'][0]['id']);
-        $this->assertEquals('2', $result['events'][1]['id']);
+        $this->assertEquals('1', $result['events'][0]['data']['id']);
+        $this->assertEquals('2', $result['events'][1]['data']['id']);
         $this->assertSame('', $buffer);
     }
 
@@ -50,7 +57,7 @@ class RequestBuilderStreamTest extends TestCase
         $result = $this->consume($buffer);
 
         $this->assertCount(1, $result['events']);
-        $this->assertEquals('1', $result['events'][0]['id']);
+        $this->assertEquals('1', $result['events'][0]['data']['id']);
         // The incomplete line (no trailing newline) is kept for the next read.
         $this->assertSame('data: {"id":"2"', $buffer);
     }
@@ -66,8 +73,8 @@ class RequestBuilderStreamTest extends TestCase
         $buffer .= '}' . "\n" . 'data: {"id":"2"}' . "\n";
         $result = $this->consume($buffer);
         $this->assertCount(2, $result['events']);
-        $this->assertEquals('1', $result['events'][0]['id']);
-        $this->assertEquals('2', $result['events'][1]['id']);
+        $this->assertEquals('1', $result['events'][0]['data']['id']);
+        $this->assertEquals('2', $result['events'][1]['data']['id']);
         $this->assertSame('', $buffer);
     }
 
@@ -82,7 +89,7 @@ class RequestBuilderStreamTest extends TestCase
 
         $this->assertFalse($result['stop']);
         $this->assertCount(1, $result['events']);
-        $this->assertEquals('1', $result['events'][0]['id']);
+        $this->assertEquals('1', $result['events'][0]['data']['id']);
         $this->assertSame('', $buffer);
     }
 
@@ -96,7 +103,7 @@ class RequestBuilderStreamTest extends TestCase
         $this->assertTrue($result['stop']);
         // Events before the byebye line are returned; parsing stops at byebye.
         $this->assertCount(1, $result['events']);
-        $this->assertEquals('1', $result['events'][0]['id']);
+        $this->assertEquals('1', $result['events'][0]['data']['id']);
         // Lines after byebye remain unconsumed in the buffer.
         $this->assertSame('data: {"id":"2"}' . "\n", $buffer);
     }
@@ -107,7 +114,7 @@ class RequestBuilderStreamTest extends TestCase
         $result = $this->consume($buffer);
 
         $this->assertCount(1, $result['events']);
-        $this->assertEquals('1', $result['events'][0]['id']);
+        $this->assertEquals('1', $result['events'][0]['data']['id']);
         $this->assertSame('', $buffer);
     }
 
@@ -139,19 +146,25 @@ class RequestBuilderStreamTest extends TestCase
 
         $this->assertFalse($result['stop']);
         $this->assertCount(2, $result['events']);
-        $this->assertEquals('1', $result['events'][0]['id']);
-        $this->assertEquals('2', $result['events'][1]['id']);
+        $this->assertEquals('1', $result['events'][0]['data']['id']);
+        $this->assertEquals('2', $result['events'][1]['data']['id']);
         $this->assertSame('', $buffer);
     }
 
     /**
      * Returns a concrete RequestBuilder backed by a mocked HTTP client that
      * replies with the given streamed response bodies.
+     *
+     * @param array<int, array<string, mixed>> $history Requests recorded by Guzzle.
+     * @param string ...$bodies One response per connection.
+     * @return RequestBuilder
      */
-    private function builderWithStreamedResponses(string ...$bodies): RequestBuilder
+    private function builderWithStreamedResponses(array &$history, string ...$bodies): RequestBuilder
     {
         $responses = array_map(static fn (string $b) => new HttpResponse(200, [], $b), $bodies);
-        $client = new Client(['handler' => HandlerStack::create(new MockHandler($responses))]);
+        $stack = HandlerStack::create(new MockHandler($responses));
+        $stack->push(Middleware::history($history));
+        $client = new Client(['handler' => $stack]);
         return new class($client) extends RequestBuilder {
             public function execute(): Response
             {
@@ -160,29 +173,86 @@ class RequestBuilderStreamTest extends TestCase
         };
     }
 
-    public function testGetAndStreamDispatchesEventsInOrderAndSkipsHandshake(): void
+    /**
+     * @param string $newline Line ending for both Horizon responses.
+     * @return void
+     */
+    #[TestWith(["\n"])]
+    #[TestWith(["\r\n"])]
+    public function testReconnectResumesAfterLastEffect(string $newline): void
     {
-        $sse = 'data: "hello"' . "\n"
-            . 'data: {"id":"1"}' . "\n"
-            . 'data: {"id":"2"}' . "\n";
-        $builder = $this->builderWithStreamedResponses($sse);
+        $first = self::OPEN
+            . "id: 123456789-1\ndata: {\"id\":\"0000123456789-1\"}\n\n"
+            . "id: 123456789-2\ndata: {\"id\":\"0000123456789-2\"}\n\n"
+            . self::CLOSE;
+        $second = self::OPEN . "id: 123456789-3\ndata: {\"id\":\"0000123456789-3\"}\n\n" . self::CLOSE;
 
+        $this->assertStream('/effects?cursor=now', str_replace("\n", $newline, [$first, $second]),
+            [[], ['123456789-2']], ['0000123456789-1', '0000123456789-2', '0000123456789-3']);
+    }
+
+    /**
+     * @return void
+     */
+    public function testReconnectRetainsLastEventIdAcrossAnEmptyStream(): void
+    {
+        $this->assertStream('/ledgers?cursor=100&order=asc', [
+            self::OPEN . self::RECORD_A,
+            self::OPEN . self::CLOSE,
+            self::OPEN . self::RECORD_B . self::CLOSE,
+        ], [[], ['101'], ['101']], ['A', 'B']);
+    }
+
+    /**
+     * @param string $undelivered Bytes received for B before the connection ends.
+     * @return void
+     */
+    #[TestWith(["id: 102\n"])]
+    #[TestWith(["id: 102\ndata: {\"id\":"])]
+    #[TestWith(["id: 102\ndata: not-json\n\n"])]
+    public function testReconnectDoesNotSkipUndeliveredEvent(string $undelivered): void
+    {
+        $this->assertStream('/ledgers?cursor=100', [
+            self::OPEN . self::RECORD_A . $undelivered,
+            self::OPEN . self::RECORD_B . self::CLOSE,
+        ], [[], ['101']], ['A', 'B']);
+    }
+
+    /**
+     * @param string $uri
+     * @param list<string> $bodies
+     * @param list<list<string>> $lastEventHeaders Last-Event-ID values per request, empty for an absent header.
+     * @param list<string> $recordIds
+     */
+    private function assertStream(string $uri, array $bodies, array $lastEventHeaders, array $recordIds): void
+    {
+        $history = [];
+        $builder = $this->builderWithStreamedResponses($history, ...$bodies);
         $received = [];
         try {
-            // getAndStream loops forever, reconnecting when a stream ends. After the
-            // single mocked response is consumed the reconnect hits an empty mock
-            // queue, which throws and ends the otherwise-infinite loop.
-            $builder->getAndStream('/ledgers', function ($event) use (&$received) {
-                $received[] = $event;
+            $builder->getAndStream($uri, function (array $event) use (&$received): void {
+                $received[] = $event['id'];
             });
-            $this->fail('expected the exhausted mock queue to end the stream loop');
-        } catch (\Throwable $e) {
-            // expected once the mock queue is empty on reconnect
+            $this->fail('Expected the exhausted mock queue to end the stream loop');
+        } catch (\OutOfBoundsException $e) {
+            $this->assertSame('Mock queue is empty', $e->getMessage());
         }
 
-        $this->assertCount(2, $received);
-        $this->assertEquals('1', $received[0]['id']);
-        $this->assertEquals('2', $received[1]['id']);
+        $this->assertSame($recordIds, $received);
+        $this->assertCount(count($lastEventHeaders), $history);
+        foreach ($history as $index => $transaction) {
+            $request = $transaction['request'];
+            $this->assertSame($uri, (string) $request->getUri());
+            $this->assertSame($lastEventHeaders[$index], $request->getHeader('Last-Event-ID'));
+        }
+    }
+
+    public function testGetAndStreamDispatchesEventsInOrderAndSkipsHandshake(): void
+    {
+        $this->assertStream('/ledgers', [
+            self::OPEN . "data: {\"id\":\"1\"}\n\ndata: {\"id\":\"2\"}\n\n",
+            self::OPEN . "data: {\"id\":\"3\"}\n\n" . self::CLOSE,
+        ], [[], []], ['1', '2', '3']);
     }
 
     public function testGetAndStreamStopsDispatchingAtByebye(): void
@@ -190,20 +260,6 @@ class RequestBuilderStreamTest extends TestCase
         $sse = 'data: {"id":"1"}' . "\n"
             . 'data: "byebye"' . "\n"
             . 'data: {"id":"2"}' . "\n";
-        $builder = $this->builderWithStreamedResponses($sse);
-
-        $received = [];
-        try {
-            $builder->getAndStream('/ledgers', function ($event) use (&$received) {
-                $received[] = $event;
-            });
-            $this->fail('expected the exhausted mock queue to end the stream loop');
-        } catch (\Throwable $e) {
-            // expected: after byebye triggers a reconnect, the mock queue is empty
-        }
-
-        // Only the event before "byebye" is dispatched; the line after it is not.
-        $this->assertCount(1, $received);
-        $this->assertEquals('1', $received[0]['id']);
+        $this->assertStream('/ledgers', [$sse], [[]], ['1']);
     }
 }
