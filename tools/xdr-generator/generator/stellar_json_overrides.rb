@@ -969,11 +969,11 @@ module StellarJsonOverrides
                   // AssetCode12.
                   if ($len <= 4) {
                       $result = new static(new XdrAssetType(XdrAssetType::ASSET_TYPE_CREDIT_ALPHANUM4));
-                      $result->assetCode4 = str_pad($decoded, 4, "\\x00", STR_PAD_RIGHT);
+                      $result->assetCode4 = rtrim($decoded, "\\x00");
                       return $result;
                   }
                   $result = new static(new XdrAssetType(XdrAssetType::ASSET_TYPE_CREDIT_ALPHANUM12));
-                  $result->assetCode12 = str_pad($decoded, 12, "\\x00", STR_PAD_RIGHT);
+                  $result->assetCode12 = rtrim($decoded, "\\x00");
                   return $result;
         PHP
       end,

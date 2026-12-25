@@ -214,7 +214,7 @@ class FixedLengthOpaqueTextTest extends TestCase
         $expectedA4Json = '{"asset_code":"USD","issuer":"' . self::ISSUER . '"}';
         $this->assertSame($expectedA4Json, $a4->toJson());
         $fromA4Json = XdrAssetAlphaNum4::fromJson($expectedA4Json);
-        $this->assertSame("USD\x00", $fromA4Json->getAssetCode());
+        $this->assertSame('USD', $fromA4Json->getAssetCode());
 
         $a4Lines = [];
         $a4->toTxRep('a4', $a4Lines);
@@ -246,7 +246,7 @@ class FixedLengthOpaqueTextTest extends TestCase
         $expectedA12Json = '{"asset_code":"LONGASSET1","issuer":"' . self::ISSUER . '"}';
         $this->assertSame($expectedA12Json, $a12->toJson());
         $fromA12Json = XdrAssetAlphaNum12::fromJson($expectedA12Json);
-        $this->assertSame("LONGASSET1\x00\x00", $fromA12Json->getAssetCode());
+        $this->assertSame('LONGASSET1', $fromA12Json->getAssetCode());
 
         $a12Lines = [];
         $a12->toTxRep('a12', $a12Lines);

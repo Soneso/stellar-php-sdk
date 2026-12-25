@@ -573,6 +573,28 @@ class OperationTest extends TestCase
         assertEquals(true, $parsed->isAuthorize());
     }
 
+    public function testAllowTrustFromXdrJsonStripsTrailingNulls(): void
+    {
+        $trustorId = 'GB7TAYRUZGE6TVT7NHP5SMIZRNQA6PLM423EYISAOAP3MKYIQMVYP2JO';
+        foreach (['USD', 'BANANA'] as $code) {
+            $xdr = (new AllowTrustOperation($trustorId, $code, true, false))->toXdr();
+            $fromJsonXdr = XdrOperation::fromJson($xdr->toJson());
+            $parsed = AbstractOperation::fromXdr($fromJsonXdr);
+
+            $this->assertInstanceOf(AllowTrustOperation::class, $parsed);
+            $this->assertSame($code, $parsed->getAssetCode());
+            $this->assertSame($xdr->toBase64Xdr(), $fromJsonXdr->toBase64Xdr());
+        }
+
+        $escaped4 = XdrAllowTrustOperationAsset::fromJson('"USD\\\\0"');
+        $this->assertSame(XdrAssetType::ASSET_TYPE_CREDIT_ALPHANUM4, $escaped4->getType()->getValue());
+        $this->assertSame('USD', $escaped4->getAssetCode4());
+
+        $escaped12 = XdrAllowTrustOperationAsset::fromJson('"ABCD\\\\0"');
+        $this->assertSame(XdrAssetType::ASSET_TYPE_CREDIT_ALPHANUM12, $escaped12->getType()->getValue());
+        $this->assertSame('ABCD', $escaped12->getAssetCode12());
+    }
+
     public function testAllowTrustFromXdrRejectsNonAlphanumericAssetType()
     {
         $trustor = new XdrAccountID("GB7TAYRUZGE6TVT7NHP5SMIZRNQA6PLM423EYISAOAP3MKYIQMVYP2JO");

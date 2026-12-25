@@ -3650,18 +3650,18 @@ class Generator < Xdrgen::Generators::Base
       width = override[:asset_code]
       case width
       when 4
-        # Inverse: SEP-51-unescape, right-pad with \x00 to 4 bytes; reject > 4.
+        # Inverse: SEP-51-unescape, reject > 4, trim trailing \x00.
         out.puts "#{indent}$decoded = XdrJsonHelper::unescapeString(#{json_lookup});"
         out.puts "#{indent}if (strlen($decoded) > 4) {"
         out.puts "#{indent}    throw new InvalidArgumentException("
         out.puts "#{indent}        'AssetCode4 must not exceed 4 bytes; got ' . strlen($decoded)"
         out.puts "#{indent}    );"
         out.puts "#{indent}}"
-        out.puts "#{indent}#{target} = str_pad($decoded, 4, \"\\x00\", STR_PAD_RIGHT);"
+        out.puts "#{indent}#{target} = rtrim($decoded, \"\\x00\");"
         return
       when 12
-        # Inverse: SEP-51-unescape, right-pad with \x00 to 12 bytes;
-        # reject <= 4 (must be AssetCode4) and > 12.
+        # Inverse: SEP-51-unescape, reject <= 4 (must be AssetCode4) and > 12,
+        # trim trailing \x00.
         out.puts "#{indent}$decoded = XdrJsonHelper::unescapeString(#{json_lookup});"
         out.puts "#{indent}$len = strlen($decoded);"
         out.puts "#{indent}if ($len <= 4) {"
@@ -3674,7 +3674,7 @@ class Generator < Xdrgen::Generators::Base
         out.puts "#{indent}        'AssetCode12 must not exceed 12 bytes; got ' . $len"
         out.puts "#{indent}    );"
         out.puts "#{indent}}"
-        out.puts "#{indent}#{target} = str_pad($decoded, 12, \"\\x00\", STR_PAD_RIGHT);"
+        out.puts "#{indent}#{target} = rtrim($decoded, \"\\x00\");"
         return
       end
     end
@@ -4207,9 +4207,9 @@ class Generator < Xdrgen::Generators::Base
       width = override[:asset_code]
       case width
       when 4
-        return "(static function ($v) { if (!is_string($v)) { throw new InvalidArgumentException('Expected string JSON value for SEP-51 field, got ' . get_debug_type($v)); } $decoded = XdrJsonHelper::unescapeString($v); if (strlen($decoded) > 4) { throw new InvalidArgumentException('AssetCode4 must not exceed 4 bytes; got ' . strlen($decoded)); } return str_pad($decoded, 4, \"\\x00\", STR_PAD_RIGHT); })(#{source})"
+        return "(static function ($v) { if (!is_string($v)) { throw new InvalidArgumentException('Expected string JSON value for SEP-51 field, got ' . get_debug_type($v)); } $decoded = XdrJsonHelper::unescapeString($v); if (strlen($decoded) > 4) { throw new InvalidArgumentException('AssetCode4 must not exceed 4 bytes; got ' . strlen($decoded)); } return rtrim($decoded, \"\\x00\"); })(#{source})"
       when 12
-        return "(static function ($v) { if (!is_string($v)) { throw new InvalidArgumentException('Expected string JSON value for SEP-51 field, got ' . get_debug_type($v)); } $decoded = XdrJsonHelper::unescapeString($v); $len = strlen($decoded); if ($len <= 4) { throw new InvalidArgumentException('AssetCode12 must exceed 4 bytes; got ' . $len . ' (use AssetCode4 instead)'); } if ($len > 12) { throw new InvalidArgumentException('AssetCode12 must not exceed 12 bytes; got ' . $len); } return str_pad($decoded, 12, \"\\x00\", STR_PAD_RIGHT); })(#{source})"
+        return "(static function ($v) { if (!is_string($v)) { throw new InvalidArgumentException('Expected string JSON value for SEP-51 field, got ' . get_debug_type($v)); } $decoded = XdrJsonHelper::unescapeString($v); $len = strlen($decoded); if ($len <= 4) { throw new InvalidArgumentException('AssetCode12 must exceed 4 bytes; got ' . $len . ' (use AssetCode4 instead)'); } if ($len > 12) { throw new InvalidArgumentException('AssetCode12 must not exceed 12 bytes; got ' . $len); } return rtrim($decoded, \"\\x00\"); })(#{source})"
       end
     end
     if override.key?(:proc)

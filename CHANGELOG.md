@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Horizon streams of records, such as payments and ledgers, continue after the last record they delivered when the SDK reconnects. In 1.20.0, every new connection started at the cursor passed to the SDK, so an app received the same records again, or could miss some with `cursor("now")`.
 - SEP-6: `$how`, `$eta` and `$instructions` of a `DepositResponse` are null if the anchor leaves them out. In 1.20.0, reading such a property threw an `Error`.
+- An asset code read from XDR-JSON has no zero bytes at the end, so `getCode() === 'USD'` is true, as for base64 XDR. In 1.20.0, a code that does not have exactly 4 or 12 characters ended with zero bytes, such as `"USD\0"`. The same holds for `AllowTrustOperation::getAssetCode()`.
 
 ## [1.20.0] - 2026-12-10
 
