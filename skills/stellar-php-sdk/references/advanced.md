@@ -45,7 +45,7 @@ $tx = (new TransactionBuilder($sourceAccount))
 $tx->sign($primaryKeyPair, $network);
 $sdk->submitTransaction($tx);
 
-// Verify signers (getSigners() returns AccountSignersResponse — use ->count() not count())
+// Verify signers
 $acct = $sdk->requestAccount($primaryId);
 $signers = $acct->getSigners();
 echo 'Signer count: ' . $signers->count() . PHP_EOL;

@@ -33,7 +33,8 @@ $transferService = TransferServerService::fromDomain("testanchor.stellar.org");
 $request = new DepositRequest(
     assetCode: "USD",
     account: $userKeyPair->getAccountId(),
-    jwt: $jwtToken
+    jwt: $jwtToken,
+    fundingMethod: "SEPA"
 );
 
 $response = $transferService->deposit($request);
@@ -102,11 +103,13 @@ foreach ($info->depositAssets ?? [] as $code => $asset) {
     if ($asset->feePercent) {
         echo "  Percent fee: $asset->feePercent%" . PHP_EOL;
     }
+    echo "  Funding methods: " . implode(", ", $asset->fundingMethods ?? []) . PHP_EOL; // for example SEPA, SWIFT, cash
 }
 
 // Check withdrawal assets
 foreach ($info->withdrawAssets ?? [] as $code => $asset) {
     echo "Withdraw $code: " . ($asset->enabled ? "enabled" : "disabled") . PHP_EOL;
+    echo "  Funding methods: " . implode(", ", $asset->fundingMethods ?? []) . PHP_EOL; // for example bank_account, cash
 }
 
 // Check deposit-exchange assets (for cross-asset deposits with SEP-38 quotes)
@@ -145,7 +148,7 @@ Request deposit instructions from the anchor by specifying the asset code and de
 
 > **Note:** The `account` parameter accepts both regular Stellar accounts (`G...`) and Soroban contract accounts (`C...`) per SEP-06 v4.3.0. Contract accounts can authenticate via SEP-45.
 
-> **Note:** The `type` parameter corresponds to the SEP-06 `funding_method` concept introduced in v4.3.0. The SDK currently supports `type`; `funding_method` may be added in a future release.
+> **Note:** SEP-06 requires a funding method in every deposit and withdrawal request, although the PHP argument `fundingMethod` is optional. Use one of the `fundingMethods` that the [info endpoint](#querying-anchor-info) lists for the asset. The `type` parameter is deprecated in its favor.
 
 ```php
 <?php
@@ -161,7 +164,7 @@ $request = new DepositRequest(
     assetCode: "USD",
     account: "GCQTGZQTVZ...",  // Stellar account to receive tokens (G... or C... for contracts)
     jwt: $jwtToken,
-    type: "bank_account",      // Optional: deposit method (SEPA, SWIFT, etc.)
+    fundingMethod: "SEPA",
     amount: "100.00"           // Optional: helps anchor determine KYC needs
 );
 
@@ -169,7 +172,6 @@ try {
     $response = $transferService->deposit($request);
     
     // Display deposit instructions to user
-    // Use isset(): how, instructions and eta are uninitialized when the anchor omits them
     if (isset($response->how)) {
         echo "How to deposit: " . $response->how . PHP_EOL;
     }
@@ -249,7 +251,7 @@ $request = new DepositRequest(
     memoType: "id",                           // Memo type for Stellar payment (text, id, hash)
     memo: "12345",                            // Memo value
     emailAddress: "user@example.com",         // For anchor to send updates
-    type: "SEPA",                             // Deposit method
+    fundingMethod: "SEPA",                    // Deposit method
     lang: "en",                               // Response language (RFC 4646)
     onChangeCallback: "https://wallet.example.com/callback",  // Status update webhook
     amount: "500.00",                         // Deposit amount
@@ -272,7 +274,7 @@ A withdrawal is when a user redeems Stellar tokens for their off-chain equivalen
 
 Request withdrawal instructions by specifying the asset and withdrawal method.
 
-> **Note:** The `account` parameter accepts both regular Stellar accounts (`G...`) and Soroban contract accounts (`C...`) per SEP-06 v4.3.0. The `type` parameter is deprecated in favor of `funding_method`.
+> **Note:** The `account` parameter accepts both regular Stellar accounts (`G...`) and Soroban contract accounts (`C...`) per SEP-06 v4.3.0.
 
 ```php
 <?php
@@ -286,7 +288,8 @@ $transferService = TransferServerService::fromDomain("testanchor.stellar.org");
 
 $request = new WithdrawRequest(
     assetCode: "USDC",
-    type: "bank_account",      // Withdrawal method: bank_account, cash, crypto, mobile, etc.
+    type: "bank_account",      // Deprecated, but the constructor requires it
+    fundingMethod: "bank_account",
     jwt: $jwtToken,
     account: "GCQTGZQTVZ...",  // Optional: source Stellar account
     amount: "500.00"           // Optional: withdrawal amount
@@ -354,6 +357,7 @@ $transferService = TransferServerService::fromDomain("testanchor.stellar.org");
 $request = new WithdrawRequest(
     assetCode: "USDC",
     type: "bank_account",
+    fundingMethod: "bank_account",
     account: "GCQTGZQTVZ...",             // Source Stellar account
     lang: "en",                            // Response language
     onChangeCallback: "https://wallet.example.com/callback",
@@ -393,7 +397,7 @@ $depositExchange = new DepositExchangeRequest(
     amount: "480.00",                       // Amount in source asset
     account: "GCQTGZQTVZ...",               // Stellar account to receive tokens
     quoteId: "282837",                      // Optional: SEP-38 quote ID for locked exchange rate
-    type: "bank_account",                   // Deposit method
+    fundingMethod: "cash",                  // Deposit method
     jwt: $jwtToken
 );
 
@@ -424,7 +428,8 @@ $withdrawExchange = new WithdrawExchangeRequest(
     sourceAsset: "USDC",                    // Stellar asset to send
     destinationAsset: "iso4217:NGN",        // Off-chain asset to receive (SEP-38 format)
     amount: "100.00",                       // Amount in source asset
-    type: "bank_account",                   // Withdrawal method
+    type: "bank_account",
+    fundingMethod: "bank_account",          // Withdrawal method
     quoteId: "282838",                      // Optional: SEP-38 quote ID for locked exchange rate
     account: "GCQTGZQTVZ...",               // Source Stellar account
     jwt: $jwtToken
@@ -650,7 +655,8 @@ try {
     $request = new DepositRequest(
         assetCode: "USD",
         account: "GCQTGZQTVZ...",
-        jwt: $jwtToken
+        jwt: $jwtToken,
+        fundingMethod: "SEPA"
     );
     
     $response = $transferService->deposit($request);
@@ -762,7 +768,7 @@ try {
     $depositRequest = new DepositRequest(
         assetCode: "USD",
         account: $userKeyPair->getAccountId(),
-        type: "bank_account",
+        fundingMethod: $usdDeposit->fundingMethods[0] ?? null, // or let the user choose
         amount: "100.00",
         claimableBalanceSupported: "true",
         jwt: $jwtToken

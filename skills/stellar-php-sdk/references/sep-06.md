@@ -109,6 +109,7 @@ foreach ($info->depositAssets ?? [] as $code => $asset) {
     echo "  fee percent: " . ($asset->feePercent ?? 'none') . PHP_EOL;
     echo "  min: " . ($asset->minAmount ?? 'none') . PHP_EOL;
     echo "  max: " . ($asset->maxAmount ?? 'none') . PHP_EOL;
+    echo "  funding methods: " . implode(', ', $asset->fundingMethods ?? []) . PHP_EOL; // e.g. SEPA, SWIFT, cash
 
     // Deprecated fields array (keyed by field name, values are AnchorField)
     if ($asset->fields) {
@@ -128,6 +129,7 @@ foreach ($info->withdrawAssets ?? [] as $code => $asset) {
     echo "$code withdraw enabled: " . ($asset->enabled ? 'yes' : 'no') . PHP_EOL;
     echo "  fee fixed: " . ($asset->feeFixed ?? 'none') . PHP_EOL;
     echo "  min: " . ($asset->minAmount ?? 'none') . PHP_EOL;
+    echo "  funding methods: " . implode(', ', $asset->fundingMethods ?? []) . PHP_EOL; // e.g. bank_account, cash
 
     // types: keyed by type name (e.g. 'bank_account', 'cash')
     // each value is array<string, AnchorField>|null
@@ -186,6 +188,7 @@ if ($info->featureFlags) {
 | `$feePercent` | `float\|null` | Percentage fee in percentage points |
 | `$minAmount` | `float\|null` | Minimum deposit amount |
 | `$maxAmount` | `float\|null` | Maximum deposit amount |
+| `$fundingMethods` | `array<string>\|null` | Values for `fundingMethod` in the requests |
 | `$fields` | `array<string, AnchorField>\|null` | Deprecated: field requirements |
 
 **WithdrawAsset** and **WithdrawExchangeAsset** share the same fields, but instead of `$fields` they have:
@@ -206,7 +209,7 @@ if ($info->featureFlags) {
 
 ## Deposit Flow
 
-A deposit is where the user sends an external asset (cash, BTC, bank transfer) to the anchor, and the anchor sends equivalent Stellar tokens to the user's account. Call `info()` first to check the asset's `minAmount`/`maxAmount` and whether `type` is required by the anchor.
+A deposit is where the user sends an external asset (cash, BTC, bank transfer) to the anchor, and the anchor sends equivalent Stellar tokens to the user's account. Call `info()` first to check the asset's `minAmount`/`maxAmount` and `fundingMethods`. SEP-06 requires a funding method in all deposit, withdraw and exchange requests, although the PHP argument `fundingMethod` is optional. Pass one of the asset's `fundingMethods` from `info()`. `type` is deprecated in its favor.
 
 ### DepositRequest constructor
 
@@ -219,7 +222,7 @@ new DepositRequest(
     ?string $memoType = null,
     ?string $memo = null,
     ?string $emailAddress = null,
-    ?string $type = null,
+    ?string $type = null,            // deprecated
     ?string $walletName = null,      // deprecated
     ?string $walletUrl = null,       // deprecated
     ?string $lang = null,
@@ -231,6 +234,7 @@ new DepositRequest(
     ?string $locationId = null,
     ?array $extraFields = null,
     ?string $jwt = null,
+    ?string $fundingMethod = null,   // one of the asset's fundingMethods
 )
 ```
 
@@ -251,13 +255,13 @@ $request = new DepositRequest(
     assetCode: 'USD',
     account: 'GCQTGZQTVZ...',  // Stellar account to receive tokens (G... or M... muxed)
     jwt: $jwtToken,
+    fundingMethod: 'SEPA',
 );
 
 try {
     $response = $transferService->deposit($request);
 
     // $response is DepositResponse
-    // how, instructions and eta are uninitialized when absent, so check them with isset()
 
     // how: deprecated terse instructions string
     if (isset($response->how)) {
@@ -339,7 +343,7 @@ $request = new DepositRequest(
     memoType: 'id',                               // text, id, or hash
     memo: '12345',
     emailAddress: 'user@example.com',
-    type: 'SEPA',                                 // deposit method (SEPA, SWIFT, bank_account, cash, etc.)
+    fundingMethod: 'SEPA',                        // deposit method
     lang: 'en',                                   // ISO 639-1 language code
     onChangeCallback: 'https://wallet.example.com/callback',
     amount: '500.00',                             // helps anchor determine KYC needs
@@ -358,10 +362,10 @@ $response = $transferService->deposit($request);
 
 | Property | Type | Description |
 |----------|------|-------------|
-| `$how` | `string\|null` | Deprecated. Terse deposit instructions; uninitialized when absent |
-| `$instructions` | `array<string, DepositInstruction>\|null` | Structured deposit instructions; uninitialized when absent |
+| `$how` | `string\|null` | Deprecated. Terse deposit instructions |
+| `$instructions` | `array<string, DepositInstruction>\|null` | Structured deposit instructions |
 | `$id` | `string\|null` | Anchor transaction ID |
-| `$eta` | `int\|null` | Estimated seconds to credit; uninitialized when absent |
+| `$eta` | `int\|null` | Estimated seconds to credit |
 | `$minAmount` | `float\|null` | Minimum deposit amount |
 | `$maxAmount` | `float\|null` | Maximum deposit amount |
 | `$feeFixed` | `float\|null` | Fixed fee in deposited asset units |
@@ -395,7 +399,7 @@ new DepositExchangeRequest(
     ?string $memoType = null,
     ?string $memo = null,
     ?string $emailAddress = null,
-    ?string $type = null,              // Deposit method
+    ?string $type = null,              // deprecated
     ?string $walletName = null,        // deprecated
     ?string $walletUrl = null,         // deprecated
     ?string $lang = null,
@@ -406,6 +410,7 @@ new DepositExchangeRequest(
     ?string $locationId = null,
     ?array $extraFields = null,
     ?string $jwt = null,
+    ?string $fundingMethod = null,     // one of the asset's fundingMethods
 )
 ```
 
@@ -424,7 +429,7 @@ $request = new DepositExchangeRequest(
     amount: '480.00',                  // in source asset (BRL)
     account: 'GCQTGZQTVZ...',
     quoteId: '282837',                 // SEP-38 quote ID (locks exchange rate)
-    type: 'bank_account',
+    fundingMethod: 'cash',
     jwt: $jwtToken,
 );
 
@@ -454,7 +459,7 @@ Required positional parameters: `$assetCode`, `$type`. All others are optional.
 ```php
 new WithdrawRequest(
     string $assetCode,
-    string $type,                      // crypto, bank_account, cash, mobile, bill_payment, etc.
+    string $type,                      // deprecated but mandatory: crypto, bank_account, cash, mobile, bill_payment, etc.
     ?string $dest = null,              // deprecated: destination account/address
     ?string $destExtra = null,         // deprecated: routing number, BIC, etc.
     ?string $account = null,           // source Stellar account
@@ -472,6 +477,7 @@ new WithdrawRequest(
     ?string $locationId = null,
     ?array $extraFields = null,
     ?string $jwt = null,
+    ?string $fundingMethod = null,     // one of the asset's fundingMethods
 )
 ```
 
@@ -490,6 +496,7 @@ $transferService = TransferServerService::fromDomain('testanchor.stellar.org');
 $request = new WithdrawRequest(
     assetCode: 'USDC',
     type: 'bank_account',
+    fundingMethod: 'bank_account',
     account: 'GCQTGZQTVZ...',  // source Stellar account
     amount: '500.00',
     jwt: $jwtToken,
@@ -549,6 +556,7 @@ $transferService = TransferServerService::fromDomain('testanchor.stellar.org');
 $request = new WithdrawRequest(
     assetCode: 'USDC',
     type: 'bank_account',
+    fundingMethod: 'bank_account',
     account: 'GCQTGZQTVZ...',
     lang: 'en',
     onChangeCallback: 'https://wallet.example.com/callback',
@@ -595,7 +603,7 @@ new WithdrawExchangeRequest(
     string $sourceAsset,               // on-chain Stellar asset code to withdraw
     string $destinationAsset,          // off-chain asset in SEP-38 format (e.g. 'iso4217:NGN')
     string $amount,                    // amount in source asset
-    string $type,                      // withdrawal method: bank_account, cash, crypto, etc.
+    string $type,                      // deprecated but mandatory: bank_account, cash, crypto, etc.
     ?string $dest = null,              // deprecated
     ?string $destExtra = null,         // deprecated
     ?string $quoteId = null,           // SEP-38 quote ID
@@ -613,6 +621,7 @@ new WithdrawExchangeRequest(
     ?string $locationId = null,
     ?array $extraFields = null,
     ?string $jwt = null,
+    ?string $fundingMethod = null,     // one of the asset's fundingMethods
 )
 ```
 
@@ -630,6 +639,7 @@ $request = new WithdrawExchangeRequest(
     destinationAsset: 'iso4217:NGN',   // SEP-38 format for off-chain
     amount: '100.00',                  // in source asset (USDC)
     type: 'bank_account',
+    fundingMethod: 'bank_account',
     quoteId: '282838',                 // SEP-38 quote ID
     account: 'GCQTGZQTVZ...',
     jwt: $jwtToken,
@@ -986,6 +996,7 @@ try {
         assetCode: 'USD',
         account: 'GCQTGZQTVZ...',
         jwt: $jwtToken,
+        fundingMethod: 'SEPA',
     );
     $response = $transferService->deposit($request);
 
@@ -1123,10 +1134,10 @@ The `amount` parameter on `DepositRequest` and `WithdrawRequest` is typed `?stri
 
 ```php
 // WRONG: float
-$request = new DepositRequest(assetCode: 'USD', account: $acct, amount: 100.0);
+$request = new DepositRequest(assetCode: 'USD', account: $acct, fundingMethod: 'SEPA', amount: 100.0);
 
 // CORRECT: string
-$request = new DepositRequest(assetCode: 'USD', account: $acct, amount: '100.00');
+$request = new DepositRequest(assetCode: 'USD', account: $acct, fundingMethod: 'SEPA', amount: '100.00');
 ```
 
 Note: `FeeRequest::$amount` IS typed `float` — that is correct for fee queries only.
@@ -1149,26 +1160,6 @@ $usdDeposit = $info->depositAssets['USD'] ?? null;
 if ($usdDeposit && $usdDeposit->enabled) { ... }
 ```
 
-**WRONG: accessing `DepositResponse` properties without `isset()` check**
-
-`DepositResponse::$how`, `$eta`, and `$instructions` have no default value — they are uninitialized (not `null`) when absent from the anchor's JSON response. Accessing them directly throws a fatal error:
-
-```php
-// WRONG: throws "Typed property must not be accessed before initialization"
-echo $response->how;          // Fatal error if anchor didn't return 'how'
-echo $response->instructions; // Fatal error if anchor didn't return 'instructions'
-
-// CORRECT: use isset() before accessing $how, $eta, $instructions
-if (isset($response->how)) {
-    echo $response->how;
-}
-if (isset($response->instructions)) {
-    foreach ($response->instructions as $name => $instruction) { ... }
-}
-```
-
-Note: `$id`, `$minAmount`, `$maxAmount`, `$feeFixed`, `$feePercent`, `$extraInfo` all have `= null` defaults and are safe to access directly. `WithdrawResponse` properties are also all safe (all have `= null` defaults).
-
 **WRONG: checking `patchTransaction()` response as a typed SDK object**
 
 `patchTransaction()` returns `Psr\Http\Message\ResponseInterface`, not an SDK response class:
@@ -1189,23 +1180,23 @@ Both fields must be set together. Setting one without the other may be rejected 
 ```php
 // WRONG: only one set
 $request = new WithdrawRequest(assetCode: 'USDC', type: 'bank_account',
-    refundMemo: 'ref-123');
+    fundingMethod: 'bank_account', refundMemo: 'ref-123');
 
 // CORRECT: set both
 $request = new WithdrawRequest(assetCode: 'USDC', type: 'bank_account',
-    refundMemo: 'ref-123', refundMemoType: 'text');
+    fundingMethod: 'bank_account', refundMemo: 'ref-123', refundMemoType: 'text');
 ```
 
-**WRONG: using `funding_method` instead of `type`**
+**WRONG: using `funding_method` as the argument name**
 
-The SEP-06 spec introduced `funding_method` as the successor to `type` (v4.3.0). The SDK currently supports `$type`; `funding_method` may be added in a future release. Only `$type` exists:
+`funding_method` is the query parameter. The PHP argument is `fundingMethod`:
 
 ```php
-// WRONG: no such parameter — funding_method does not exist in the SDK
-$request = new DepositRequest(assetCode: 'USD', account: $acct, funding_method: 'bank_account');
+// WRONG: unknown named parameter
+$request = new DepositRequest(assetCode: 'USD', account: $acct, funding_method: 'SEPA');
 
-// CORRECT: use $type
-$request = new DepositRequest(assetCode: 'USD', account: $acct, type: 'bank_account');
+// CORRECT: camelCase argument
+$request = new DepositRequest(assetCode: 'USD', account: $acct, fundingMethod: 'SEPA');
 ```
 
 **WRONG: using getters on `AnchorTransactionResponse` / `AnchorTransactionsResponse`**
@@ -1240,6 +1231,7 @@ $request = new WithdrawExchangeRequest(
     destinationAsset: 'iso4217:NGN', // off-chain asset to receive
     amount: '100.00',
     type: 'bank_account',
+    fundingMethod: 'bank_account',
     jwt: $jwtToken,
 );
 ```

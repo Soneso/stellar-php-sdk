@@ -605,9 +605,9 @@ $response = $service->postTransactions($request, $jwtToken);
 
 ## Funding Methods
 
-Some anchors support different payment rails (like SWIFT, SEPA, ACH) for delivering funds:
+Some anchors support different payment rails (like SWIFT, SEPA, ACH) for delivering funds.
 
-> **Note:** While the SDK fully supports specifying `fundingMethod` when creating transactions, the `funding_methods` array from the `/info` response is not currently exposed by the SDK. You'll need to consult the anchor's documentation or API directly to discover available funding methods.
+The asset in the `/info` response lists them in `$info->receiveAssets['USDC']->fundingMethods`, which is `null` when the anchor names none.
 
 ```php
 <?php

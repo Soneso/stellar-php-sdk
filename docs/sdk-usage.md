@@ -1062,32 +1062,12 @@ $trustPoolOp = (new ChangeTrustOperationBuilder($poolShareAsset))->build();
 
 #### Get Pool ID
 
-Query the pool ID by the reserve assets, or find pools your account participates in.
+Compute the pool ID from the pool share asset. To find pools and read their state, see [Liquidity Pool Queries](#liquidity-pool-queries).
 
 ```php
 <?php
-use Soneso\StellarSDK\StellarSDK;
-use Soneso\StellarSDK\Asset;
-use Soneso\StellarSDK\AssetTypeCreditAlphanum4;
-
-$sdk = StellarSDK::getTestNetInstance();
-
-$usdAsset = new AssetTypeCreditAlphanum4("USD", "GISSUER...");
-
-// Find pool by reserve assets
-$poolsPage = $sdk->liquidityPools()
-    ->forReserves("native", "USD:GISSUER...")
-    ->execute();
-
-foreach ($poolsPage->getLiquidityPools()->toArray() as $pool) {
-    echo "Pool ID: " . $pool->getPoolId() . "\n";
-    echo "Total shares: " . $pool->getTotalShares() . "\n";
-}
-
-// Or find pools your account participates in
-$poolsPage = $sdk->liquidityPools()
-    ->forAccount("GABC...")
-    ->execute();
+// $poolShareAsset is the asset from the trustline example above
+$poolId = $poolShareAsset->getPoolId(); // 64-character hex string
 ```
 
 #### Deposit Liquidity
@@ -1100,7 +1080,7 @@ use Soneso\StellarSDK\Price;
 use Soneso\StellarSDK\LiquidityPoolDepositOperationBuilder;
 
 $depositOp = (new LiquidityPoolDepositOperationBuilder(
-    "poolid123abc...",        // pool ID from query above
+    $poolId,                  // pool ID from above
     "1000",                   // max amount of asset A (XLM)
     "500",                    // max amount of asset B (USD)
     Price::fromString("1.9"), // min price (A per B) - slippage protection
@@ -1120,10 +1100,10 @@ Remove liquidity by burning pool shares. You receive both assets back proportion
 use Soneso\StellarSDK\LiquidityPoolWithdrawOperationBuilder;
 
 $withdrawOp = (new LiquidityPoolWithdrawOperationBuilder(
-    "poolid123abc...", // pool ID
+    $poolId,           // pool ID from above
     "100",             // amount of pool shares to burn
-    "180",             // min amount of asset A to receive (slippage protection)
-    "90"               // min amount of asset B to receive (slippage protection)
+    "140",             // min amount of asset A to receive (slippage protection)
+    "70"               // min amount of asset B to receive (slippage protection)
 ))->build();
 
 // If you would receive less than the minimums, the transaction fails

@@ -2,7 +2,7 @@
 name: stellar-php-sdk
 description: Guides Stellar blockchain development in PHP with the soneso/stellar-php-sdk package. Use when generating or reviewing PHP code for keypairs and accounts, assets and trustlines, transaction building, signing and submission, operation builders, Horizon API queries and streaming, Soroban RPC, smart contract deployment and invocation, XDR encoding and decoding, and SEP protocol integration (stellar.toml, federation, mnemonic key derivation, web authentication, KYC, deposit and withdrawal flows, muxed accounts, anchor quotes). HTTP calls are synchronous and built on Guzzle.
 license: Apache 2.0
-compatibility: Requires PHP 8.1+, ext-bcmath, ext-gmp, ext-mbstring, ext-sodium, and Composer
+compatibility: Requires PHP 8.1+, ext-gmp, ext-mbstring, ext-sodium, and Composer
 metadata:
   version: "1.12.0"
   sdk_version: "1.20.0"
@@ -485,8 +485,6 @@ $tx = (new TransactionBuilder($account))->addOperation($op)->build(); // seq N+2
 ```
 
 **Sequence numbers are `BigInteger` objects:** PHP's arithmetic operators raise a `TypeError` on them. Use the `BigInteger` methods (`add()`, `subtract()`) — see [Troubleshooting Guide](./references/troubleshooting.md).
-
-**Collections are not `Countable`:** PHP's `count()` on an SDK collection response raises a `TypeError`. Use the collection's own `->count()` method — see [Horizon API Reference](./references/horizon_api.md).
 
 **Insufficient signatures return `op_bad_auth`, not `tx_bad_auth`:** When a multi-sig transaction lacks enough signature weight, the transaction-level code is `tx_failed` and the auth failure is in the operation codes. Both codes come off the `HorizonRequestException` extras (`$e->getHorizonErrorResponse()->getExtras()`).
 

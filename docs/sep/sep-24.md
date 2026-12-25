@@ -767,6 +767,7 @@ The `SEP24Transaction` object contains detailed information about a transaction.
 | `amountInAsset` | string | Asset received (SEP-38 format) |
 | `amountOut` | string | Amount sent to user |
 | `amountOutAsset` | string | Asset sent (SEP-38 format) |
+| `feeDetails` | SEP24FeeDetails | Fee charged by anchor: `total`, `asset` (SEP-38 format) and optional `breakdown`. Replaces the deprecated `amountFee` and `amountFeeAsset` |
 | `amountFee` | string | Fee charged by anchor |
 | `amountFeeAsset` | string | Asset for fee calculation |
 | `quoteId` | string | SEP-38 quote ID if used |

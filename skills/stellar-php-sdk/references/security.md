@@ -171,6 +171,8 @@ function validateAssetCode(string $code): void
 ```php
 <?php declare(strict_types=1);
 
+use Soneso\StellarSDK\Util\StellarAmount;
+
 function validateStellarAmount(string $amount): void
 {
     // Must be a valid decimal number
@@ -180,14 +182,9 @@ function validateStellarAmount(string $amount): void
         );
     }
 
-    // Must be positive
-    if (bccomp($amount, '0', 7) <= 0) {
+    // fromString() throws above the maximum (922,337,203,685.4775807 XLM)
+    if (StellarAmount::fromString($amount)->getStroopsAsString() === '0') {
         throw new \InvalidArgumentException('Amount must be greater than zero.');
-    }
-
-    // Must not exceed maximum (922,337,203,685.4775807 XLM)
-    if (bccomp($amount, '922337203685.4775807', 7) > 0) {
-        throw new \InvalidArgumentException('Amount exceeds Stellar maximum.');
     }
 }
 ```
@@ -197,25 +194,14 @@ function validateStellarAmount(string $amount): void
 ```php
 <?php declare(strict_types=1);
 
-function validateMemoText(string $text): void
-{
-    if (strlen($text) > 28) {
-        throw new \InvalidArgumentException(
-            'Memo text must not exceed 28 bytes.'
-        );
-    }
-}
+use Soneso\StellarSDK\Memo;
 
-function validateMemoId(string $id): void
-{
-    if (!ctype_digit($id)) {
-        throw new \InvalidArgumentException('Memo ID must be a positive integer.');
-    }
-
-    // Must fit in uint64
-    if (bccomp($id, '18446744073709551615') > 0) {
-        throw new \InvalidArgumentException('Memo ID exceeds uint64 maximum.');
-    }
+// $memoText and $memoId are strings from user input
+try {
+    $textMemo = Memo::text($memoText); // at most 28 bytes
+    $idMemo = Memo::id($memoId);       // unsigned 64-bit integer without leading zeros
+} catch (\InvalidArgumentException $e) {
+    echo 'Invalid memo: ' . $e->getMessage() . PHP_EOL;
 }
 ```
 
