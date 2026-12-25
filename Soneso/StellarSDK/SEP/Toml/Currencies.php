@@ -12,7 +12,7 @@ namespace Soneso\StellarSDK\SEP\Toml;
  * Provides an iterable collection for managing multiple currency entries
  * from the [[CURRENCIES]] section of the stellar.toml file.
  */
-class Currencies extends \IteratorIterator
+class Currencies extends \IteratorIterator implements \Countable
 {
 
     public function __construct(Currency ...$currencies)

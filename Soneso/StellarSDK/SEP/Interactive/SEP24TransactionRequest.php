@@ -14,7 +14,7 @@ namespace Soneso\StellarSDK\SEP\Interactive;
  * (id, stellarTransactionId, or externalTransactionId) must be provided.
  *
  * @package Soneso\StellarSDK\SEP\Interactive
- * @see https://github.com/stellar/stellar-protocol/blob/v3.8.0/ecosystem/sep-0024.md SEP-24 Specification
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0024.md SEP-24 Specification
  * @see InteractiveService::transaction() For executing transaction queries
  * @see SEP24TransactionResponse For the response structure
  */

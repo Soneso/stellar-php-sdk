@@ -15,7 +15,7 @@ namespace Soneso\StellarSDK\SEP\CrossBorderPayments;
  * for off-chain asset delivery.
  *
  * @package Soneso\StellarSDK\SEP\CrossBorderPayments
- * @see https://github.com/stellar/stellar-protocol/blob/v3.1.0/ecosystem/sep-0031.md#get-info
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0031.md#get-info
  * @see SEP31InfoResponse
  * @see SEP12TypesInfo
  */
@@ -82,8 +82,8 @@ class SEP31ReceiveAssetInfo
      * Migration: Use SEP-12 to register customers with required KYC fields before initiating transactions.
      *
      * @deprecated since SEP-31 v2.5.0, use SEP-12 PUT /customer instead
-     * @see https://github.com/stellar/stellar-protocol/blob/v3.1.0/ecosystem/sep-0012.md
-     * @see https://github.com/stellar/stellar-protocol/blob/v3.1.0/ecosystem/sep-0009.md
+     * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0012.md
+     * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0009.md
      */
     public ?array $fields = null;
 

@@ -15,7 +15,7 @@ namespace Soneso\StellarSDK\Responses\Operations;
  *
  * @package Soneso\StellarSDK\Responses\Operations
  */
-class ParametersResponse extends \IteratorIterator
+class ParametersResponse extends \IteratorIterator implements \Countable
 {
 
     public function __construct(ParameterResponse ...$responses)

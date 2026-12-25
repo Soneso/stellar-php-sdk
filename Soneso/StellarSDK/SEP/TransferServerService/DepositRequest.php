@@ -17,7 +17,7 @@ namespace Soneso\StellarSDK\SEP\TransferServerService;
  * memos, language preferences, KYC information, and callbacks for status updates.
  *
  * @package Soneso\StellarSDK\SEP\TransferServerService
- * @see https://github.com/stellar/stellar-protocol/blob/v4.3.0/ecosystem/sep-0006.md SEP-06 Specification
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0006.md SEP-06 Specification
  * @see TransferServerService::deposit()
  * @see DepositResponse
  */
@@ -68,6 +68,7 @@ class DepositRequest
      * @var string|null $type (optional) Type of deposit. If the anchor supports multiple deposit
      * methods (e.g. SEPA or SWIFT), the wallet should specify type. This field
      * may be necessary for the anchor to determine which KYC fields to collect.
+     * SEP-6 deprecates it in favor of funding_method (see $fundingMethod).
      */
     public ?string $type = null;
 
@@ -138,6 +139,12 @@ class DepositRequest
     public ?string $locationId = null;
 
     /**
+     * @var string|null $fundingMethod The method the user pays or gets paid with, such as SEPA or SWIFT.
+     * SEP-6 requires it. The /info response lists the values for each asset (see $fundingMethods of the asset).
+     */
+    public ?string $fundingMethod = null;
+
+    /**
      * @var array<string,string>|null  (optional) can be used to provide extra fields for the request.
      * E.g. required fields from the /info endpoint that are not covered by the standard parameters.
      */
@@ -163,6 +170,7 @@ class DepositRequest
      * @param string|null $type (optional) Type of deposit. If the anchor supports multiple deposit
      * methods (e.g. SEPA or SWIFT), the wallet should specify type. This field
      * may be necessary for the anchor to determine which KYC fields to collect.
+     * SEP-6 deprecates it in favor of funding_method (see $fundingMethod).
      * @param string|null $walletName (deprecated, optional) In communications / pages about the deposit,
      * anchor should display the wallet name to the user to explain where funds
      * are going. However, anchors should use client_domain (for non-custodial)
@@ -192,6 +200,8 @@ class DepositRequest
      * @param array<string,string>|null $extraFields (optional) can be used to provide extra fields for the request.
      * E.g. required fields from the /info endpoint that are not covered by the standard parameters.
      * @param string|null $jwt jwt token previously received from the anchor via the SEP-10 authentication flow.
+     * @param string|null $fundingMethod The method the user pays or gets paid with, such as SEPA or SWIFT.
+     * SEP-6 requires it. The /info response lists the values for each asset (see $fundingMethods of the asset).
      */
     public function __construct(
         string $assetCode,
@@ -210,7 +220,8 @@ class DepositRequest
         ?string $customerId = null,
         ?string $locationId = null,
         ?array $extraFields = null,
-        ?string $jwt = null)
+        ?string $jwt = null,
+        ?string $fundingMethod = null)
     {
         $this->assetCode = $assetCode;
         $this->account = $account;
@@ -229,6 +240,7 @@ class DepositRequest
         $this->locationId = $locationId;
         $this->extraFields = $extraFields;
         $this->jwt = $jwt;
+        $this->fundingMethod = $fundingMethod;
     }
 
 }

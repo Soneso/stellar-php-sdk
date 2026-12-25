@@ -339,7 +339,7 @@ class KYCService
 
     /**
      * Requests info about the uploaded files via postCustomerFile
-     * See: https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0012.md#customer-file
+     * See: https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0012.md#customer-files
      * @param String $jwt jwt token obtained by sep-10
      * @param string|null $fileId (optional) The fileId returned from a previous postCustomerFile request. The response's files list will contain a single object if this parameter is used.
      * @param string|null $customerId (optional) The id returned from a previous putCustomerInfo request. The response should include all files uploaded for the specified customer.

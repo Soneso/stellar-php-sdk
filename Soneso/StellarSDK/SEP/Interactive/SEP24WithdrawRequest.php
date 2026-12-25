@@ -44,7 +44,7 @@ use Soneso\StellarSDK\SEP\StandardKYCFields\StandardKYCFields;
  * destination asset, and KYC details to streamline the user experience.
  *
  * @package Soneso\StellarSDK\SEP\Interactive
- * @see https://github.com/stellar/stellar-protocol/blob/v3.8.0/ecosystem/sep-0024.md SEP-24 Specification
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0024.md SEP-24 Specification
  * @see InteractiveService For executing withdrawal requests
  * @see SEP24InteractiveResponse For the interactive URL response
  * @see SEP24Transaction For the transaction response
@@ -73,7 +73,7 @@ class SEP24WithdrawRequest
 
     /**
      * @var string|null $destinationAsset (optional) string in Asset Identification Format - The asset user wants to receive.
-     * See: https://github.com/stellar/stellar-protocol/blob/v2.5.0/ecosystem/sep-0038.md#asset-identification-format.
+     * See: https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0038.md#asset-identification-format.
      * It's an off-chain or fiat asset.
      * If this is not provided, it will be collected in the interactive flow.
      * When quote_id is specified, this parameter must match the quote's buy_asset asset code or be omitted.
@@ -101,7 +101,7 @@ class SEP24WithdrawRequest
      * However, the anchor should use the sub value included in the decoded SEP-10 JWT instead.
      * Anchors should still support this parameter to maintain support for outdated clients.
      * See the Shared Account Authentication section for more information.
-     * https://github.com/stellar/stellar-protocol/blob/v3.8.0/ecosystem/sep-0024.md#shared-omnibus-or-pooled-accounts
+     * https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0024.md#shared-omnibus-or-pooled-accounts
      */
     public ?string $memo = null;
 
@@ -230,7 +230,7 @@ class SEP24WithdrawRequest
 
     /**
      * @return string|null (optional) string in Asset Identification Format - The asset user wants to receive.
-     *  See: https://github.com/stellar/stellar-protocol/blob/v2.5.0/ecosystem/sep-0038.md#asset-identification-format.
+     *  See: https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0038.md#asset-identification-format.
      *  It's an off-chain or fiat asset.
      *  If this is not provided, it will be collected in the interactive flow.
      *  When quote_id is specified, this parameter must match the quote's buy_asset asset code or be omitted.
@@ -242,7 +242,7 @@ class SEP24WithdrawRequest
 
     /**
      * @param string|null $destinationAsset (optional) string in Asset Identification Format - The asset user wants to receive.
-     *  See: https://github.com/stellar/stellar-protocol/blob/v2.5.0/ecosystem/sep-0038.md#asset-identification-format.
+     *  See: https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0038.md#asset-identification-format.
      *  It's an off-chain or fiat asset.
      *  If this is not provided, it will be collected in the interactive flow.
      *  When quote_id is specified, this parameter must match the quote's buy_asset asset code or be omitted.
@@ -307,7 +307,7 @@ class SEP24WithdrawRequest
      *  However, the anchor should use the sub value included in the decoded SEP-10 JWT instead.
      *  Anchors should still support this parameter to maintain support for outdated clients.
      *  See the Shared Account Authentication section for more information.
-     *  https://github.com/stellar/stellar-protocol/blob/v3.8.0/ecosystem/sep-0024.md#shared-omnibus-or-pooled-accounts
+     *  https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0024.md#shared-omnibus-or-pooled-accounts
      */
     public function getMemo(): ?string
     {
@@ -319,7 +319,7 @@ class SEP24WithdrawRequest
      *  However, the anchor should use the sub value included in the decoded SEP-10 JWT instead.
      *  Anchors should still support this parameter to maintain support for outdated clients.
      *  See the Shared Account Authentication section for more information.
-     *  https://github.com/stellar/stellar-protocol/blob/v3.8.0/ecosystem/sep-0024.md#shared-omnibus-or-pooled-accounts
+     *  https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0024.md#shared-omnibus-or-pooled-accounts
      */
     public function setMemo(?string $memo): void
     {

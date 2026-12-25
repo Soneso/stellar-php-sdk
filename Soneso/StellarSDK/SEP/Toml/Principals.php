@@ -12,7 +12,7 @@ namespace Soneso\StellarSDK\SEP\Toml;
  * Provides an iterable collection for managing multiple principal entries
  * from the [[PRINCIPALS]] section of the stellar.toml file.
  */
-class Principals extends \IteratorIterator
+class Principals extends \IteratorIterator implements \Countable
 {
 
     public function __construct(PointOfContact ...$pointsOfContact)

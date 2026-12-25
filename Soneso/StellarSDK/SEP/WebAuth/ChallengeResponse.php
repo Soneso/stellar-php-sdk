@@ -33,7 +33,7 @@ use Soneso\StellarSDK\Responses\Response;
  * the correct network passphrase when signing.
  *
  * @package Soneso\StellarSDK\SEP\WebAuth
- * @see https://github.com/stellar/stellar-protocol/blob/v3.4.1/ecosystem/sep-0010.md#challenge SEP-10 Challenge Response
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0010.md#challenge SEP-10 Challenge Response
  * @see WebAuth::jwtToken() For the complete authentication flow
  */
 class ChallengeResponse extends Response

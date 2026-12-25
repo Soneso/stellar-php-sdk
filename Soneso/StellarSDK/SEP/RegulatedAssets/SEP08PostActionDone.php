@@ -25,7 +25,7 @@ use Soneso\StellarSDK\SEP\RegulatedAssets\SEP08PostActionResponse;
  * HTTP Status Code: 200
  *
  * @package Soneso\StellarSDK\SEP\RegulatedAssets
- * @see https://github.com/stellar/stellar-protocol/blob/v1.7.4/ecosystem/sep-0008.md#following-the-action-url SEP-0008 v1.7.4
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0008.md#following-the-action-url SEP-0008 v1.7.4
  */
 class SEP08PostActionDone extends SEP08PostActionResponse
 {

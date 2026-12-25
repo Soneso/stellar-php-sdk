@@ -33,7 +33,7 @@ namespace Soneso\StellarSDK\SEP\WebAuth;
  * - Client domain signature missing when required
  *
  * @package Soneso\StellarSDK\SEP\WebAuth
- * @see https://github.com/stellar/stellar-protocol/blob/v3.4.1/ecosystem/sep-0010.md#token SEP-10 Token Endpoint
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0010.md#token SEP-10 Token Endpoint
  */
 class SubmitCompletedChallengeErrorResponseException extends \ErrorException
 {

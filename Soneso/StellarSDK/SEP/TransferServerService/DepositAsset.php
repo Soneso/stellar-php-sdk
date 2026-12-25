@@ -16,7 +16,7 @@ namespace Soneso\StellarSDK\SEP\TransferServerService;
  * for deposit operations and under what conditions.
  *
  * @package Soneso\StellarSDK\SEP\TransferServerService
- * @see https://github.com/stellar/stellar-protocol/blob/v4.3.0/ecosystem/sep-0006.md SEP-06 Specification
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0006.md SEP-06 Specification
  * @see InfoResponse
  * @see AnchorField
  */
@@ -55,6 +55,12 @@ class DepositAsset
     public ?float $maxAmount = null;
 
     /**
+     * @var array<string>|null $fundingMethods The methods the anchor supports for this asset, such as SEPA or SWIFT.
+     * A request sends one of them as funding_method. Null if the anchor does not send the list.
+     */
+    public ?array $fundingMethods = null;
+
+    /**
      * @var array<string, AnchorField>|null $fields (Deprecated) Accepting personally identifiable information through
      * request parameters is a security risk due to web server request logging.
      * KYC information should be supplied to the Anchor via SEP-12).
@@ -85,6 +91,7 @@ class DepositAsset
         if (isset($json['fee_percent'])) $result->feePercent = $json['fee_percent'];
         if (isset($json['min_amount'])) $result->minAmount = $json['min_amount'];
         if (isset($json['max_amount'])) $result->maxAmount = $json['max_amount'];
+        if (isset($json['funding_methods'])) $result->fundingMethods = $json['funding_methods'];
         if (isset($json['fields'])) {
             $result->fields = array();
             $jsonFields = $json['fields'];

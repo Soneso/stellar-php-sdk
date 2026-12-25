@@ -11,6 +11,7 @@ use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
 use Soneso\StellarSDK\SEP\Interactive\InteractiveService;
@@ -18,6 +19,8 @@ use Soneso\StellarSDK\SEP\Interactive\RequestErrorException;
 use Soneso\StellarSDK\SEP\Interactive\SEP24AuthenticationRequiredException;
 use Soneso\StellarSDK\SEP\Interactive\SEP24DepositAsset;
 use Soneso\StellarSDK\SEP\Interactive\SEP24DepositRequest;
+use Soneso\StellarSDK\SEP\Interactive\SEP24FeeDetails;
+use Soneso\StellarSDK\SEP\Interactive\SEP24FeeDetailsBreakdown;
 use Soneso\StellarSDK\SEP\Interactive\SEP24FeeRequest;
 use Soneso\StellarSDK\SEP\Interactive\SEP24FeeResponse;
 use Soneso\StellarSDK\SEP\Interactive\SEP24TransactionNotFoundException;
@@ -420,9 +423,71 @@ class InteractiveTest extends TestCase
         $this->assertEquals("18.34", $response->getTransactions()[0]->getAmountIn());
         $this->assertEquals("18.24", $response->getTransactions()[0]->getAmountOut());
         $this->assertEquals("0.1", $response->getTransactions()[0]->getAmountFee());
+        $this->assertNull($response->getTransactions()[0]->getFeeDetails());
         $this->assertEquals("2017-03-20T17:05:32Z", $response->getTransactions()[0]->getStartedAt());
         $this->assertNull($response->getTransactions()[0]->getClaimableBalanceId());
 
+    }
+
+    #[TestWith(['breakdown'])]
+    #[TestWith(['details'])]
+    #[TestWith(['details', ['breakdown' => null]])]
+    #[TestWith(['breakdown', ['details' => [['name' => 'Wire', 'amount' => '1.20']]]])]
+    #[TestWith([null])]
+    public function testTransactionFeeDetails(?string $listName, array $otherFields = []): void
+    {
+        $fee = ['total' => '1.2000000', 'asset' => 'iso4217:USD'] + $otherFields;
+        if ($listName !== null) {
+            $fee[$listName] = [
+                ['name' => 'ACH', 'amount' => '1.00', 'description' => 'Bank transfer'],
+                ['name' => 'Service', 'amount' => '0.2000000'],
+            ];
+        }
+        $transaction = [
+            'id' => 'tx1', 'kind' => 'deposit', 'status' => 'completed', 'started_at' => '2017-03-20T17:00:02Z',
+            'amount_fee' => '1.2', 'amount_fee_asset' => 'iso4217:USD', 'fee_details' => $fee,
+        ];
+        $mock = new MockHandler([
+            new Response(200, [], json_encode(['transaction' => $transaction], JSON_THROW_ON_ERROR)),
+            new Response(200, [], json_encode(['transactions' => [$transaction]], JSON_THROW_ON_ERROR)),
+        ]);
+        $service = new InteractiveService($this->serviceAddress);
+        $service->setMockHandlerStack(HandlerStack::create($mock));
+        $single = new SEP24TransactionRequest();
+        $single->jwt = $this->jwtToken;
+        $single->id = 'tx1';
+        $history = new SEP24TransactionsRequest();
+        $history->jwt = $this->jwtToken;
+        $history->assetCode = 'USD';
+
+        $results = [
+            $service->transaction($single)->getTransaction(),
+            $service->transactions($history)->getTransactions()[0],
+        ];
+        foreach ($results as $result) {
+            $this->assertSame('1.2', $result->getAmountFee());
+            $this->assertSame('iso4217:USD', $result->getAmountFeeAsset());
+            $details = $result->getFeeDetails();
+            $this->assertInstanceOf(SEP24FeeDetails::class, $details);
+            $this->assertSame('1.2000000', $details->total);
+            $this->assertSame('iso4217:USD', $details->asset);
+            if ($listName !== null) {
+                $this->assertNotNull($details->breakdown);
+                $this->assertCount(2, $details->breakdown);
+                $this->assertContainsOnlyInstancesOf(SEP24FeeDetailsBreakdown::class, $details->breakdown);
+                [$bank, $serviceFee] = $details->breakdown;
+                $this->assertSame('ACH', $bank->name);
+                $this->assertSame('1.00', $bank->amount);
+                $this->assertSame('Bank transfer', $bank->description);
+                $this->assertSame('Service', $serviceFee->name);
+                $this->assertSame('0.2000000', $serviceFee->amount);
+                $this->assertNull($serviceFee->description);
+            } else {
+                $this->assertNull($details->breakdown);
+            }
+            $result->setFeeDetails(null);
+            $this->assertNull($result->feeDetails);
+        }
     }
 
     public function testGetTransaction(): void

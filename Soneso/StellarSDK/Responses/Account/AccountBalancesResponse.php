@@ -18,7 +18,7 @@ namespace Soneso\StellarSDK\Responses\Account;
  * @see AccountBalanceResponse For individual balance entries
  * @since 1.0.0
  */
-class AccountBalancesResponse extends \IteratorIterator {
+class AccountBalancesResponse extends \IteratorIterator implements \Countable {
 
     /**
      * Creates a new collection of account balances

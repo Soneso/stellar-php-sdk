@@ -27,7 +27,7 @@ namespace Soneso\StellarSDK\SEP\WebAuth;
  * - Replay attack using previously valid transaction as challenge
  *
  * @package Soneso\StellarSDK\SEP\WebAuth
- * @see https://github.com/stellar/stellar-protocol/blob/v3.4.1/ecosystem/sep-0010.md#challenge SEP-10 Sequence Number Requirement
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0010.md#challenge SEP-10 Sequence Number Requirement
  */
 class ChallengeValidationErrorInvalidSeqNr extends \ErrorException
 {

@@ -27,7 +27,7 @@ namespace Soneso\StellarSDK\SEP\RegulatedAssets;
  * - 400: rejected
  *
  * @package Soneso\StellarSDK\SEP\RegulatedAssets
- * @see https://github.com/stellar/stellar-protocol/blob/v1.7.4/ecosystem/sep-0008.md#responses SEP-0008 v1.7.4 Responses
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0008.md#responses SEP-0008 v1.7.4 Responses
  */
 abstract class SEP08PostTransactionResponse
 {

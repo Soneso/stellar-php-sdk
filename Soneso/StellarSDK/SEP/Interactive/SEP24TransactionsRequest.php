@@ -18,7 +18,7 @@ use DateTime;
  * paging_id parameters.
  *
  * @package Soneso\StellarSDK\SEP\Interactive
- * @see https://github.com/stellar/stellar-protocol/blob/v3.8.0/ecosystem/sep-0024.md SEP-24 Specification
+ * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0024.md SEP-24 Specification
  * @see InteractiveService::transactions() For executing transaction history queries
  * @see SEP24TransactionsResponse For the response structure
  */
