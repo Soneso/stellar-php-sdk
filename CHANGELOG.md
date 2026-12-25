@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `AssetTypePoolShare::getPoolId()` computes the ID of a liquidity pool from its two assets, without a request to Horizon. It throws a `RuntimeException` if the assets are identical or not in the order that the network requires.
+
 ## [1.20.0] - 2026-12-10
 
 ### Added
