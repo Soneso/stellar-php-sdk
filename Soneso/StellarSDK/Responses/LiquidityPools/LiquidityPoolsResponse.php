@@ -22,7 +22,7 @@ namespace Soneso\StellarSDK\Responses\LiquidityPools;
  * @see LiquidityPoolResponse For individual pool details
  * @see LiquidityPoolsPageResponse For paginated pool results
  */
-class LiquidityPoolsResponse extends \IteratorIterator
+class LiquidityPoolsResponse extends \IteratorIterator implements \Countable
 {
 
     /**

@@ -23,7 +23,7 @@ namespace Soneso\StellarSDK\Responses\Offers;
  * @see OfferResponse For individual offer details
  * @see OffersPageResponse For paginated offer results
  */
-class OffersResponse extends \IteratorIterator
+class OffersResponse extends \IteratorIterator implements \Countable
 {
 
     /**
