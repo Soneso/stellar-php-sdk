@@ -431,10 +431,12 @@ class InteractiveTest extends TestCase
 
     #[TestWith(['breakdown'])]
     #[TestWith(['details'])]
+    #[TestWith(['details', ['breakdown' => null]])]
+    #[TestWith(['breakdown', ['details' => [['name' => 'Wire', 'amount' => '1.20']]]])]
     #[TestWith([null])]
-    public function testTransactionFeeDetails(?string $listName): void
+    public function testTransactionFeeDetails(?string $listName, array $otherFields = []): void
     {
-        $fee = ['total' => '1.2000000', 'asset' => 'iso4217:USD'];
+        $fee = ['total' => '1.2000000', 'asset' => 'iso4217:USD'] + $otherFields;
         if ($listName !== null) {
             $fee[$listName] = [
                 ['name' => 'ACH', 'amount' => '1.00', 'description' => 'Bank transfer'],
@@ -469,7 +471,7 @@ class InteractiveTest extends TestCase
             $this->assertInstanceOf(SEP24FeeDetails::class, $details);
             $this->assertSame('1.2000000', $details->total);
             $this->assertSame('iso4217:USD', $details->asset);
-            if ($listName === 'breakdown') {
+            if ($listName !== null) {
                 $this->assertNotNull($details->breakdown);
                 $this->assertCount(2, $details->breakdown);
                 $this->assertContainsOnlyInstancesOf(SEP24FeeDetailsBreakdown::class, $details->breakdown);

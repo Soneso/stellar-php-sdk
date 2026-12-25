@@ -27,13 +27,15 @@ class SEP24FeeDetails
     }
 
     /**
-     * @param array<array-key, mixed> $json Decoded fee_details object.
+     * @param array<array-key, mixed> $json Decoded fee_details object. The Anchor Platform sends the
+     *        breakdown as `details`.
      * @return SEP24FeeDetails The anchor's fee with amounts preserved as decimal strings.
      */
     public static function fromJson(array $json) : SEP24FeeDetails
     {
-        $breakdown = isset($json['breakdown'])
-            ? array_map(SEP24FeeDetailsBreakdown::fromJson(...), $json['breakdown'])
+        $entries = $json['breakdown'] ?? $json['details'] ?? null;
+        $breakdown = $entries !== null
+            ? array_map(SEP24FeeDetailsBreakdown::fromJson(...), $entries)
             : null;
 
         return new SEP24FeeDetails($json['total'], $json['asset'], $breakdown);
