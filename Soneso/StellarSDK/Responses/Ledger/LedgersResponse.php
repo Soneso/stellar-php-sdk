@@ -17,7 +17,7 @@ namespace Soneso\StellarSDK\Responses\Ledger;
  * @see LedgerResponse For individual ledger details
  * @since 1.0.0
  */
-class LedgersResponse extends \IteratorIterator {
+class LedgersResponse extends \IteratorIterator implements \Countable {
 
     /**
      * Constructs a ledgers collection

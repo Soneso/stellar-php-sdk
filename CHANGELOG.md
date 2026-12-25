@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- PHP's `count()` works with the collections of the SDK, such as the operations of a Horizon response or the topics of an event filter. `count($operations)` gives the same number as `$operations->count()`.
+
 ## [1.20.0] - 2026-12-10
 
 ### Added

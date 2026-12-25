@@ -17,7 +17,7 @@ namespace Soneso\StellarSDK\Responses\Effects;
  * @see EffectResponse
  * @see EffectsPageResponse
  */
-class EffectsResponse extends \IteratorIterator
+class EffectsResponse extends \IteratorIterator implements \Countable
 {
 
     /**
