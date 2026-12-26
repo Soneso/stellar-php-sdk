@@ -29,9 +29,6 @@ class ClaimableBalancesTest extends TestCase
 {
     use HorizonReads;
 
-    private const HISTORY_TIMEOUT_SECONDS = 60;
-    private const POLL_INTERVAL_SECONDS = 3;
-
     private string $testOn = 'testnet'; // 'futurenet'
     private Network $network;
     private StellarSDK $sdk;
@@ -127,11 +124,11 @@ class ClaimableBalancesTest extends TestCase
         ));
 
         foreach ([$bId, $createdBalanceId] as $balanceId) {
-            $this->awaitOnlyTransaction($creationHash, fn() => array_map(
+            TestUtils::awaitSame([$creationHash], fn() => array_map(
                 static fn(OperationResponse $operation) => $operation->getTransactionHash(),
                 $this->sdk->operations()->forClaimableBalance($balanceId)->execute()->getOperations()->toArray(),
             ));
-            $this->awaitOnlyTransaction($creationHash, fn() => array_map(
+            TestUtils::awaitSame([$creationHash], fn() => array_map(
                 static fn(TransactionResponse $transaction) => $transaction->getHash(),
                 $this->sdk->transactions()->forClaimableBalance($balanceId)->execute()->getTransactions()->toArray(),
             ));
@@ -218,24 +215,6 @@ class ClaimableBalancesTest extends TestCase
             'abs_before_epoch' => $predicate->getBeforeAbsoluteTimeEpoch(),
             'rel_before' => $predicate->getBeforeRelativeTime(),
         ], static fn(mixed $field) => $field !== null);
-    }
-
-    /**
-     * Repeats a read of a history list until it holds exactly the given transaction.
-     *
-     * These lists do not name the ledger of their answer, so an answer without the transaction can be stale.
-     *
-     * @param string $hash Expected transaction hash
-     * @param callable(): array<string> $readHashes Reads the transaction hashes of the list
-     * @return void
-     */
-    private function awaitOnlyTransaction(string $hash, callable $readHashes): void
-    {
-        $deadline = microtime(true) + self::HISTORY_TIMEOUT_SECONDS;
-        while (($hashes = $readHashes()) !== [$hash] && microtime(true) < $deadline) {
-            sleep(self::POLL_INTERVAL_SECONDS);
-        }
-        $this->assertSame([$hash], $hashes);
     }
 
     private function assertClaimed(string $balanceId): void

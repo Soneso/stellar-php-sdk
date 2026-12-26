@@ -16,6 +16,7 @@ use Soneso\StellarSDK\ChangeTrustOperationBuilder;
 use Soneso\StellarSDK\CreateAccountOperationBuilder;
 use Soneso\StellarSDK\Crypto\KeyPair;
 use Soneso\StellarSDK\Exceptions\AccountRequiresMemoException;
+use Soneso\StellarSDK\Exceptions\HorizonRequestException;
 use Soneso\StellarSDK\LedgerBounds;
 use Soneso\StellarSDK\ManageDataOperationBuilder;
 use Soneso\StellarSDK\ManageSellOfferOperationBuilder;
@@ -27,15 +28,20 @@ use Soneso\StellarSDK\PathPaymentStrictSendOperationBuilder;
 use Soneso\StellarSDK\PaymentOperationBuilder;
 use Soneso\StellarSDK\Responses\Operations\CreateAccountOperationResponse;
 use Soneso\StellarSDK\Responses\Operations\OperationResponse;
+use Soneso\StellarSDK\Responses\Operations\OperationsPageResponse;
 use Soneso\StellarSDK\Responses\Operations\PaymentOperationResponse;
+use Soneso\StellarSDK\Responses\Transaction\TransactionResponse;
+use Soneso\StellarSDK\Responses\Transaction\TransactionsPageResponse;
 use Soneso\StellarSDK\StellarSDK;
 use Soneso\StellarSDK\TimeBounds;
+use Soneso\StellarSDK\Transaction;
 use Soneso\StellarSDK\TransactionBuilder;
 use Soneso\StellarSDK\TransactionPreconditions;
 
 class PaymentsTest extends TestCase
 {
     use HorizonReads;
+    use HorizonTestAccounts;
 
     private string $testOn = 'testnet'; // 'futurenet'
     private Network $network;
@@ -742,6 +748,58 @@ class PaymentsTest extends TestCase
         $this->assertNotNull($transactionResponse->getLedger());
         $payments = $this->sdk->payments()->forLedger(strval($transactionResponse->getLedger()))->order("desc")->execute();
         $this->assertTrue($payments->getOperations()->count() > 0);
+    }
+
+    public function testFailedPaymentInHistory(): void
+    {
+        $sender = $this->fundedAccount();
+        $senderId = $sender->getAccountId();
+        $recipientId = $this->fundedAccount()->getAccountId();
+
+        // Both payments use this object, because a read after the failed one can return the old sequence number.
+        $account = $this->sdk->requestAccount($senderId);
+        $signedPayment = function (string $amount) use ($account, $sender, $recipientId): Transaction {
+            $payment = (new PaymentOperationBuilder($recipientId, Asset::native(), $amount))->build();
+            $transaction = (new TransactionBuilder($account))->addOperation($payment)->build();
+            $transaction->sign($sender, $this->network);
+            return $transaction;
+        };
+        // Friendbot funds an account with 10,000 XLM.
+        $failedPayment = $signedPayment('20000');
+        try {
+            $this->sdk->submitTransaction($failedPayment);
+            $this->fail('HorizonRequestException was not thrown');
+        } catch (HorizonRequestException $e) {
+            $extras = $e->getHorizonErrorResponse()?->getExtras();
+            $this->assertSame('tx_failed', $extras?->getResultCodesTransaction());
+            $this->assertSame(['op_underfunded'], $extras->getResultCodesOperation());
+        }
+        $failed = bin2hex($failedPayment->hash($this->network));
+        $response = $this->sdk->submitTransaction($signedPayment('1'));
+        $this->assertTrue($response->isSuccessful());
+        $successful = $response->getHash();
+
+        $transactions = static fn(TransactionsPageResponse $page): array => array_map(
+            static fn(TransactionResponse $transaction) => [$transaction->getHash(), $transaction->isSuccessful()],
+            $page->getTransactions()->toArray(),
+        );
+        $operations = static fn(OperationsPageResponse $page): array => array_map(
+            static fn(OperationResponse $operation) => [$operation->getTransactionHash(), $operation->isTransactionSuccessful()],
+            $page->getOperations()->toArray(),
+        );
+        $lists = [
+            [$this->sdk->transactions(), $transactions],
+            [$this->sdk->operations(), $operations],
+            [$this->sdk->payments(), $operations],
+        ];
+        foreach ($lists as [$request, $entries]) {
+            $request->forAccount($senderId);
+            // The first entry is the funding of the account.
+            $history = static fn() => array_slice($entries($request->execute()), 1);
+            TestUtils::awaitSame([[$successful, true]], $history);
+            $request->includeFailed(true);
+            TestUtils::awaitSame([[$failed, false], [$successful, true]], $history);
+        }
     }
 
     public function testCheckMemoRequirements(): void

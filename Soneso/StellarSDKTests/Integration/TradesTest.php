@@ -9,6 +9,7 @@ namespace Soneso\StellarSDKTests\Integration;
 use PHPUnit\Framework\TestCase;
 use Soneso\StellarSDKTests\TestUtils;
 use Soneso\StellarSDK\Asset;
+use Soneso\StellarSDK\AssetTypeCreditAlphanum;
 use Soneso\StellarSDK\ChangeTrustOperationBuilder;
 use Soneso\StellarSDK\CreateAccountOperationBuilder;
 use Soneso\StellarSDK\Crypto\KeyPair;
@@ -18,6 +19,8 @@ use Soneso\StellarSDK\Network;
 use Soneso\StellarSDK\PaymentOperationBuilder;
 use Soneso\StellarSDK\Responses\Offers\OfferResponse;
 use Soneso\StellarSDK\Responses\OrderBook\OrderBookRowResponse;
+use Soneso\StellarSDK\Responses\TradeAggregations\TradeAggregationResponse;
+use Soneso\StellarSDK\Responses\Trades\TradeResponse;
 use Soneso\StellarSDK\Responses\Transaction\SubmitTransactionResponse;
 use Soneso\StellarSDK\StellarSDK;
 use Soneso\StellarSDK\TransactionBuilder;
@@ -25,6 +28,9 @@ use Soneso\StellarSDK\TransactionBuilder;
 class TradesTest extends TestCase
 {
     use HorizonReads;
+    use HorizonTestAccounts;
+
+    private const AGGREGATION_RESOLUTION_MS = 60000;
 
     private string $testOn = 'testnet'; // 'futurenet'
     private Network $network;
@@ -206,6 +212,85 @@ class TradesTest extends TestCase
 
         $offers = $this->sdk->offers()->forAccount($sellerId)->execute()->getOffers();
         $this->assertTrue($offers->count() == 0);
+    }
+
+    public function testMatchedOffers(): void
+    {
+        $seller = $this->fundedAccount();
+        $sellerId = $seller->getAccountId();
+        $buyer = $this->fundedAccount();
+        $xlm = Asset::native();
+        $sold = Asset::createNonNativeAsset('MATCH', $sellerId);
+
+        $sellOffer = new ManageSellOfferOperationBuilder($sold, $xlm, '70', '2.5');
+        $this->submitOperations($seller, $sellOffer->build());
+        $offerId = $this->sdk->offers()->forAccount($sellerId)->execute()->getOffers()->toArray()[0]->getOfferId();
+        $matchHash = $this->submitOperations(
+            $buyer,
+            (new ChangeTrustOperationBuilder($sold, '40'))->build(),
+            (new ManageBuyOfferOperationBuilder($xlm, $sold, '40', '2.5'))->build(),
+        );
+        $this->assertOrderBookHolds($sold, $xlm, '30.0000000', 5, 2);
+
+        $trade = [
+            'sides' => [[$sellerId, '40.0000000'], [$buyer->getAccountId(), '100.0000000']],
+            'price' => ['5', '2'],
+            'sold by seller' => true,
+        ];
+        $requests = [
+            $this->sdk->trades()->forOffer($offerId),
+            $this->sdk->trades()->forBaseAsset($sold)->forCounterAsset($xlm),
+        ];
+        foreach ($requests as $request) {
+            TestUtils::awaitSame([$trade], static fn() => array_map(
+                static fn(TradeResponse $trade) => self::tradeOf($sold, $trade),
+                $request->execute()->getTrades()->toArray(),
+            ));
+        }
+
+        $closeTime = strtotime($this->sdk->requestTransaction($matchHash)->getCreatedAt()) * 1000;
+        $start = $closeTime - $closeTime % self::AGGREGATION_RESOLUTION_MS;
+        $request = $this->sdk->tradeAggregations()->forBaseAsset($sold)->forCounterAsset($xlm)
+            ->forStartTime((string) $start)
+            ->forEndTime((string) ($start + self::AGGREGATION_RESOLUTION_MS))
+            ->forResolution((string) self::AGGREGATION_RESOLUTION_MS);
+        $price = '2.5000000';
+        $aggregation = ['1', '40.0000000', '100.0000000', $price, $price, $price, $price];
+        TestUtils::awaitSame([$aggregation], static fn() => array_map(
+            static fn(TradeAggregationResponse $record) => [
+                $record->getTradeCount(),
+                $record->getBaseVolume(),
+                $record->getCounterVolume(),
+                $record->getOpenPrice(),
+                $record->getHighPrice(),
+                $record->getLowPrice(),
+                $record->getClosePrice(),
+            ],
+            $request->execute()->getTradeAggregations()->toArray(),
+        ));
+    }
+
+    /**
+     * Reads a trade in the direction of the sold asset, because Horizon can return either asset as the base.
+     *
+     * @param AssetTypeCreditAlphanum $sold Asset that the matched offer sells
+     * @param TradeResponse $trade Trade of this asset against XLM
+     * @return array<string, mixed> Account and amount of both sides with the sold asset first, the price of the
+     * sold asset, and whether the side of the sold asset is the seller
+     */
+    private static function tradeOf(AssetTypeCreditAlphanum $sold, TradeResponse $trade): array
+    {
+        $sides = [
+            [$trade->getBaseAccount(), $trade->getBaseAmount()],
+            [$trade->getCounterAccount(), $trade->getCounterAmount()],
+        ];
+        $price = [$trade->getPrice()->getN(), $trade->getPrice()->getD()];
+        $soldIsBase = $trade->getBaseAssetIssuer() === $sold->getIssuer();
+        return [
+            'sides' => $soldIsBase ? $sides : array_reverse($sides),
+            'price' => $soldIsBase ? $price : array_reverse($price),
+            'sold by seller' => $trade->isBaseIsSeller() === $soldIsBase,
+        ];
     }
 
     /**

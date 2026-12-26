@@ -24,6 +24,7 @@ class TestUtils
 {
     private const POLL_INTERVAL_SECONDS = 3;
     private const TRANSACTION_TIMEOUT_SECONDS = 60;
+    private const READ_TIMEOUT_SECONDS = 60;
 
     /**
      * Builds a wasm module with custom sections after the supplied header and code sections.
@@ -225,6 +226,25 @@ class TestUtils
             // With less time left, the request itself would time out and hide the last status.
         } while ($deadline - microtime(true) > self::POLL_INTERVAL_SECONDS);
         Assert::fail("Transaction $transactionId timed out, last status $response->status");
+    }
+
+    /**
+     * Repeats a read until it returns the expected value, and fails with the last value at the deadline.
+     *
+     * This is for an answer that follows an event with a delay, such as a history list of Horizon or the
+     * customer status of an anchor.
+     *
+     * @param mixed $expected Value to wait for
+     * @param callable(): mixed $read Reads the current value
+     * @return void
+     */
+    public static function awaitSame(mixed $expected, callable $read): void
+    {
+        $deadline = microtime(true) + self::READ_TIMEOUT_SECONDS;
+        while (($actual = $read()) !== $expected && microtime(true) < $deadline) {
+            sleep(self::POLL_INTERVAL_SECONDS);
+        }
+        Assert::assertSame($expected, $actual);
     }
 
     public static function resultDeAndEncodingTest(TestCase $testCase, AbstractTransaction $transaction, SubmitTransactionResponse $response) {
