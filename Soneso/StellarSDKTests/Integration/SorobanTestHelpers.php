@@ -31,19 +31,19 @@ use Soneso\StellarSDKTests\TestUtils;
 /**
  * Deploys contracts and sends Soroban operations on testnet.
  *
- * A test class that calls buildTransaction(), simulate(), signAndSend() or a method built on them
- * provides the properties `SorobanServer $server` and `Network $network`. fundedKeyPair() needs only
- * `$server`.
+ * A test class that calls buildTransaction(), simulateRequest(), signAndSendPrepared() or a method
+ * built on them provides the properties `SorobanServer $server` and `Network $network`.
  */
 trait SorobanTestHelpers
 {
     /**
+     * @param SorobanServer $server RPC that must serve the account
      * @return KeyPair Key pair of a new account that the RPC serves
      */
-    private function fundedKeyPair(): KeyPair
+    private static function fundedKeyPair(SorobanServer $server): KeyPair
     {
         $keyPair = KeyPair::random();
-        TestUtils::fundTestAccountAndAwaitVisibility($keyPair->getAccountId(), rpc: $this->server);
+        TestUtils::fundTestAccountAndAwaitVisibility($keyPair->getAccountId(), rpc: $server);
         return $keyPair;
     }
 
@@ -156,7 +156,17 @@ trait SorobanTestHelpers
      */
     private function simulate(Transaction $transaction): SimulateTransactionResponse
     {
-        $simulation = $this->server->simulateTransaction(new SimulateTransactionRequest($transaction));
+        return $this->simulateRequest(new SimulateTransactionRequest($transaction));
+    }
+
+    /**
+     * @param SimulateTransactionRequest $request Simulation of a transaction with one Soroban operation
+     * @return SimulateTransactionResponse Successful simulation with transaction data and resource fee
+     * @throws GuzzleException On transport failure
+     */
+    private function simulateRequest(SimulateTransactionRequest $request): SimulateTransactionResponse
+    {
+        $simulation = $this->server->simulateTransaction($request);
         $this->assertNull($simulation->error, $simulation->error->message ?? '');
         $this->assertNull($simulation->resultError);
         $this->assertGreaterThan(0, $simulation->latestLedger);
@@ -183,6 +193,21 @@ trait SorobanTestHelpers
         $transaction->setSorobanTransactionData($simulation->transactionData);
         $transaction->setSorobanAuth($simulation->getSorobanAuth());
         $transaction->addResourceFee($simulation->minResourceFee);
+        return $this->signAndSendPrepared($transaction, $source);
+    }
+
+    /**
+     * Sends a transaction that has its Soroban data, resource fee and authorization entries, and waits
+     * until the RPC serves its ledger.
+     *
+     * @param Transaction $transaction Unsigned transaction
+     * @param KeyPair $source Source account of the transaction
+     * @return GetTransactionResponse The successful transaction
+     * @throws GuzzleException On transport failure
+     * @throws RuntimeException When the RPC does not serve the ledger of the transaction in time
+     */
+    private function signAndSendPrepared(Transaction $transaction, KeyPair $source): GetTransactionResponse
+    {
         $transaction->sign($source, $this->network);
         $envelopeXdr = $transaction->toEnvelopeXdrBase64();
         $this->assertSame(

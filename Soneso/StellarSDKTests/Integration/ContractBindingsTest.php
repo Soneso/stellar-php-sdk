@@ -48,7 +48,7 @@ class ContractBindingsTest extends TestCase
     public function setUp(): void
     {
         $this->server = new SorobanServer(self::TESTNET_RPC_URL);
-        $this->source = $this->fundedKeyPair();
+        $this->source = self::fundedKeyPair($this->server);
     }
 
     /**
@@ -76,8 +76,8 @@ class ContractBindingsTest extends TestCase
      */
     public function testAtomicSwap(): void
     {
-        $alice = $this->fundedKeyPair();
-        $bob = $this->fundedKeyPair();
+        $alice = self::fundedKeyPair($this->server);
+        $bob = self::fundedKeyPair($this->server);
         $aliceAddress = Address::fromAccountId($alice->getAccountId());
         $bobAddress = Address::fromAccountId($bob->getAccountId());
 

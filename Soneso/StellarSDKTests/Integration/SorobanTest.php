@@ -74,11 +74,7 @@ class SorobanTest extends TestCase
 
     public static function setUpBeforeClass(): void
     {
-        self::$source = KeyPair::random();
-        TestUtils::fundTestAccountAndAwaitVisibility(
-            self::$source->getAccountId(),
-            rpc: new SorobanServer(self::TESTNET_SERVER_URL),
-        );
+        self::$source = self::fundedKeyPair(new SorobanServer(self::TESTNET_SERVER_URL));
     }
 
     public function setUp(): void

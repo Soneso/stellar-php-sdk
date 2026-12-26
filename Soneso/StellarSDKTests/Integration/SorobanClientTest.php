@@ -54,7 +54,7 @@ class SorobanClientTest extends TestCase
     public function setUp(): void
     {
         $this->server = new SendCountingServer(self::TESTNET_RPC_URL);
-        $this->source = $this->fundedKeyPair();
+        $this->source = self::fundedKeyPair($this->server);
     }
 
     /**
@@ -150,7 +150,7 @@ class SorobanClientTest extends TestCase
         self::awaitRpcLedger($this->server, $this->ledgerOf($response));
 
         // Another account has to sign its authorization entry.
-        $user = $this->fundedKeyPair();
+        $user = self::fundedKeyPair($this->server);
         $args = $this->incrementArgs($client, $user, 4);
         try {
             $client->invokeMethod(name: "increment", args: $args);
@@ -181,9 +181,9 @@ class SorobanClientTest extends TestCase
      */
     public function testAtomicSwap(): void
     {
-        $alice = $this->fundedKeyPair();
+        $alice = self::fundedKeyPair($this->server);
         $aliceId = $alice->getAccountId();
-        $bob = $this->fundedKeyPair();
+        $bob = self::fundedKeyPair($this->server);
         $bobId = $bob->getAccountId();
 
         $swapClient = self::deployContract('soroban_atomic_swap_contract.wasm', $this->source);
