@@ -6,484 +6,412 @@
 
 namespace Soneso\StellarSDKTests\Integration;
 
+use Exception;
 use GuzzleHttp\Exception\GuzzleException;
 use PHPUnit\Framework\TestCase;
 use Soneso\StellarSDK\Crypto\KeyPair;
 use Soneso\StellarSDK\Network;
 use Soneso\StellarSDK\Soroban\Address;
 use Soneso\StellarSDK\Soroban\Contract\ClientOptions;
-use Soneso\StellarSDK\Soroban\Contract\ContractSpec;
 use Soneso\StellarSDK\Soroban\Contract\DeployRequest;
 use Soneso\StellarSDK\Soroban\Contract\InstallRequest;
+use Soneso\StellarSDK\Soroban\Contract\MethodOptions;
 use Soneso\StellarSDK\Soroban\Contract\SorobanClient;
 use Soneso\StellarSDK\Soroban\Exceptions\SorobanSignaturesRequiredException;
+use Soneso\StellarSDK\Soroban\Exceptions\SorobanSimulationException;
 use Soneso\StellarSDK\Soroban\SorobanAuthorizationEntry;
-use Soneso\StellarSDK\Soroban\SorobanServer;
-use Soneso\StellarSDKTests\TestUtils;
+use Soneso\StellarSDK\Transaction;
+use Soneso\StellarSDK\TransactionBuilder;
+use Soneso\StellarSDK\Xdr\XdrContractDataDurability;
+use Soneso\StellarSDK\Xdr\XdrLedgerKey;
 use Soneso\StellarSDK\Xdr\XdrSCVal;
 use Soneso\StellarSDK\Xdr\XdrSCValType;
-use function PHPUnit\Framework\assertEquals;
-use function PHPUnit\Framework\assertNotNull;
+use Soneso\StellarSDKTests\TestUtils;
+use function PHPUnit\Framework\assertCount;
+use function PHPUnit\Framework\assertEqualsCanonicalizing;
+use function PHPUnit\Framework\assertInstanceOf;
+use function PHPUnit\Framework\assertNotEmpty;
+use function PHPUnit\Framework\assertNull;
+use function PHPUnit\Framework\assertSame;
+use function PHPUnit\Framework\assertStringContainsString;
+use function PHPUnit\Framework\assertTrue;
 
-class SorobanClientTest  extends TestCase
+/**
+ * Integration tests for installing, deploying and calling contracts with SorobanClient on testnet.
+ */
+class SorobanClientTest extends TestCase
 {
-    const HELLO_CONTRACT_PATH = './../wasm/soroban_hello_world_contract.wasm';
-    const AUTH_CONTRACT_PATH = './../wasm/soroban_auth_contract.wasm';
-    const SWAP_CONTRACT_PATH = './../wasm/soroban_atomic_swap_contract.wasm';
-    const TOKEN_CONTRACT_PATH = './../wasm/soroban_token_contract.wasm';
-    const TESTNET_RPC_URL = "https://soroban-testnet.stellar.org";
-    const FUTURENET_RPC_URL = "https://rpc-futurenet.stellar.org";
+    use SorobanTestHelpers;
 
-    private string $testOn = 'testnet'; // 'futurenet'
-    private Network $network;
-    private SorobanServer $server;
-    private KeyPair $sourceAccountKeyPair;
+    private const TESTNET_RPC_URL = "https://soroban-testnet.stellar.org";
+
+    /** The hello contract has no state, so the tests that only call it share one instance. */
+    private static ?string $helloContractId = null;
+
+    private SendCountingServer $server;
+    private KeyPair $source;
 
     public function setUp(): void
     {
-        // Turn on error reporting
-        error_reporting(E_ALL);
-        $this->sourceAccountKeyPair = KeyPair::random();
-        if ($this->testOn === 'testnet') {
-            $this->network = Network::testnet();
-        } elseif ($this->testOn === 'futurenet') {
-            $this->network = Network::futurenet();
-        }
-        $rpcUrl = $this->testOn == "testnet" ? self::TESTNET_RPC_URL: self::FUTURENET_RPC_URL;
-        $this->server = new SorobanServer($rpcUrl);
-        TestUtils::fundTestAccountAndAwaitVisibility(
-            $this->sourceAccountKeyPair->getAccountId(),
-            rpc: $this->server,
-            useFuturenet: $this->testOn !== 'testnet',
-        );
+        $this->server = new SendCountingServer(self::TESTNET_RPC_URL);
+        $this->source = $this->fundedKeyPair();
     }
 
-    public function testHelloContract() {
-
-        $helloContractWasmHash = $this->installContract(self::HELLO_CONTRACT_PATH);
-
-        $client = $this->deployContract($helloContractWasmHash);
-
-        $methodNames = $client->getMethodNames();
-        self::assertCount(1, $methodNames);
-        assertEquals("hello", $methodNames[0]);
-
-        $result = $client->invokeMethod(name: "hello", args: [XdrSCVal::forSymbol("John")]);
-        assertNotNull($result->vec);
-        self::assertCount(2, $result->vec);
-        $resultVal = $result->vec[0]->sym . ", " . $result->vec[1]->sym;
-        self::assertEquals("Hello, John", $resultVal);
-
-        // contract spec test
-        $spec = new ContractSpec($client->getSpecEntries());
-        $args = $spec->funcArgsToXdrSCValues(name: "hello",args: ["to" => "Maria"]);
-        self::assertCount(1, $args);
-        $result = $client->invokeMethod(name: "hello", args: $args);
-        assertNotNull($result->vec);
-        self::assertCount(2, $result->vec);
-        $resultVal = $result->vec[0]->sym . ", " . $result->vec[1]->sym;
-        self::assertEquals("Hello, Maria", $resultVal);
-    }
-
-    public function testAuthContract()
+    /**
+     * @throws Exception
+     * @throws GuzzleException
+     */
+    public function testInstallAndDeploy(): void
     {
-        $authContractWasmHash = $this->installContract(self::AUTH_CONTRACT_PATH);
+        // The random section makes this code that the network does not have.
+        $wasm = file_get_contents(__DIR__ . '/../wasm/soroban_hello_world_contract.wasm')
+            . TestUtils::wasmCustomSection('test_run', random_bytes(32));
+        $wasmHash = hash('sha256', $wasm);
+        $installRequest = new InstallRequest(
+            wasmBytes: $wasm,
+            rpcUrl: self::TESTNET_RPC_URL,
+            network: Network::testnet(),
+            sourceAccountKeyPair: $this->source,
+            server: $this->server,
+        );
 
-        $deployedClient = $this->deployContract($authContractWasmHash);
+        assertSame($wasmHash, SorobanClient::install($installRequest));
+        assertSame(1, $this->server->sentTransactions);
+        self::awaitLedgerEntry($this->server, XdrLedgerKey::forContractCode(hex2bin($wasmHash)));
 
-        // just a small test to check if it can load by contract id
-        $rpcUrl = $this->testOn == "testnet" ? self::TESTNET_RPC_URL: self::FUTURENET_RPC_URL;
-        $client = SorobanClient::forClientOptions(new ClientOptions(
-            sourceAccountKeyPair: $this->sourceAccountKeyPair,
-            contractId: $deployedClient->getContractId(),
-            network: $this->network,
-            rpcUrl: $rpcUrl,
+        assertSame($wasmHash, SorobanClient::install($installRequest));
+        assertSame(1, $this->server->sentTransactions);
+
+        $salt = random_bytes(32);
+        $client = SorobanClient::deploy(new DeployRequest(
+            rpcUrl: self::TESTNET_RPC_URL,
+            network: Network::testnet(),
+            sourceAccountKeyPair: $this->source,
+            wasmHash: $wasmHash,
+            salt: $salt,
+            server: $this->server,
         ));
-        assertEquals($deployedClient->getContractId(), $client->getContractId());
-
-        $methodName = "increment";
-
-        $methodNames = $client->getMethodNames();
-        self::assertCount(1, $methodNames);
-        assertEquals($methodName, $methodNames[0]);
-
-        // submitter and invoker use are the same
-        // no need to sign auth
-
-        $invokerAccountId = $this->sourceAccountKeyPair->getAccountId();
-        $spec = new ContractSpec($client->getSpecEntries());
-        $args = $spec->funcArgsToXdrSCValues(name: $methodName, args: ["user" => $invokerAccountId, "value" => 3]);
-        $result = $client->invokeMethod(name: $methodName, args: $args);
-        assertEquals(3, $result->u32);
-
-        // submitter and invoker use are NOT the same
-        // we need to sign the auth entry
-
-        $invokerKeyPair = KeyPair::random();
-        TestUtils::fundTestAccountAndAwaitVisibility(
-            $invokerKeyPair->getAccountId(),
-            rpc: $this->server,
-            useFuturenet: $this->testOn !== 'testnet',
+        $sourceAddress = Address::fromAccountId($this->source->getAccountId());
+        assertSame(
+            Address::deriveContractId($sourceAddress, $salt, Network::testnet()),
+            $client->getContractId(),
         );
+        assertSame(2, $this->server->sentTransactions);
+        self::awaitLedgerEntry($this->server, XdrLedgerKey::forContractData(
+            Address::fromContractId($client->getContractId())->toXdr(),
+            XdrSCVal::forLedgerKeyContractInstance(),
+            XdrContractDataDurability::PERSISTENT(),
+        ));
 
-        $invokerAccountId = $invokerKeyPair->getAccountId();
-        $args = $spec->funcArgsToXdrSCValues(name: $methodName,
-            args: ["user" => $invokerAccountId, "value" => 4]);
-
-        try {
-            $client->invokeMethod(name: $methodName, args: $args);
-            self::fail("should not reach here!");
-        } catch (SorobanSignaturesRequiredException $e) {
-            self::assertStringContainsString('requires signatures from multiple signers', $e->getMessage());
-        }
-
-        $tx = $client->buildInvokeMethodTx(name: $methodName, args: $args);
-        self::assertSame([$invokerAccountId], $tx->needsNonInvokerSigningBy());
-        $tx->signAuthEntries(signerKeyPair: $invokerKeyPair);
-        $response = $tx->signAndSend();
-
-        $result = $response->getResultValue();
-        assertNotNull($result);
-        assertEquals(4, $result->u32);
+        // Comes last because it creates no ledger entry that a following transaction could wait for.
+        assertSame($wasmHash, SorobanClient::install($installRequest, force: true));
+        assertSame(3, $this->server->sentTransactions);
     }
 
-    public function testAtomicSwap()
+    /**
+     * @throws Exception
+     * @throws GuzzleException
+     */
+    public function testInvokeWithContractSpec(): void
     {
-        $swapContractWasmHash = $this->installContract(self::SWAP_CONTRACT_PATH);
+        $client = $this->helloClient();
+        assertSame(["hello"], $client->getMethodNames());
 
-        $tokenContractWasmHash = $this->installContract(self::TOKEN_CONTRACT_PATH);
+        $spec = $client->getContractSpec();
+        assertSame(["hello"], array_column($spec->funcs(), 'name'));
+        $helloFunction = $spec->getFunc("hello");
+        assertSame("hello", $helloFunction?->name);
+        assertSame(["to"], array_column($helloFunction->inputs, 'name'));
 
-        $adminKeyPair = KeyPair::random();
-        $aliceKeyPair = KeyPair::random();
-        $aliceId = $aliceKeyPair->getAccountId();
-        $bobKeyPair = KeyPair::random();
-        $bobId = $bobKeyPair->getAccountId();
+        $greeting = $client->invokeMethod(name: "hello", args: [XdrSCVal::forSymbol("John")]);
+        assertSame(["Hello", "John"], $this->symbolsOf($greeting));
 
-        $useFuturenet = $this->testOn !== 'testnet';
-        TestUtils::fundTestAccountAndAwaitVisibility($adminKeyPair->getAccountId(), rpc: $this->server, useFuturenet: $useFuturenet);
-        TestUtils::fundTestAccountAndAwaitVisibility($aliceId, rpc: $this->server, useFuturenet: $useFuturenet);
-        TestUtils::fundTestAccountAndAwaitVisibility($bobId, rpc: $this->server, useFuturenet: $useFuturenet);
+        $args = $spec->funcArgsToXdrSCValues("hello", ["to" => "Maria"]);
+        assertCount(1, $args);
+        $greeting = $client->invokeMethod(name: "hello", args: $args);
+        assertSame(["Hello", "Maria"], $this->symbolsOf($greeting));
+    }
 
-        $atomicSwapClient = $this->deployContract($swapContractWasmHash);
+    /**
+     * @throws Exception
+     * @throws GuzzleException
+     */
+    public function testAuthContract(): void
+    {
+        $contractId = self::deployContract('soroban_auth_contract.wasm', $this->source)->getContractId();
+        $client = $this->openClient($contractId);
+        assertSame($contractId, $client->getContractId());
+        assertSame(["increment"], $client->getMethodNames());
 
-        $adminAddress = Address::fromAccountId($adminKeyPair->getAccountId())->toXdrSCVal();
-        $tokenName = XdrSCVal::forString("TokenA");
-        $tokenSymbol = XdrSCVal::forString("TokenA");
-        $decimal = XdrSCVal::forU32(8);
+        // The signature of the source account on the transaction covers its own authorization.
+        $args = $this->incrementArgs($client, $this->source, 3);
+        $response = $client->buildInvokeMethodTx(name: "increment", args: $args)->signAndSend();
+        assertSame(3, $response->getResultValue()?->u32);
+        self::awaitRpcLedger($this->server, $this->ledgerOf($response));
 
-        $tokenAClient = $this->deployContract($tokenContractWasmHash, constructorArgs: [$adminAddress, $decimal, $tokenName, $tokenSymbol]);
-        $tokenAContractId = $tokenAClient->getContractId();
+        // Another account has to sign its authorization entry.
+        $user = $this->fundedKeyPair();
+        $args = $this->incrementArgs($client, $user, 4);
+        try {
+            $client->invokeMethod(name: "increment", args: $args);
+            self::fail("The call was accepted without the signature of the user");
+        } catch (SorobanSignaturesRequiredException $e) {
+            assertStringContainsString('requires signatures from multiple signers', $e->getMessage());
+        }
+        assertSame(1, $this->server->sentTransactions);
 
-        $tokenName = XdrSCVal::forString("TokenB");
-        $tokenSymbol = XdrSCVal::forString("TokenB");
-        $tokenBClient = $this->deployContract($tokenContractWasmHash, constructorArgs: [$adminAddress, $decimal, $tokenName, $tokenSymbol]);
-        $tokenBContractId = $tokenBClient->getContractId();
+        $tx = $client->buildInvokeMethodTx(name: "increment", args: $args);
+        assertSame([$user->getAccountId()], $tx->needsNonInvokerSigningBy());
+        $tx->signAuthEntries(signerKeyPair: $user);
+        $response = $tx->signAndSend();
+        assertSame(4, $response->getResultValue()?->u32);
+        self::awaitRpcLedger($this->server, $this->ledgerOf($response));
 
-        $this->mint($tokenAClient, $adminKeyPair, $aliceId, 10000000000000);
-        $this->mint($tokenBClient, $adminKeyPair, $bobId, 10000000000000);
+        // The contract keeps one counter per user and adds each value to it.
+        $args = $this->incrementArgs($client, $this->source, 5);
+        assertSame(8, $client->invokeMethod(name: "increment", args: $args)->u32);
+        assertSame(3, $this->server->sentTransactions);
+    }
 
-        $aliceTokenABalance = $this->readBalance($aliceId, $tokenAClient);
-        $this->assertSame("10000000000000", $aliceTokenABalance);
+    /**
+     * Alice and Bob swap tokens in a transaction that a third account submits.
+     *
+     * @throws Exception
+     * @throws GuzzleException
+     */
+    public function testAtomicSwap(): void
+    {
+        $alice = $this->fundedKeyPair();
+        $aliceId = $alice->getAccountId();
+        $bob = $this->fundedKeyPair();
+        $bobId = $bob->getAccountId();
 
-        $bobTokenBBalance = $this->readBalance($bobId, $tokenBClient);
-        $this->assertSame("10000000000000", $bobTokenBBalance);
+        $swapClient = self::deployContract('soroban_atomic_swap_contract.wasm', $this->source);
+        $tokenA = self::deployToken("TokenA", $this->source);
+        $tokenB = self::deployToken("TokenB", $this->source);
+        foreach ([$swapClient, $tokenA] as $client) {
+            $contractInfo = $this->server->loadContractInfoForContractId($client->getContractId());
+            assertNotEmpty($contractInfo?->specEntries);
+            assertNotEmpty($contractInfo->metaEntries);
+        }
+        $tokenSpec = $tokenA->getContractSpec();
+        assertEqualsCanonicalizing([
+            '__constructor', 'allowance', 'approve', 'balance', 'burn', 'burn_from', 'decimals',
+            'mint', 'name', 'set_admin', 'symbol', 'transfer', 'transfer_from',
+        ], array_column($tokenSpec->funcs(), 'name'));
+        assertSame("mint", $tokenSpec->getFunc("mint")?->name);
 
-        $swapMethodName = "swap";
+        $this->mint($tokenA, $aliceId, "10000000000000");
+        $this->mint($tokenB, $bobId, "10000000000000");
+        assertSame("10000000000000", $this->balance($tokenA, $aliceId));
+        assertSame("10000000000000", $this->balance($tokenB, $bobId));
 
-        $spec = new ContractSpec($atomicSwapClient->getSpecEntries());
-        $args = $spec->funcArgsToXdrSCValues(name: $swapMethodName, args: [
+        $args = $swapClient->getContractSpec()->funcArgsToXdrSCValues("swap", [
             "a" => $aliceId,
             "b" => $bobId,
-            "token_a" => $tokenAContractId,
-            "token_b" => $tokenBContractId,
+            "token_a" => $tokenA->getContractId(),
+            "token_b" => $tokenB->getContractId(),
             "amount_a" => 1000,
             "min_b_for_a" => 4500,
             "amount_b" => 5000,
-            "min_a_for_b" => 950
+            "min_a_for_b" => 950,
         ]);
-
-        $tx = $atomicSwapClient->buildInvokeMethodTx(name: $swapMethodName, args: $args);
-
-        $whoElseNeedsToSign = $tx->needsNonInvokerSigningBy();
-        self::assertCount(2, $whoElseNeedsToSign);
-        self::assertContains($aliceId, $whoElseNeedsToSign);
-        self::assertContains($bobId, $whoElseNeedsToSign);
-
-        $tx->signAuthEntries(signerKeyPair: $aliceKeyPair);
-
-        // test signing via callback
-        $bobPublicKeyKeyPair = KeyPair::fromAccountId($bobId);
-        $tx->signAuthEntries(signerKeyPair: $bobPublicKeyKeyPair, authorizeEntryCallback: function (SorobanAuthorizationEntry $entry, Network $network) use ($bobKeyPair): SorobanAuthorizationEntry  {
-                // You can send it to some other server for signing by encoding it as a base64xdr string
-                $base64Entry = $entry->toBase64Xdr();
-                // send for signing ...
-                // and on the other server you can decode it:
-                $entryToSign = SorobanAuthorizationEntry::fromBase64Xdr($base64Entry);
-                // sign it
-                $entryToSign->sign($bobKeyPair, $network);
-                // encode as a base64xdr string and send it back
-                $signedBase64Entry = $entryToSign->toBase64Xdr();
-                // here you can now decode it and return it
-                return SorobanAuthorizationEntry::fromBase64Xdr($signedBase64Entry);
-            },
-        );
-        $response = $tx->signAndSend();
-        $result = $response->getResultValue();
-        $this->assertEquals(XdrSCValType::SCV_VOID, $result->type->value);
-
-        // The example swap contract transfers the minimum amounts (950 of Token A, 4500 of Token B).
-        $this->assertSame("9999999999050", $this->readBalance($aliceId, $tokenAClient));
-        $this->assertSame("4500", $this->readBalance($aliceId, $tokenBClient));
-        $this->assertSame("950", $this->readBalance($bobId, $tokenAClient));
-        $this->assertSame("9999999995500", $this->readBalance($bobId, $tokenBClient));
-
-        // small spec functions test
-        $spec = new ContractSpec($tokenAClient->getSpecEntries());
-        $functions = $spec->funcs();
-        $this->assertCount(13, $functions);
-        $func = $spec->getFunc("mint");
-        $this->assertEquals("mint", $func->name);
-    }
-
-    /**
-     * @throws GuzzleException
-     */
-    private function installContract(string $path): string {
-        $contractCode = file_get_contents($path, false);
-
-        $rpcUrl = $this->testOn == "testnet" ? self::TESTNET_RPC_URL: self::FUTURENET_RPC_URL;
-        $installRequest = new InstallRequest(
-            wasmBytes: $contractCode,
-            rpcUrl: $rpcUrl,
-            network: $this->network,
-            sourceAccountKeyPair: $this->sourceAccountKeyPair,
-        );
-
-        return SorobanClient::install($installRequest);
-    }
-
-    /**
-     * @param string $wasmHash wasm id
-     * @param array<XdrSCVal>|null $constructorArgs Constructor/Initialization Args for the contract's `__constructor` method.
-     * @return SorobanClient
-     * @throws GuzzleException
-     */
-    private function deployContract(string $wasmHash, ?array $constructorArgs = null): SorobanClient {
-        $rpcUrl = $this->testOn == "testnet" ? self::TESTNET_RPC_URL: self::FUTURENET_RPC_URL;
-        $deployRequest = new DeployRequest(
-            rpcUrl: $rpcUrl,
-            network: $this->network,
-            sourceAccountKeyPair: $this->sourceAccountKeyPair,
-            wasmHash: $wasmHash,
-            constructorArgs: $constructorArgs,
-        );
-        return SorobanClient::deploy($deployRequest);
-    }
-
-    /**
-     * Test hello contract with ContractSpec
-     */
-    public function testHelloContractWithContractSpec() {
-        $helloContractWasmHash = $this->installContract(self::HELLO_CONTRACT_PATH);
-
-        $client = $this->deployContract($helloContractWasmHash);
-
-        $methodNames = $client->getMethodNames();
-        self::assertCount(1, $methodNames);
-        assertEquals("hello", $methodNames[0]);
-
-        $contractSpec = $client->getContractSpec();
-        
-        $functions = $contractSpec->funcs();
-        self::assertSame(["hello"], array_map(static fn($function) => $function->name, $functions));
-        
-        $helloFunc = $contractSpec->getFunc("hello");
-        assertNotNull($helloFunc);
-        assertEquals("hello", $helloFunc->name);
-        self::assertCount(1, $helloFunc->inputs);
-        
-        $args = $contractSpec->funcArgsToXdrSCValues("hello", ["to" => "Maria"]);
-        
-        $result = $client->invokeMethod(name: "hello", args: $args);
-        assertNotNull($result->vec);
-        self::assertCount(2, $result->vec);
-        assertNotNull($result->vec[0]->sym);
-        assertNotNull($result->vec[1]->sym);
-        $resultValue = $result->vec[0]->sym . ", " . $result->vec[1]->sym;
-        assertEquals("Hello, Maria", $resultValue);
-        
-    }
-
-    /**
-     * Test auth contract with ContractSpec
-     */
-    public function testAuthContractWithContractSpec() {
-        $authContractWasmHash = $this->installContract(self::AUTH_CONTRACT_PATH);
-
-        $client = $this->deployContract($authContractWasmHash);
-
-        $methodNames = $client->getMethodNames();
-        self::assertCount(1, $methodNames);
-        assertEquals("increment", $methodNames[0]);
-
-        $contractSpec = $client->getContractSpec();
-        $invokerAddress = Address::fromAccountId($this->sourceAccountKeyPair->getAccountId());
-        $manualArgs = [$invokerAddress->toXdrSCVal(), XdrSCVal::forU32(5)];
-        $manualResult = $client->invokeMethod(name: "increment", args: $manualArgs);
-        assertNotNull($manualResult->u32);
-        assertEquals(5, $manualResult->u32);
-
-        $specArgs = $contractSpec->funcArgsToXdrSCValues("increment", [
-            "user" => $this->sourceAccountKeyPair->getAccountId(),  // String account ID -> automatically converts to Address
-            "value" => 7                                            // int -> automatically converts to u32
-        ]);
-        $specResult = $client->invokeMethod(name: "increment", args: $specArgs);
-        assertNotNull($specResult->u32);
-        assertEquals(12, $specResult->u32); // 5 + 7
-    }
-
-    /**
-     * Test atomic swap with ContractSpec
-     */
-    public function testAtomicSwapWithContractSpec() {
-        $swapContractWasmHash = $this->installContract(self::SWAP_CONTRACT_PATH);
-
-        $tokenContractWasmHash = $this->installContract(self::TOKEN_CONTRACT_PATH);
-
-        $adminKeyPair = KeyPair::random();
-        $aliceKeyPair = KeyPair::random();
-        $aliceId = $aliceKeyPair->getAccountId();
-        $bobKeyPair = KeyPair::random();
-        $bobId = $bobKeyPair->getAccountId();
-
-        $useFuturenet = $this->testOn !== 'testnet';
-        TestUtils::fundTestAccountAndAwaitVisibility($adminKeyPair->getAccountId(), rpc: $this->server, useFuturenet: $useFuturenet);
-        TestUtils::fundTestAccountAndAwaitVisibility($aliceId, rpc: $this->server, useFuturenet: $useFuturenet);
-        TestUtils::fundTestAccountAndAwaitVisibility($bobId, rpc: $this->server, useFuturenet: $useFuturenet);
-
-        $atomicSwapClient = $this->deployContract($swapContractWasmHash);
-
-        $adminAddress = Address::fromAccountId($adminKeyPair->getAccountId())->toXdrSCVal();
-        $tokenName = XdrSCVal::forString("TokenA");
-        $tokenSymbol = XdrSCVal::forString("TokenA");
-        $decimal = XdrSCVal::forU32(8);
-
-        $tokenAClient = $this->deployContract($tokenContractWasmHash, constructorArgs: [$adminAddress, $decimal, $tokenName, $tokenSymbol]);
-        $tokenAContractId = $tokenAClient->getContractId();
-
-        $tokenName = XdrSCVal::forString("TokenB");
-        $tokenSymbol = XdrSCVal::forString("TokenB");
-        $tokenBClient = $this->deployContract($tokenContractWasmHash, constructorArgs: [$adminAddress, $decimal, $tokenName, $tokenSymbol]);
-        $tokenBContractId = $tokenBClient->getContractId();
-
-        // Use ContractSpec for token operations
-
-        $this->mintWithSpec($tokenAClient, $adminKeyPair, $aliceId, "10000000000000");
-        $this->mintWithSpec($tokenBClient, $adminKeyPair, $bobId, "10000000000000");
-
-        $aliceTokenABalance = $this->readBalance($aliceId, $tokenAClient);
-        self::assertSame("10000000000000", $aliceTokenABalance);
-
-        $bobTokenBBalance = $this->readBalance($bobId, $tokenBClient);
-        self::assertSame("10000000000000", $bobTokenBBalance);
-
-        $manualAmountA = XdrSCVal::forI128BigInt(1000);
-        $manualMinBForA = XdrSCVal::forI128BigInt(4500);
-        $manualAmountB = XdrSCVal::forI128BigInt(5000);
-        $manualMinAForB = XdrSCVal::forI128BigInt(950);
-
-        $manualArgs = [
+        $argsBuiltByHand = [
             Address::fromAccountId($aliceId)->toXdrSCVal(),
             Address::fromAccountId($bobId)->toXdrSCVal(),
-            Address::fromContractId($tokenAContractId)->toXdrSCVal(),
-            Address::fromContractId($tokenBContractId)->toXdrSCVal(),
-            $manualAmountA,
-            $manualMinBForA,
-            $manualAmountB,
-            $manualMinAForB
+            Address::fromContractId($tokenA->getContractId())->toXdrSCVal(),
+            Address::fromContractId($tokenB->getContractId())->toXdrSCVal(),
+            XdrSCVal::forI128BigInt(1000),
+            XdrSCVal::forI128BigInt(4500),
+            XdrSCVal::forI128BigInt(5000),
+            XdrSCVal::forI128BigInt(950),
         ];
-
-        $contractSpec = $atomicSwapClient->getContractSpec();
-        $specArgs = $contractSpec->funcArgsToXdrSCValues("swap", [
-            "a" => $aliceId,                    // String -> Address (automatic)
-            "b" => $bobId,                      // String -> Address (automatic)
-            "token_a" => $tokenAContractId,     // String -> Address (automatic)
-            "token_b" => $tokenBContractId,     // String -> Address (automatic)
-            "amount_a" => 1000,                 // int -> i128 (automatic)
-            "min_b_for_a" => 4500,             // int -> i128 (automatic)
-            "amount_b" => 5000,                 // int -> i128 (automatic)
-            "min_a_for_b" => 950                // int -> i128 (automatic)
-        ]);
-        self::assertCount(8, $specArgs);
         $encode = static fn(XdrSCVal $arg): string => $arg->toBase64Xdr();
-        self::assertSame(array_map($encode, $manualArgs), array_map($encode, $specArgs));
+        assertSame(array_map($encode, $argsBuiltByHand), array_map($encode, $args));
 
-        // Build and execute the transaction using ContractSpec args
-        $tx = $atomicSwapClient->buildInvokeMethodTx(name: "swap", args: $specArgs);
+        $tx = $swapClient->buildInvokeMethodTx(name: "swap", args: $args);
+        assertCount(2, $tx->getSimulationData()->auth);
+        assertEqualsCanonicalizing([$aliceId, $bobId], $tx->needsNonInvokerSigningBy());
 
-        $whoElseNeedsToSign = $tx->needsNonInvokerSigningBy();
-        self::assertCount(2, $whoElseNeedsToSign);
-        self::assertContains($aliceId, $whoElseNeedsToSign);
-        self::assertContains($bobId, $whoElseNeedsToSign);
+        $tx->signAuthEntries(signerKeyPair: $alice);
+        // Bob signs elsewhere: the entry travels to the signer and back as base64 XDR.
+        $tx->signAuthEntries(
+            signerKeyPair: KeyPair::fromAccountId($bobId),
+            authorizeEntryCallback: static function (SorobanAuthorizationEntry $entry, Network $network) use ($bob): SorobanAuthorizationEntry {
+                $receivedEntry = SorobanAuthorizationEntry::fromBase64Xdr($entry->toBase64Xdr());
+                $receivedEntry->sign($bob, $network);
+                return SorobanAuthorizationEntry::fromBase64Xdr($receivedEntry->toBase64Xdr());
+            },
+        );
 
-        $tx->signAuthEntries(signerKeyPair: $aliceKeyPair);
+        $tx->sign();
+        $envelope = $tx->signed->toEnvelopeXdrBase64();
+        assertSame($envelope, Transaction::fromEnvelopeBase64XdrString($envelope)->toEnvelopeXdrBase64());
 
-        $tx->signAuthEntries(signerKeyPair: $bobKeyPair);
-
-        $response = $tx->signAndSend();
-        $result = $response->getResultValue();
-        assertNotNull($result);
-        assertEquals(XdrSCValType::SCV_VOID, $result->type->value);
+        $response = $tx->send();
+        assertSame(XdrSCValType::SCV_VOID, $response->getResultValue()?->type->value);
+        self::awaitRpcLedger($this->server, $this->ledgerOf($response));
 
         // The example swap contract transfers the minimum amounts (950 of Token A, 4500 of Token B).
-        self::assertSame("9999999999050", $this->readBalance($aliceId, $tokenAClient));
-        self::assertSame("4500", $this->readBalance($aliceId, $tokenBClient));
-        self::assertSame("950", $this->readBalance($bobId, $tokenAClient));
-        self::assertSame("9999999995500", $this->readBalance($bobId, $tokenBClient));
-    }
-
-    private function mintWithSpec(SorobanClient $tokenClient, KeyPair $adminKp, string $toAccountId, string $amount): void {
-        $args = $tokenClient->getContractSpec()->funcArgsToXdrSCValues("mint", [
-            "to" => $toAccountId,
-            "amount" => $amount,
-        ]);
-
-        $tx = $tokenClient->buildInvokeMethodTx(name: "mint", args: $args);
-        $tx->signAuthEntries(signerKeyPair: $adminKp);
-        $tx->signAndSend();
+        assertSame("9999999999050", $this->balance($tokenA, $aliceId));
+        assertSame("4500", $this->balance($tokenB, $aliceId));
+        assertSame("950", $this->balance($tokenA, $bobId));
+        assertSame("9999999995500", $this->balance($tokenB, $bobId));
     }
 
     /**
+     * @throws Exception
      * @throws GuzzleException
      */
-    private function mint(SorobanClient $tokenClient, Keypair $adminKp, String $toAccountId, int $amount) : void
+    public function testBuildWithoutSimulation(): void
     {
-        sleep(5);
+        $client = self::deployContract('soroban_auth_contract.wasm', $this->source);
+        $fee = 2500;
+        $value = 6;
 
-        $methodName = "mint";
+        $tx = $client->buildInvokeMethodTx(
+            name: "increment",
+            args: $this->incrementArgs($client, $this->source, $value),
+            methodOptions: new MethodOptions(fee: $fee, simulate: false),
+        );
+        assertInstanceOf(TransactionBuilder::class, $tx->raw);
+        assertNull($tx->tx);
+        assertNull($tx->simulationResponse);
 
-        $spec = new ContractSpec($tokenClient->getSpecEntries());
-        $args = $spec->funcArgsToXdrSCValues(name: $methodName, args: [
-            "to" => $toAccountId,
-            "amount" => $amount
-        ]);
+        $tx->simulate();
+        $tx->sign();
+        $response = $tx->send();
 
-        $tx = $tokenClient->buildInvokeMethodTx(name: $methodName, args: $args);
-        $tx->signAuthEntries(signerKeyPair: $adminKp);
-        $tx->signAndSend();
+        assertSame($value, $response->getResultValue()?->u32);
+        assertSame(
+            $fee + $tx->simulationResponse->minResourceFee,
+            $response->getXdrTransactionEnvelope()?->v1->tx->fee,
+        );
     }
 
-    private function readBalance(string $forAccountId, SorobanClient $tokenClient): string
+    /**
+     * @throws Exception
+     * @throws GuzzleException
+     */
+    public function testForceSendReadCall(): void
     {
-        // The simulation can reach a server that has not ingested the preceding transaction yet.
-        sleep(5);
+        $client = $this->helloClient();
+        $args = $client->getContractSpec()->funcArgsToXdrSCValues("hello", ["to" => "Maria"]);
 
-        $args = $tokenClient->getContractSpec()->funcArgsToXdrSCValues(name: "balance", args: [
-            "id" => $forAccountId,
+        $tx = $client->buildInvokeMethodTx(name: "hello", args: $args);
+        assertTrue($tx->isReadCall());
+        $refusal = null;
+        try {
+            $tx->sign();
+        } catch (Exception $e) {
+            $refusal = $e->getMessage();
+        }
+        assertSame(
+            "This is a read call. It requires no signature or sending. Use `force: true` to sign and send anyway.",
+            $refusal,
+        );
+
+        assertSame(["Hello", "Maria"], $this->symbolsOf($client->invokeMethod(name: "hello", args: $args)));
+        assertSame(0, $this->server->sentTransactions);
+
+        assertSame(["Hello", "Maria"], $this->symbolsOf($client->invokeMethod(name: "hello", args: $args, force: true)));
+        assertSame(1, $this->server->sentTransactions);
+    }
+
+    /**
+     * @throws Exception
+     * @throws GuzzleException
+     */
+    public function testSimulationFailure(): void
+    {
+        $client = $this->openClient(
+            self::deployContract('soroban_bindings_spec_test_contract.wasm', $this->source)->getContractId());
+        $spec = $client->getContractSpec();
+        $numberMustBeOdd = 1;
+
+        try {
+            $client->invokeMethod(
+                name: "u32_fail_on_even",
+                args: $spec->funcArgsToXdrSCValues("u32_fail_on_even", ["u32_" => 2]),
+            );
+            self::fail("The contract accepted an even number");
+        } catch (SorobanSimulationException $e) {
+            assertSame($numberMustBeOdd, $e->getReportedContractError()?->getCode());
+        }
+        assertSame(0, $this->server->sentTransactions);
+
+        $result = $client->invokeMethod(
+            name: "u32_fail_on_even",
+            args: $spec->funcArgsToXdrSCValues("u32_fail_on_even", ["u32_" => 3]),
+        );
+        assertSame(3, $result->u32);
+    }
+
+    /**
+     * Opens a deployed contract with a client that sends through the counting server.
+     *
+     * @throws Exception
+     * @throws GuzzleException
+     */
+    private function openClient(string $contractId): SorobanClient
+    {
+        return SorobanClient::forClientOptions(new ClientOptions(
+            sourceAccountKeyPair: $this->source,
+            contractId: $contractId,
+            network: Network::testnet(),
+            rpcUrl: self::TESTNET_RPC_URL,
+            server: $this->server,
+        ));
+    }
+
+    /**
+     * @throws Exception
+     * @throws GuzzleException
+     */
+    private function helloClient(): SorobanClient
+    {
+        self::$helloContractId ??= self::deployContract('soroban_hello_world_contract.wasm', $this->source)->getContractId();
+        return $this->openClient(self::$helloContractId);
+    }
+
+    /**
+     * @return array<string> Symbols of a vector value in order
+     */
+    private function symbolsOf(XdrSCVal $value): array
+    {
+        return array_column($value->vec, 'sym');
+    }
+
+    /**
+     * @return array<XdrSCVal> Arguments that add $value to the counter of $user in the auth contract
+     * @throws Exception
+     */
+    private function incrementArgs(SorobanClient $client, KeyPair $user, int $value): array
+    {
+        return $client->getContractSpec()->funcArgsToXdrSCValues("increment", [
+            "user" => $user->getAccountId(),
+            "value" => $value,
         ]);
+    }
 
-        $resultVal = $tokenClient->invokeMethod(name: "balance", args: $args);
-        assertNotNull($resultVal->i128);
-        return gmp_strval($resultVal->toBigInt());
+    /**
+     * @throws Exception
+     * @throws GuzzleException
+     */
+    private function mint(SorobanClient $token, string $accountId, string $amount): void
+    {
+        $args = $token->getContractSpec()->funcArgsToXdrSCValues("mint", ["to" => $accountId, "amount" => $amount]);
+        $response = $token->buildInvokeMethodTx(name: "mint", args: $args)->signAndSend();
+        self::awaitRpcLedger($this->server, $this->ledgerOf($response));
+    }
+
+    /**
+     * @throws Exception
+     * @throws GuzzleException
+     */
+    private function balance(SorobanClient $token, string $accountId): string
+    {
+        $args = $token->getContractSpec()->funcArgsToXdrSCValues("balance", ["id" => $accountId]);
+        return gmp_strval($token->invokeMethod(name: "balance", args: $args)->toBigInt());
     }
 }

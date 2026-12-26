@@ -14,9 +14,7 @@ use Soneso\StellarSDK\Network;
 use Soneso\StellarSDK\Soroban\Address;
 use Soneso\StellarSDK\Soroban\Contract\ClientOptions;
 use Soneso\StellarSDK\Soroban\SorobanServer;
-use Soneso\StellarSDK\Xdr\XdrSCVal;
 use Soneso\StellarSDK\Xdr\XdrSCValType;
-use Soneso\StellarSDKTests\TestUtils;
 use Soneso\StellarSDKTests\bindings\AtomicSwapContract;
 use Soneso\StellarSDKTests\bindings\AuthContract;
 use Soneso\StellarSDKTests\bindings\BindingsSpecTestContract;
@@ -85,8 +83,10 @@ class ContractBindingsTest extends TestCase
 
         $swapContract = AtomicSwapContract::forClientOptions($this->clientOptions(
             self::deployContract('soroban_atomic_swap_contract.wasm', $this->source)->getContractId()));
-        $tokenA = $this->deployToken("TokenA");
-        $tokenB = $this->deployToken("TokenB");
+        $tokenA = TokenContract::forClientOptions($this->clientOptions(
+            self::deployToken("TokenA", $this->source)->getContractId()));
+        $tokenB = TokenContract::forClientOptions($this->clientOptions(
+            self::deployToken("TokenB", $this->source)->getContractId()));
 
         $mintResponse = $tokenA->buildMintTx(to: $aliceAddress, amount: "10000000000000")->signAndSend();
         self::awaitRpcLedger($this->server, $this->ledgerOf($mintResponse));
@@ -316,13 +316,6 @@ class ContractBindingsTest extends TestCase
         assertNull($maybeNoneResult->maybe);
     }
 
-    private function fundedKeyPair(): KeyPair
-    {
-        $keyPair = KeyPair::random();
-        TestUtils::fundTestAccountAndAwaitVisibility($keyPair->getAccountId(), rpc: $this->server);
-        return $keyPair;
-    }
-
     private function clientOptions(string $contractId): ClientOptions
     {
         return new ClientOptions(
@@ -331,25 +324,5 @@ class ContractBindingsTest extends TestCase
             network: Network::testnet(),
             rpcUrl: self::TESTNET_RPC_URL,
         );
-    }
-
-    /**
-     * Deploys a token contract with the source account as admin.
-     *
-     * @param string $name Name and symbol of the token
-     * @return TokenContract Generated client of the token
-     * @throws Exception
-     * @throws GuzzleException
-     */
-    private function deployToken(string $name): TokenContract
-    {
-        $decimals = 8;
-        $client = self::deployContract('soroban_token_contract.wasm', $this->source, [
-            Address::fromAccountId($this->source->getAccountId())->toXdrSCVal(),
-            XdrSCVal::forU32($decimals),
-            XdrSCVal::forString($name),
-            XdrSCVal::forString($name),
-        ]);
-        return TokenContract::forClientOptions($this->clientOptions($client->getContractId()));
     }
 }

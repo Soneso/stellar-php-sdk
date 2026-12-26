@@ -32,10 +32,21 @@ use Soneso\StellarSDKTests\TestUtils;
  * Deploys contracts and sends Soroban operations on testnet.
  *
  * A test class that calls buildTransaction(), simulate(), signAndSend() or a method built on them
- * provides the properties `SorobanServer $server` and `Network $network`.
+ * provides the properties `SorobanServer $server` and `Network $network`. fundedKeyPair() needs only
+ * `$server`.
  */
 trait SorobanTestHelpers
 {
+    /**
+     * @return KeyPair Key pair of a new account that the RPC serves
+     */
+    private function fundedKeyPair(): KeyPair
+    {
+        $keyPair = KeyPair::random();
+        TestUtils::fundTestAccountAndAwaitVisibility($keyPair->getAccountId(), rpc: $this->server);
+        return $keyPair;
+    }
+
     /**
      * Installs a test contract on testnet, deploys an instance of it and waits until the RPC serves it.
      *
@@ -75,6 +86,26 @@ trait SorobanTestHelpers
             XdrContractDataDurability::PERSISTENT(),
         ));
         return $client;
+    }
+
+    /**
+     * Deploys a token contract with 8 decimals.
+     *
+     * @param string $name Name and symbol of the token
+     * @param KeyPair $admin Funded account that deploys the token and may mint it
+     * @return SorobanClient Client of the token with $admin as source account
+     * @throws Exception When the installation or the deployment fails
+     * @throws GuzzleException On transport failure
+     */
+    private static function deployToken(string $name, KeyPair $admin): SorobanClient
+    {
+        $decimals = 8;
+        return self::deployContract('soroban_token_contract.wasm', $admin, [
+            Address::fromAccountId($admin->getAccountId())->toXdrSCVal(),
+            XdrSCVal::forU32($decimals),
+            XdrSCVal::forString($name),
+            XdrSCVal::forString($name),
+        ]);
     }
 
     /**
