@@ -13,6 +13,7 @@ use Soneso\StellarSDK\AbstractOperation;
 use Soneso\StellarSDK\Crypto\KeyPair;
 use Soneso\StellarSDK\Network;
 use Soneso\StellarSDK\Soroban\Address;
+use Soneso\StellarSDK\Soroban\Contract\ClientOptions;
 use Soneso\StellarSDK\Soroban\Contract\DeployRequest;
 use Soneso\StellarSDK\Soroban\Contract\InstallRequest;
 use Soneso\StellarSDK\Soroban\Contract\SorobanClient;
@@ -36,6 +37,8 @@ use Soneso\StellarSDKTests\TestUtils;
  */
 trait SorobanTestHelpers
 {
+    private static string $testnetRpcUrl = 'https://soroban-testnet.stellar.org';
+
     /**
      * @param SorobanServer $server RPC that must serve the account
      * @return KeyPair Key pair of a new account that the RPC serves
@@ -61,20 +64,19 @@ trait SorobanTestHelpers
     {
         $wasmPath = __DIR__ . '/../wasm/' . $wasmFile;
         self::assertFileExists($wasmPath);
-        $rpcUrl = 'https://soroban-testnet.stellar.org';
         $network = Network::testnet();
-        $server = new SorobanServer($rpcUrl);
+        $server = new SorobanServer(self::$testnetRpcUrl);
 
         $wasmHash = SorobanClient::install(new InstallRequest(
             wasmBytes: file_get_contents($wasmPath),
-            rpcUrl: $rpcUrl,
+            rpcUrl: self::$testnetRpcUrl,
             network: $network,
             sourceAccountKeyPair: $source,
         ));
         self::awaitLedgerEntry($server, XdrLedgerKey::forContractCode(hex2bin($wasmHash)));
 
         $client = SorobanClient::deploy(new DeployRequest(
-            rpcUrl: $rpcUrl,
+            rpcUrl: self::$testnetRpcUrl,
             network: $network,
             sourceAccountKeyPair: $source,
             wasmHash: $wasmHash,
@@ -106,6 +108,56 @@ trait SorobanTestHelpers
             XdrSCVal::forString($name),
             XdrSCVal::forString($name),
         ]);
+    }
+
+    /**
+     * Opens a deployed contract with a client that uses the given RPC server.
+     *
+     * @param string $contractId Contract on testnet
+     * @param KeyPair $source Funded account that signs and pays for the transactions of the client
+     * @param SorobanServer $server RPC server for every request of the client
+     * @return SorobanClient Client of the contract
+     * @throws Exception When the contract cannot be loaded
+     * @throws GuzzleException On transport failure
+     */
+    private static function openClient(string $contractId, KeyPair $source, SorobanServer $server): SorobanClient
+    {
+        return SorobanClient::forClientOptions(new ClientOptions(
+            sourceAccountKeyPair: $source,
+            contractId: $contractId,
+            network: Network::testnet(),
+            rpcUrl: self::$testnetRpcUrl,
+            server: $server,
+        ));
+    }
+
+    /**
+     * Mints tokens and waits until the RPC serves the new balance.
+     *
+     * @param SorobanServer $server RPC that must serve the new balance
+     * @param SorobanClient $token Client of a token with its admin as source account
+     * @param string $holderId Account (G...) or contract (C...) that receives the tokens
+     * @param string $amount Amount in the smallest unit of the token
+     * @throws Exception When the transaction cannot be built, signed or sent
+     * @throws GuzzleException On transport failure
+     */
+    private static function mint(SorobanServer $server, SorobanClient $token, string $holderId, string $amount): void
+    {
+        $args = $token->getContractSpec()->funcArgsToXdrSCValues("mint", ["to" => $holderId, "amount" => $amount]);
+        self::awaitSuccess($server, $token->buildInvokeMethodTx(name: "mint", args: $args)->signAndSend());
+    }
+
+    /**
+     * @param SorobanClient $token Client of the token
+     * @param string $holderId Account (G...) or contract (C...) that holds the tokens
+     * @return string Balance in the smallest unit of the token
+     * @throws Exception When the simulation of the call fails
+     * @throws GuzzleException On transport failure
+     */
+    private static function tokenBalance(SorobanClient $token, string $holderId): string
+    {
+        $args = $token->getContractSpec()->funcArgsToXdrSCValues("balance", ["id" => $holderId]);
+        return gmp_strval($token->invokeMethod(name: "balance", args: $args)->toBigInt());
     }
 
     /**
@@ -197,8 +249,8 @@ trait SorobanTestHelpers
     }
 
     /**
-     * Sends a transaction that has its Soroban data, resource fee and authorization entries, and waits
-     * until the RPC serves its ledger.
+     * Sends a transaction that lacks only the signature of its source account, and waits until the RPC
+     * serves its ledger.
      *
      * @param Transaction $transaction Unsigned transaction
      * @param KeyPair $source Source account of the transaction
@@ -227,15 +279,29 @@ trait SorobanTestHelpers
         $response = TestUtils::waitForSuccessfulTransaction($this->server, $sendResponse->hash);
         $this->assertSame($sendResponse->hash, $response->txHash);
         $this->assertSame($envelopeXdr, $response->envelopeXdr);
-        self::awaitRpcLedger($this->server, $this->ledgerOf($response));
+        self::awaitRpcLedger($this->server, self::ledgerOf($response));
         return $response;
     }
 
-    private function ledgerOf(GetTransactionResponse $response): int
+    private static function ledgerOf(GetTransactionResponse $response): int
     {
         $ledger = $response->getLedger();
-        $this->assertNotNull($ledger);
+        self::assertNotNull($ledger);
         return $ledger;
+    }
+
+    /**
+     * Checks that a transaction succeeded and waits until the RPC serves its ledger. This is for the
+     * contract client, which returns the response of a failed transaction as well.
+     */
+    private static function awaitSuccess(SorobanServer $server, GetTransactionResponse $response): void
+    {
+        self::assertSame(
+            GetTransactionResponse::STATUS_SUCCESS,
+            $response->status,
+            "Result XDR: {$response->resultXdr}",
+        );
+        self::awaitRpcLedger($server, self::ledgerOf($response));
     }
 
     /**

@@ -6,579 +6,277 @@
 
 namespace Soneso\StellarSDKTests\Integration;
 
+use Exception;
+use GuzzleHttp\Exception\GuzzleException;
 use PHPUnit\Framework\TestCase;
-use Soneso\StellarSDK\CreateContractWithConstructorHostFunction;
-use Soneso\StellarSDK\ExtendFootprintTTLOperationBuilder;
-use Soneso\StellarSDK\CreateContractHostFunction;
 use Soneso\StellarSDK\Crypto\KeyPair;
-use Soneso\StellarSDK\InvokeContractHostFunction;
-use Soneso\StellarSDK\InvokeHostFunctionOperationBuilder;
 use Soneso\StellarSDK\Network;
-use Soneso\StellarSDK\RestoreFootprintOperationBuilder;
-use Soneso\StellarSDK\Soroban\Address;
-use Soneso\StellarSDK\Soroban\Requests\SimulateTransactionRequest;
-use Soneso\StellarSDK\Soroban\SorobanAuthorizationEntry;
+use Soneso\StellarSDK\SetOptionsOperationBuilder;
+use Soneso\StellarSDK\Signer;
+use Soneso\StellarSDK\Soroban\AccountEd25519Signature;
+use Soneso\StellarSDK\Soroban\Contract\AssembledTransaction;
+use Soneso\StellarSDK\Soroban\Contract\SorobanClient;
+use Soneso\StellarSDK\Soroban\Exceptions\SorobanSimulationException;
 use Soneso\StellarSDK\Soroban\Responses\ContractErrorProvenance;
-use Soneso\StellarSDK\Soroban\Responses\SendTransactionResponse;
+use Soneso\StellarSDK\Soroban\SorobanAuthorizationEntry;
 use Soneso\StellarSDK\Soroban\SorobanServer;
-use Soneso\StellarSDK\Transaction;
-use Soneso\StellarSDK\TransactionBuilder;
-use Soneso\StellarSDK\UploadContractWasmHostFunction;
-use Soneso\StellarSDKTests\TestUtils;
-use Soneso\StellarSDK\Xdr\XdrInt128Parts;
-use Soneso\StellarSDK\Xdr\XdrLedgerEntryType;
-use Soneso\StellarSDK\Xdr\XdrLedgerFootprint;
-use Soneso\StellarSDK\Xdr\XdrLedgerKey;
-use Soneso\StellarSDK\Xdr\XdrLedgerKeyContractCode;
 use Soneso\StellarSDK\Xdr\XdrSCVal;
-use Soneso\StellarSDK\Xdr\XdrSorobanResources;
-use Soneso\StellarSDK\Xdr\XdrSorobanTransactionData;
-use Soneso\StellarSDK\Xdr\XdrSorobanTransactionDataExt;
-use function PHPUnit\Framework\assertNotNull;
 
+/**
+ * Sends tokens from a smart wallet, and from an account with two signers, with the contract client on
+ * testnet. The source account of every transfer is a third party that owns none of the tokens.
+ *
+ * Alice and Bob own the wallet. One of them alone can transfer up to the limit, both together any amount.
+ *
+ * @see https://github.com/Soneso/as-soroban-examples/tree/main/custom_account
+ */
 class SorobanCustomAccountTest extends TestCase
 {
+    use SorobanTestHelpers;
 
-    const CUSTOM_ACCOUNT_CONTRACT_PATH = './../wasm/soroban_custom_account.wasm';
-    const TOKEN_CONTRACT_PATH = './../wasm/soroban_token_contract.wasm';
+    private const MINTED_AMOUNT = "10000000000000";
+    private const SINGLE_SIGNER_LIMIT = 100;
+    private const AMOUNT_ABOVE_LIMIT = self::SINGLE_SIGNER_LIMIT + 1;
 
-    const TESTNET_SERVER_URL = "https://soroban-testnet.stellar.org";
-    const FUTURENET_SERVER_URL = "https://rpc-futurenet.stellar.org";
+    private static KeyPair $source;
+    private static KeyPair $alice;
+    private static KeyPair $bob;
+    private static string $walletId;
+    private static string $tokenId;
 
-    private string $testOn = 'testnet'; // 'futurenet'
     private Network $network;
-    private SorobanServer $server;
+    private SendCountingServer $server;
+    private SorobanClient $token;
 
+    /**
+     * @throws Exception
+     * @throws GuzzleException
+     */
+    public static function setUpBeforeClass(): void
+    {
+        $server = new SorobanServer(self::$testnetRpcUrl);
+        self::$source = self::fundedKeyPair($server);
+        self::$alice = KeyPair::random();
+        self::$bob = KeyPair::random();
+
+        $wallet = self::deployContract('soroban_custom_account.wasm', self::$source);
+        self::$walletId = $wallet->getContractId();
+        $contractInfo = $server->loadContractInfoForContractId(self::$walletId);
+        self::assertNotEmpty($contractInfo?->specEntries);
+        self::assertNotEmpty($contractInfo->metaEntries);
+
+        $token = self::deployToken("TokenA", self::$source);
+        self::$tokenId = $token->getContractId();
+        self::mint($server, $token, self::$walletId, self::MINTED_AMOUNT);
+        self::assertSame(self::MINTED_AMOUNT, self::tokenBalance($token, self::$walletId));
+
+        $walletSpec = $wallet->getContractSpec();
+        $args = $walletSpec->funcArgsToXdrSCValues("init", [
+            "owners" => [self::$bob->getPublicKey(), self::$alice->getPublicKey()],
+        ]);
+        self::awaitSuccess($server, $wallet->buildInvokeMethodTx(name: "init", args: $args)->signAndSend());
+
+        $args = $walletSpec->funcArgsToXdrSCValues("add_limit", [
+            "token" => self::$tokenId,
+            "limit" => self::SINGLE_SIGNER_LIMIT,
+        ]);
+        $tx = $wallet->buildInvokeMethodTx(name: "add_limit", args: $args);
+        $tx->signAuthEntriesFor(self::$walletId, self::$alice);
+        $tx->signAuthEntriesFor(self::$walletId, self::$bob);
+        self::awaitSuccess($server, $tx->signAndSend());
+    }
+
+    /**
+     * @throws Exception
+     * @throws GuzzleException
+     */
     public function setUp(): void
     {
-        // Turn on error reporting
-        error_reporting(E_ALL);
-        if ($this->testOn === 'testnet') {
-            $this->network = Network::testnet();
-            $this->server = new SorobanServer(self::TESTNET_SERVER_URL);
-        } elseif ($this->testOn === 'futurenet') {
-            $this->network = Network::futurenet();
-            $this->server = new SorobanServer(self::FUTURENET_SERVER_URL);
-        }
+        $this->network = Network::testnet();
+        $this->server = new SendCountingServer(self::$testnetRpcUrl);
+        $this->token = self::openClient(self::$tokenId, self::$source, $this->server);
     }
 
-    public function testCustomAccount() {
-        // https://github.com/Soneso/as-soroban-examples/tree/main/custom_account
-        // https://soroban.stellar.org/docs/advanced-tutorials/custom-account
-        // https://soroban.stellar.org/docs/fundamentals-and-concepts/authorization
+    /**
+     * @throws Exception
+     * @throws GuzzleException
+     */
+    public function testTransferWithOneAndTwoSigners(): void
+    {
+        $recipientId = KeyPair::random()->getAccountId();
+        [$walletBalance, $recipientBalance] = $this->balances(self::$walletId, $recipientId);
 
-        $adminKeyPair =  KeyPair::random();
-        $adminId = $adminKeyPair->getAccountId();
+        $amount = 10;
+        $tx = $this->buildTransfer($this->token, self::$walletId, $recipientId, $amount);
+        $tx->signAuthEntriesFor(self::$walletId, self::$alice);
+        self::awaitSuccess($this->server, $tx->signAndSend());
+        $this->assertSame(1, $this->server->sentTransactions);
+        $walletBalance -= $amount;
+        $recipientBalance += $amount;
+        $this->assertSame([$walletBalance, $recipientBalance], $this->balances(self::$walletId, $recipientId));
 
-        $aliceKeyPair = KeyPair::random();
-        $aliceId = $aliceKeyPair->getAccountId();
-
-        $bobKeyPair = KeyPair::random();
-        $bobId = $bobKeyPair->getAccountId();
-
-        TestUtils::fundTestAccountAndAwaitVisibility(
-            $adminId,
-            rpc: $this->server,
-            useFuturenet: $this->testOn !== 'testnet',
+        $tx = $this->buildTransfer($this->token, self::$walletId, $recipientId, self::AMOUNT_ABOVE_LIMIT);
+        $tx->signAuthEntriesFor(self::$walletId, self::$alice);
+        try {
+            $tx->signAndSend();
+            self::fail("The wallet accepted one signature for an amount above the limit");
+        } catch (SorobanSimulationException $e) {
+            $notEnoughSigners = 3;
+            $contractError = $e->getReportedContractError();
+            $this->assertSame($notEnoughSigners, $contractError?->getCode());
+            $this->assertSame(ContractErrorProvenance::DIAGNOSTIC_EVENTS, $contractError->getProvenance());
+            $this->assertSame(self::$walletId, $contractError->getContractId());
+        }
+        $this->assertNull($tx->simulationResponse->error);
+        $this->assertStringStartsWith(
+            'HostError: Error(Auth, InvalidAction)',
+            $tx->simulationResponse->resultError,
         );
-        TestUtils::fundTestAccountAndAwaitVisibility(
-            $aliceId,
-            rpc: $this->server,
-            useFuturenet: $this->testOn !== 'testnet',
+        $this->assertSame(1, $this->server->sentTransactions);
+        $this->assertSame([$walletBalance, $recipientBalance], $this->balances(self::$walletId, $recipientId));
+
+        $tx->signAuthEntriesFor(self::$walletId, self::$bob);
+        self::awaitSuccess($this->server, $tx->signAndSend());
+        $this->assertSame(2, $this->server->sentTransactions);
+        $walletBalance -= self::AMOUNT_ABOVE_LIMIT;
+        $recipientBalance += self::AMOUNT_ABOVE_LIMIT;
+        $this->assertSame([$walletBalance, $recipientBalance], $this->balances(self::$walletId, $recipientId));
+    }
+
+    /**
+     * The network refuses the signatures of an account unless they are sorted by raw public key. The
+     * wallet contract accepts any order.
+     *
+     * @throws Exception
+     * @throws GuzzleException
+     */
+    public function testTransferFromAccountWithTwoSigners(): void
+    {
+        $account = self::fundedKeyPair($this->server);
+        $accountId = $account->getAccountId();
+        $secondSigner = KeyPair::random();
+        $signerWeight = 1;
+        $setOptions = (new SetOptionsOperationBuilder())
+            ->setMasterKeyWeight($signerWeight)
+            ->setSigner(Signer::ed25519PublicKey($secondSigner), $signerWeight)
+            ->setMediumThreshold(2 * $signerWeight)
+            ->build();
+        $this->signAndSendPrepared($this->buildTransaction($setOptions, $account), $account);
+        self::mint($this->server, $this->token, $accountId, self::MINTED_AMOUNT);
+
+        $recipientId = KeyPair::random()->getAccountId();
+        [$accountBalance, $recipientBalance] = $this->balances($accountId, $recipientId);
+
+        $amount = 10;
+        $tx = $this->buildTransfer($this->token, $accountId, $recipientId, $amount);
+        $signers = [$account, $secondSigner];
+        usort($signers, static fn(KeyPair $a, KeyPair $b): int => strcmp($b->getPublicKey(), $a->getPublicKey()));
+        foreach ($signers as $signer) {
+            $tx->signAuthEntriesFor($accountId, $signer);
+        }
+        self::awaitSuccess($this->server, $tx->signAndSend());
+        $this->assertSame(
+            [$accountBalance - $amount, $recipientBalance + $amount],
+            $this->balances($accountId, $recipientId),
         );
-        TestUtils::fundTestAccountAndAwaitVisibility(
-            $bobId,
-            rpc: $this->server,
-            useFuturenet: $this->testOn !== 'testnet',
+    }
+
+    /**
+     * @throws Exception
+     * @throws GuzzleException
+     */
+    public function testSignatureInALaterRequest(): void
+    {
+        $recipientId = KeyPair::random()->getAccountId();
+        [$walletBalance, $recipientBalance] = $this->balances(self::$walletId, $recipientId);
+
+        $stored = $this->prepareTransferForLaterSignature($recipientId);
+        $signature = XdrSCVal::forVec(array_map(
+            static fn(KeyPair $signer): XdrSCVal => (new AccountEd25519Signature(
+                $signer->getPublicKey(),
+                $signer->sign(hex2bin($stored['payload'])),
+            ))->toXdrSCVal(),
+            [self::$alice, self::$bob],
+        ));
+
+        $token = self::openClient(self::$tokenId, self::$source, $this->server);
+        $tx = $this->buildTransfer($token, self::$walletId, $recipientId, self::AMOUNT_ABOVE_LIMIT);
+        // The payload covers the nonce of the stored entry; the new simulation recorded another one.
+        $tx->tx->setSorobanAuth([SorobanAuthorizationEntry::fromBase64Xdr($stored['entry'])]);
+        $payloadToSign = null;
+        $tx->signAuthEntriesFor(
+            self::$walletId,
+            static function (string $payload) use (&$payloadToSign, $signature): XdrSCVal {
+                $payloadToSign = bin2hex($payload);
+                return $signature;
+            },
+            $stored['validUntilLedger'],
         );
-
-        $deployAccRes = $this->deployContract($this->server,self::CUSTOM_ACCOUNT_CONTRACT_PATH, $adminKeyPair);
-        $accountContractWasmId = $deployAccRes[0];
-        $accountContractId = $deployAccRes[1];
-
-        $contractInfo = $this->server->loadContractInfoForContractId($accountContractId);
-        $this->assertNotNull($contractInfo);
-        $this->assertTrue(count($contractInfo->specEntries) > 0);
-        $this->assertTrue(count($contractInfo->metaEntries) > 0);
-
-        $adminAddress = Address::fromAccountId($adminKeyPair->getAccountId())->toXdrSCVal();
-        $tokenName = XdrSCVal::forString("TokenA");
-        $tokenSymbol = XdrSCVal::forString("TokenA");
-        $decimal = XdrSCVal::forU32(8);
-
-        $deployTokRes = $this->deployContract($this->server,self::TOKEN_CONTRACT_PATH, $adminKeyPair,
-            constructorArgs: [$adminAddress, $decimal, $tokenName, $tokenSymbol]);
-
-        $tokenAContractId = $deployTokRes[1];
-
-        $accountContractAddressXdrSCVal = Address::fromContractId($accountContractId)->toXdrSCVal();
-        $this->mint($this->server, $adminKeyPair, $tokenAContractId, $accountContractAddressXdrSCVal, 10000000000000);
-
-        $accTokenABalance = $this->balance($this->server, $adminKeyPair, $tokenAContractId, $accountContractAddressXdrSCVal);
-        $this->assertSame("10000000000000", $accTokenABalance);
-
-        $aliceAddressXdrSCVal = Address::fromAccountId($aliceId)->toXdrSCVal();
-
-        $alicePk = XdrSCVal::forBytes($aliceKeyPair->getPublicKey());
-        $bobPk = XdrSCVal::forBytes($bobKeyPair->getPublicKey());
-        $signers = XdrSCVal::forVec([$bobPk, $alicePk]);
-        $this->initAccContract($this->server, $adminKeyPair, $accountContractId, $signers);
-
-        $this->addLimit($this->server, $adminKeyPair, $accountContractId, $tokenAContractId, 100, $aliceKeyPair, $bobKeyPair);
-
-        $expectSuccess = true;
-        $this->transfer($expectSuccess, $this->server, $adminKeyPair, $accountContractId, $accountContractWasmId, $tokenAContractId, 10, $aliceId, signer1: $aliceKeyPair);
-        $this->assertSame("9999999999990", $this->balance($this->server, $adminKeyPair, $tokenAContractId, $accountContractAddressXdrSCVal));
-        $this->assertSame("10", $this->balance($this->server, $adminKeyPair, $tokenAContractId, $aliceAddressXdrSCVal));
-
-        $expectSuccess = false;
-        $this->transfer($expectSuccess, $this->server, $adminKeyPair, $accountContractId, $accountContractWasmId, $tokenAContractId, 101, $aliceId, signer1: $aliceKeyPair);
-        $this->assertSame("9999999999990", $this->balance($this->server, $adminKeyPair, $tokenAContractId, $accountContractAddressXdrSCVal));
-        $this->assertSame("10", $this->balance($this->server, $adminKeyPair, $tokenAContractId, $aliceAddressXdrSCVal));
-
-        $expectSuccess = true;
-        $this->transfer($expectSuccess, $this->server, $adminKeyPair, $accountContractId, $accountContractWasmId, $tokenAContractId, 101, $aliceId, signer1: $aliceKeyPair, signer2: $bobKeyPair);
-        $this->assertSame("9999999999889", $this->balance($this->server, $adminKeyPair, $tokenAContractId, $accountContractAddressXdrSCVal));
-        $this->assertSame("111", $this->balance($this->server, $adminKeyPair, $tokenAContractId, $aliceAddressXdrSCVal));
+        $this->assertSame($stored['payload'], $payloadToSign);
+        self::awaitSuccess($this->server, $tx->signAndSend());
+        $this->assertSame(
+            [$walletBalance - self::AMOUNT_ABOVE_LIMIT, $recipientBalance + self::AMOUNT_ABOVE_LIMIT],
+            $this->balances(self::$walletId, $recipientId),
+        );
     }
 
-    private function initAccContract(SorobanServer $server, Keypair $submitterKp, String $contractId, XdrSCVal $signers) : void
+    /**
+     * Builds a transfer from the wallet above the limit and returns what an app keeps until the owners
+     * have signed.
+     *
+     * @param string $recipientId Account that receives the tokens
+     * @return array{entry: string, payload: string, validUntilLedger: int} The unsigned authorization entry
+     * as base64 XDR, the bytes to sign in hexadecimal form and the last ledger of the signature
+     * @throws Exception
+     * @throws GuzzleException
+     */
+    private function prepareTransferForLaterSignature(string $recipientId): array
     {
-        sleep(5);
-
-        // https://soroban.stellar.org/docs/advanced-tutorials/custom-account
-        $submitterId = $submitterKp->getAccountId();
-        $account = $this->server->getAccount($submitterId);
-        assertNotNull($account);
-
-        $functionName = "init";
-
-        $invokeContractHostFunction = new InvokeContractHostFunction($contractId, $functionName, [$signers]);
-        $builder = new InvokeHostFunctionOperationBuilder($invokeContractHostFunction);
-        $op = $builder->build();
-
-        $transaction = (new TransactionBuilder($account))->addOperation($op)->build();
-
-        $request = new SimulateTransactionRequest($transaction);
-        $simulateResponse = $server->simulateTransaction($request);
-        // set the transaction data  + fee and sign
-        $transaction->setSorobanTransactionData($simulateResponse->getTransactionData());
-        $transaction->addResourceFee($simulateResponse->minResourceFee);
-        $transaction->setSorobanAuth($simulateResponse->getSorobanAuth());
-        $transaction->sign($submitterKp, $this->network);
-
-        // send the transaction
-        $sendResponse = $server->sendTransaction($transaction);
-        $this->assertNotEquals(SendTransactionResponse::STATUS_ERROR, $sendResponse->status);
-
-        TestUtils::waitForSuccessfulTransaction($server, $sendResponse->hash);
+        $ledgersPerHour = 720;
+        $tx = $this->buildTransfer($this->token, self::$walletId, $recipientId, self::AMOUNT_ABOVE_LIMIT);
+        $validUntilLedger = $tx->simulationResponse->latestLedger + $ledgersPerHour;
+        $payloadToSign = '';
+        $tx->signAuthEntriesFor(
+            self::$walletId,
+            static function (string $payload) use (&$payloadToSign): XdrSCVal {
+                $payloadToSign = bin2hex($payload);
+                return XdrSCVal::forVoid();
+            },
+            $validUntilLedger,
+        );
+        return [
+            'entry' => $tx->tx->getOperations()[0]->auth[0]->toBase64Xdr(),
+            'payload' => $payloadToSign,
+            'validUntilLedger' => $validUntilLedger,
+        ];
     }
 
-    private function addLimit(SorobanServer $server, Keypair $submitterKp, String $contractId, String $tokenContractId, int $limit, KeyPair $signer1, KeyPair $signer2) : void
+    /**
+     * @param SorobanClient $token Client of the token
+     * @param string $fromId Account (G...) or contract (C...) that sends the tokens
+     * @param string $toId Account that receives them
+     * @param int $amount Amount in the smallest unit of the token
+     * @return AssembledTransaction Simulated transfer without signatures
+     * @throws Exception
+     * @throws GuzzleException
+     */
+    private function buildTransfer(SorobanClient $token, string $fromId, string $toId, int $amount): AssembledTransaction
     {
-        sleep(5);
-        $submitterId = $submitterKp->getAccountId();
-        $account = $this->server->getAccount($submitterId);
-        assertNotNull($account);
-
-        $functionName = "add_limit";
-        $token = Address::fromContractId($tokenContractId)->toXdrSCVal();
-        $limitI128 = XdrSCVal::forI128Parts(0,$limit);
-
-        $invokerAddress = Address::fromContractId($contractId);
-        $args = [$token, $limitI128];
-
-        $invokeContractHostFunction = new InvokeContractHostFunction($contractId, $functionName, $args);
-        $builder = new InvokeHostFunctionOperationBuilder($invokeContractHostFunction);
-        $op = $builder->build();
-
-        $transaction = (new TransactionBuilder($account))
-            ->addOperation($op)->build();
-
-        // The recording-mode simulation returns the auth entries without running the
-        // account contract's __check_auth.
-        $request = new SimulateTransactionRequest($transaction);
-        $simulateResponse = $server->simulateTransaction($request);
-
-        $auth = $simulateResponse->getSorobanAuth();
-        $this->assertNotNull($auth);
-
-        $latestLedgerResponse = $server->getLatestLedger();
-        $this->assertNotNull($latestLedgerResponse->sequence);
-        foreach ($auth as $a) {
-            if ($a instanceof  SorobanAuthorizationEntry) {
-                $this->assertNotNull($a->credentials->addressCredentials);
-                // increase signature expiration ledger
-                $a->credentials->addressCredentials->signatureExpirationLedger = $latestLedgerResponse->sequence + 10;
-                // sign
-                $a->sign($signer1, $this->network);
-                $a->sign($signer2, $this->network);
-            } else {
-                self::fail("invalid auth");
-            }
-        }
-        $transaction->setSorobanAuth($auth);
-
-        // The enforcing re-simulation of the signed transaction runs __check_auth and returns
-        // the footprint, resources and fee the submitted transaction needs.
-        $enforceRequest = new SimulateTransactionRequest(transaction: $transaction, authMode: 'enforce');
-        $enforceResponse = $server->simulateTransaction($enforceRequest);
-        $this->assertNull($enforceResponse->error);
-        $this->assertNull($enforceResponse->resultError);
-        $this->assertNotNull($enforceResponse->getTransactionData());
-        $this->assertNotNull($enforceResponse->minResourceFee);
-        $transaction->setSorobanTransactionData($enforceResponse->getTransactionData());
-        $transaction->addResourceFee($enforceResponse->minResourceFee);
-        $transaction->sign($submitterKp, $this->network);
-
-        // send the transaction
-        $sendResponse = $server->sendTransaction($transaction);
-        $this->assertNotEquals(SendTransactionResponse::STATUS_ERROR, $sendResponse->status);
-
-        TestUtils::waitForSuccessfulTransaction($server, $sendResponse->hash);
+        $args = $token->getContractSpec()->funcArgsToXdrSCValues("transfer", [
+            "from" => $fromId,
+            "to_muxed" => $toId,
+            "amount" => $amount,
+        ]);
+        return $token->buildInvokeMethodTx(name: "transfer", args: $args);
     }
 
-    private function transfer(bool $expectSuccess, SorobanServer $server, Keypair $submitterKp,
-                              String $accContractId, String $accContractWasmId, String $tokenContractId,
-                              int $amount, string $toAccountId, ?KeyPair $signer1 = null,
-                              ?KeyPair $signer2 = null) : void
+    /**
+     * @return array{int, int} Token balances of the sender and the recipient
+     * @throws Exception
+     * @throws GuzzleException
+     */
+    private function balances(string $senderId, string $recipientId): array
     {
-        sleep(5);
-        // see https://soroban.stellar.org/docs/reference/interfaces/token-interface
-        $submitterId = $submitterKp->getAccountId();
-        $account = $this->server->getAccount($submitterId);
-        assertNotNull($account);
-
-        $functionName = "transfer";
-
-        $invokerAddress = Address::fromContractId($accContractId);
-        $toAddress = Address::fromAccountId($toAccountId);
-        $amountI128 = XdrSCVal::forI128Parts(0,$amount);
-        $args = [$invokerAddress->toXdrSCVal(), $toAddress->toXdrSCVal(), $amountI128];
-
-        $invokeContractHostFunction = new InvokeContractHostFunction($tokenContractId, $functionName, $args);
-        $builder = new InvokeHostFunctionOperationBuilder($invokeContractHostFunction);
-        $op = $builder->build();
-
-        $transaction = (new TransactionBuilder($account))
-            ->addOperation($op)->build();
-
-        // The recording-mode simulation returns the auth entries without running the
-        // account contract's __check_auth.
-        $request = new SimulateTransactionRequest($transaction);
-        $simulateResponse = $server->simulateTransaction($request);
-
-        $auth = $simulateResponse->getSorobanAuth();
-        $this->assertNotNull($auth);
-
-        $latestLedgerResponse = $server->getLatestLedger();
-        $this->assertNotNull($latestLedgerResponse->sequence);
-        foreach ($auth as $a) {
-            if ($a instanceof  SorobanAuthorizationEntry) {
-                $this->assertNotNull($a->credentials->addressCredentials);
-                // increase signature expiration ledger
-                $a->credentials->addressCredentials->signatureExpirationLedger = $latestLedgerResponse->sequence + 10;
-                // sign
-                if ($signer1 != null) {
-                    $a->sign($signer1, $this->network);
-                }
-                if ($signer2 != null) {
-                    $a->sign($signer2, $this->network);
-                }
-            } else {
-                self::fail("invalid auth");
-            }
-        }
-        $transaction->setSorobanAuth($auth);
-
-        // The enforcing re-simulation of the signed transaction runs __check_auth and returns
-        // the footprint, resources and fee the submitted transaction needs.
-        $enforceRequest = new SimulateTransactionRequest(transaction: $transaction, authMode: 'enforce');
-        $enforceResponse = $server->simulateTransaction($enforceRequest);
-        $this->assertNull($enforceResponse->error);
-        if (!$expectSuccess) {
-            // __check_auth rejects a transfer above the spend limit without every owner's
-            // signature with the account contract's error NOT_ENOUGH_SIGNERS (3).
-            $this->assertNotNull($enforceResponse->resultError);
-            $this->assertStringStartsWith('HostError: Error(Auth, InvalidAction)', $enforceResponse->resultError);
-            $reported = $enforceResponse->reportedContractError();
-            $this->assertNotNull($reported);
-            $this->assertSame(3, $reported->getCode());
-            $this->assertSame(ContractErrorProvenance::DIAGNOSTIC_EVENTS, $reported->getProvenance());
-            $this->assertSame($invokerAddress->toStrKey(), $reported->getContractId());
-            return;
-        }
-        $this->assertNull($enforceResponse->resultError);
-        $this->assertNotNull($enforceResponse->getTransactionData());
-        $this->assertNotNull($enforceResponse->minResourceFee);
-        $transaction->setSorobanTransactionData($enforceResponse->getTransactionData());
-        $transaction->addResourceFee($enforceResponse->minResourceFee);
-        $transaction->sign($submitterKp, $this->network);
-
-        // send the transaction
-        $sendResponse = $server->sendTransaction($transaction);
-        $this->assertNotEquals(SendTransactionResponse::STATUS_ERROR, $sendResponse->status);
-
-        TestUtils::waitForSuccessfulTransaction($server, $sendResponse->hash);
-    }
-
-    private function deployContract(SorobanServer $server, String $pathToCode, KeyPair $submitterKp, ?array $constructorArgs = null) : array {
-        sleep(5);
-        $result = array();
-
-        $this->restoreContractFootprint($server, $submitterKp, $pathToCode);
-
-        // upload contract wasm
-        $contractCode = file_get_contents($pathToCode, false);
-
-        $uploadContractHostFunction = new UploadContractWasmHostFunction($contractCode);
-        $builder = new InvokeHostFunctionOperationBuilder($uploadContractHostFunction);
-        $op = $builder->build();
-
-        sleep(5);
-        $submitterId = $submitterKp->getAccountId();
-        $account = $this->server->getAccount($submitterId);
-        assertNotNull($account);
-        $transaction = (new TransactionBuilder($account))->addOperation($op)->build();
-
-        // simulate first to get the transaction data and resource fee
-        $request = new SimulateTransactionRequest($transaction);
-        $simulateResponse = $server->simulateTransaction($request);
-
-        // set the transaction data + fee and sign
-        $transaction->setSorobanTransactionData($simulateResponse->getTransactionData());
-        $transaction->addResourceFee($simulateResponse->minResourceFee);
-        $transaction->sign($submitterKp, $this->network);
-
-        // send the transaction
-        $sendResponse = $server->sendTransaction($transaction);
-        $this->assertNotEquals(SendTransactionResponse::STATUS_ERROR, $sendResponse->status);
-
-        $statusResponse = TestUtils::waitForSuccessfulTransaction($server, $sendResponse->hash);
-        $wasmId = $statusResponse->getWasmId();
-        $this->assertNotNull($wasmId);
-        array_push($result, $wasmId);
-
-        $this->bumpContractCodeFootprint($server, $submitterKp, $wasmId, 100000);
-
-        // create contract
-        if ($constructorArgs != null) {
-            $createContractHostFunction = new CreateContractWithConstructorHostFunction(Address::fromAccountId($submitterId), $wasmId, $constructorArgs);
-        } else {
-            $createContractHostFunction = new CreateContractHostFunction(Address::fromAccountId($submitterId), $wasmId);
-        }
-
-        $builder = new InvokeHostFunctionOperationBuilder($createContractHostFunction);
-        $op = $builder->build();
-
-        sleep(5);
-        $account = $this->server->getAccount($submitterId);
-        assertNotNull($account);
-        $transaction = (new TransactionBuilder($account))
-            ->addOperation($op)->build();
-
-        // simulate first to get the transaction data and resource fee
-        $request = new SimulateTransactionRequest($transaction);
-        $simulateResponse = $server->simulateTransaction($request);
-
-        // set the transaction data + fee and sign
-        $transaction->setSorobanTransactionData($simulateResponse->getTransactionData());
-        $transaction->addResourceFee($simulateResponse->minResourceFee);
-        $transaction->setSorobanAuth($simulateResponse->getSorobanAuth());
-        $transaction->sign($submitterKp, $this->network);
-
-        // send the transaction
-        $sendResponse = $server->sendTransaction($transaction);
-        $this->assertNotEquals(SendTransactionResponse::STATUS_ERROR, $sendResponse->status);
-
-        $statusResponse = TestUtils::waitForSuccessfulTransaction($server, $sendResponse->hash);
-        $contractId = $statusResponse->getCreatedContractId();
-        $this->assertNotNull($contractId);
-        array_push($result, $contractId);
-        return $result;
-    }
-
-    private function mint(SorobanServer $server, Keypair $submitterKp, String $contractId, XdrSCVal $toAddress, int $amount) : void
-    {
-        sleep(5);
-
-        // see https://soroban.stellar.org/docs/reference/interfaces/token-interface
-        $submitterId = $submitterKp->getAccountId();
-
-        $amountValue = XdrSCVal::forI128(new XdrInt128Parts(0, $amount));
-        $functionName = "mint";
-
-        $args = [$toAddress, $amountValue];
-
-        $invokeContractHostFunction = new InvokeContractHostFunction($contractId, $functionName, $args);
-        $builder = new InvokeHostFunctionOperationBuilder($invokeContractHostFunction);
-        $op = $builder->build();
-
-        // reload account for sequence number
-        $account = $this->server->getAccount($submitterId);
-        assertNotNull($account);
-        $transaction = (new TransactionBuilder($account))->addOperation($op)->build();
-
-        $request = new SimulateTransactionRequest($transaction);
-        $simulateResponse = $server->simulateTransaction($request);
-        // set the transaction data  + fee and sign
-        $transaction->setSorobanTransactionData($simulateResponse->getTransactionData());
-        $transaction->addResourceFee($simulateResponse->minResourceFee);
-        $transaction->setSorobanAuth($simulateResponse->getSorobanAuth());
-        $transaction->sign($submitterKp, $this->network);
-
-        // send the transaction
-        $sendResponse = $server->sendTransaction($transaction);
-        $this->assertNotEquals(SendTransactionResponse::STATUS_ERROR, $sendResponse->status);
-
-        TestUtils::waitForSuccessfulTransaction($server, $sendResponse->hash);
-    }
-
-    private function balance(SorobanServer $server, Keypair $submitterKp, String $contractId, XdrSCVal $address) : string
-    {
-        sleep(5);
-
-        // see https://soroban.stellar.org/docs/reference/interfaces/token-interface
-        $submitterId = $submitterKp->getAccountId();
-
-        $functionName = "balance";
-
-        $args = [$address];
-
-        $invokeContractHostFunction = new InvokeContractHostFunction($contractId, $functionName, $args);
-        $builder = new InvokeHostFunctionOperationBuilder($invokeContractHostFunction);
-        $op = $builder->build();
-
-        $account = $this->server->getAccount($submitterId);
-        assertNotNull($account);
-        $transaction = (new TransactionBuilder($account))
-            ->addOperation($op)->build();
-
-        $request = new SimulateTransactionRequest($transaction);
-        $simulateResponse = $server->simulateTransaction($request);
-        // set the transaction data  + fee and sign
-        $transaction->setSorobanTransactionData($simulateResponse->getTransactionData());
-        $transaction->addResourceFee($simulateResponse->minResourceFee);
-        $transaction->sign($submitterKp, $this->network);
-
-        // send the transaction
-        $sendResponse = $server->sendTransaction($transaction);
-        $this->assertNotEquals(SendTransactionResponse::STATUS_ERROR, $sendResponse->status);
-
-        $statusResponse = TestUtils::waitForSuccessfulTransaction($server, $sendResponse->hash);
-        $resultVal = $statusResponse->getResultValue();
-        $this->assertNotNull($resultVal);
-        $this->assertNotNull($resultVal->getI128());
-        return gmp_strval($resultVal->toBigInt());
-    }
-
-    private function restoreContractFootprint(SorobanServer $server, KeyPair $accountKeyPair, string $contractCodePath) : void {
-        sleep(5);
-
-        $contractCode = file_get_contents($contractCodePath, false);
-        $uploadContractHostFunction = new UploadContractWasmHostFunction($contractCode);
-        $op = (new InvokeHostFunctionOperationBuilder($uploadContractHostFunction))->build();
-
-        $accountAId = $accountKeyPair->getAccountId();
-        $account = $this->server->getAccount($accountAId);
-        assertNotNull($account);
-        $transaction = (new TransactionBuilder($account))
-            ->addOperation($op)->build();
-
-        $request = new SimulateTransactionRequest($transaction);
-        $simulateResponse = $server->simulateTransaction($request);
-
-        $this->assertNull($simulateResponse->error);
-        $this->assertNull($simulateResponse->resultError);
-        $this->assertNotNull($simulateResponse->getTransactionData());
-
-        $transactionData = $simulateResponse->getTransactionData();
-        $transactionData->resources->footprint->readWrite = $transactionData->resources->footprint->readWrite + $transactionData->resources->footprint->readOnly;
-        $transactionData->resources->footprint->readOnly = array();
-
-        $account = $this->server->getAccount($accountAId);
-        assertNotNull($account);
-        $restoreOp = (new RestoreFootprintOperationBuilder())->build();
-        $transaction = (new TransactionBuilder($account))
-            ->addOperation($restoreOp)->build();
-
-        $transaction->setSorobanTransactionData($transactionData) ;
-        $request = new SimulateTransactionRequest($transaction);
-        $simulateResponse = $server->simulateTransaction($request);
-
-        $this->assertNull($simulateResponse->error);
-        $this->assertNull($simulateResponse->resultError);
-        $this->assertNotNull($simulateResponse->getTransactionData());
-        $this->assertNotNull($simulateResponse->getMinResourceFee());
-
-        // set the transaction data + fee and sign
-        $transaction->setSorobanTransactionData($simulateResponse->getTransactionData());
-        $transaction->addResourceFee($simulateResponse->getMinResourceFee());
-        $transaction->sign($accountKeyPair, $this->network);
-
-        // check transaction xdr encoding back and forth
-        $transctionEnvelopeXdr = $transaction->toEnvelopeXdrBase64();
-        $this->assertEquals($transctionEnvelopeXdr,
-            Transaction::fromEnvelopeBase64XdrString($transctionEnvelopeXdr)->toEnvelopeXdrBase64());
-
-        // send the transaction
-        $sendResponse = $server->sendTransaction($transaction);
-        $this->assertNull($sendResponse->error);
-        $this->assertNotNull($sendResponse->hash);
-        $this->assertNotNull($sendResponse->status);
-        $this->assertNotEquals(SendTransactionResponse::STATUS_ERROR, $sendResponse->status);
-
-        TestUtils::waitForSuccessfulTransaction($server, $sendResponse->hash);
-    }
-
-    private function bumpContractCodeFootprint(SorobanServer $server, KeyPair $accountKeyPair, string $wasmId, int $extendTo) : void {
-        sleep(5);
-
-        $builder = new ExtendFootprintTTLOperationBuilder($extendTo);
-        $bumpOp = $builder->build();
-
-        $accountAId = $accountKeyPair->getAccountId();
-        $account = $this->server->getAccount($accountAId);
-        assertNotNull($account);
-        $transaction = (new TransactionBuilder($account))
-            ->addOperation($bumpOp)->build();
-
-        $readOnly = array();
-        $readWrite = array();
-        $codeKey = new XdrLedgerKey(XdrLedgerEntryType::CONTRACT_CODE());
-        $codeKey->contractCode = new XdrLedgerKeyContractCode(hex2bin($wasmId));
-        array_push($readOnly, $codeKey);
-
-        $footprint = new XdrLedgerFootprint($readOnly, $readWrite);
-        $resources = new XdrSorobanResources($footprint, 0,0,0);
-        $transactionData = new XdrSorobanTransactionData(new XdrSorobanTransactionDataExt(0), $resources, 0);
-
-        $transaction->setSorobanTransactionData($transactionData);
-        $request = new SimulateTransactionRequest($transaction);
-        $simulateResponse = $server->simulateTransaction($request);
-
-        $this->assertNull($simulateResponse->error);
-        $this->assertNull($simulateResponse->resultError);
-        $this->assertNotNull($simulateResponse->getTransactionData());
-        $this->assertNotNull($simulateResponse->getMinResourceFee());
-
-        // set the transaction data + fee and sign
-        $transaction->setSorobanTransactionData($simulateResponse->getTransactionData());
-        $transaction->addResourceFee($simulateResponse->getMinResourceFee());
-        $transaction->sign($accountKeyPair, $this->network);
-
-        // check transaction xdr encoding back and forth
-        $transctionEnvelopeXdr = $transaction->toEnvelopeXdrBase64();
-        $this->assertEquals($transctionEnvelopeXdr,
-            Transaction::fromEnvelopeBase64XdrString($transctionEnvelopeXdr)->toEnvelopeXdrBase64());
-
-        // send the transaction
-        $sendResponse = $server->sendTransaction($transaction);
-        $this->assertNull($sendResponse->error);
-        $this->assertNotNull($sendResponse->hash);
-        $this->assertNotNull($sendResponse->status);
-        $this->assertNotEquals(SendTransactionResponse::STATUS_ERROR, $sendResponse->status);
-
-        TestUtils::waitForSuccessfulTransaction($server, $sendResponse->hash);
+        return [(int)self::tokenBalance($this->token, $senderId), (int)self::tokenBalance($this->token, $recipientId)];
     }
 }

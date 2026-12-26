@@ -12,7 +12,6 @@ use PHPUnit\Framework\TestCase;
 use Soneso\StellarSDK\Crypto\KeyPair;
 use Soneso\StellarSDK\Network;
 use Soneso\StellarSDK\Soroban\Address;
-use Soneso\StellarSDK\Soroban\Contract\ClientOptions;
 use Soneso\StellarSDK\Soroban\Contract\DeployRequest;
 use Soneso\StellarSDK\Soroban\Contract\InstallRequest;
 use Soneso\StellarSDK\Soroban\Contract\MethodOptions;
@@ -139,7 +138,7 @@ class SorobanClientTest extends TestCase
     public function testAuthContract(): void
     {
         $contractId = self::deployContract('soroban_auth_contract.wasm', $this->source)->getContractId();
-        $client = $this->openClient($contractId);
+        $client = self::openClient($contractId, $this->source, $this->server);
         assertSame($contractId, $client->getContractId());
         assertSame(["increment"], $client->getMethodNames());
 
@@ -201,10 +200,10 @@ class SorobanClientTest extends TestCase
         ], array_column($tokenSpec->funcs(), 'name'));
         assertSame("mint", $tokenSpec->getFunc("mint")?->name);
 
-        $this->mint($tokenA, $aliceId, "10000000000000");
-        $this->mint($tokenB, $bobId, "10000000000000");
-        assertSame("10000000000000", $this->balance($tokenA, $aliceId));
-        assertSame("10000000000000", $this->balance($tokenB, $bobId));
+        self::mint($this->server, $tokenA, $aliceId, "10000000000000");
+        self::mint($this->server, $tokenB, $bobId, "10000000000000");
+        assertSame("10000000000000", self::tokenBalance($tokenA, $aliceId));
+        assertSame("10000000000000", self::tokenBalance($tokenB, $bobId));
 
         $args = $swapClient->getContractSpec()->funcArgsToXdrSCValues("swap", [
             "a" => $aliceId,
@@ -253,10 +252,10 @@ class SorobanClientTest extends TestCase
         self::awaitRpcLedger($this->server, $this->ledgerOf($response));
 
         // The example swap contract transfers the minimum amounts (950 of Token A, 4500 of Token B).
-        assertSame("9999999999050", $this->balance($tokenA, $aliceId));
-        assertSame("4500", $this->balance($tokenB, $aliceId));
-        assertSame("950", $this->balance($tokenA, $bobId));
-        assertSame("9999999995500", $this->balance($tokenB, $bobId));
+        assertSame("9999999999050", self::tokenBalance($tokenA, $aliceId));
+        assertSame("4500", self::tokenBalance($tokenB, $aliceId));
+        assertSame("950", self::tokenBalance($tokenA, $bobId));
+        assertSame("9999999995500", self::tokenBalance($tokenB, $bobId));
     }
 
     /**
@@ -324,8 +323,11 @@ class SorobanClientTest extends TestCase
      */
     public function testSimulationFailure(): void
     {
-        $client = $this->openClient(
-            self::deployContract('soroban_bindings_spec_test_contract.wasm', $this->source)->getContractId());
+        $client = self::openClient(
+            self::deployContract('soroban_bindings_spec_test_contract.wasm', $this->source)->getContractId(),
+            $this->source,
+            $this->server,
+        );
         $spec = $client->getContractSpec();
         $numberMustBeOdd = 1;
 
@@ -348,30 +350,13 @@ class SorobanClientTest extends TestCase
     }
 
     /**
-     * Opens a deployed contract with a client that sends through the counting server.
-     *
-     * @throws Exception
-     * @throws GuzzleException
-     */
-    private function openClient(string $contractId): SorobanClient
-    {
-        return SorobanClient::forClientOptions(new ClientOptions(
-            sourceAccountKeyPair: $this->source,
-            contractId: $contractId,
-            network: Network::testnet(),
-            rpcUrl: self::TESTNET_RPC_URL,
-            server: $this->server,
-        ));
-    }
-
-    /**
      * @throws Exception
      * @throws GuzzleException
      */
     private function helloClient(): SorobanClient
     {
         self::$helloContractId ??= self::deployContract('soroban_hello_world_contract.wasm', $this->source)->getContractId();
-        return $this->openClient(self::$helloContractId);
+        return self::openClient(self::$helloContractId, $this->source, $this->server);
     }
 
     /**
@@ -392,26 +377,5 @@ class SorobanClientTest extends TestCase
             "user" => $user->getAccountId(),
             "value" => $value,
         ]);
-    }
-
-    /**
-     * @throws Exception
-     * @throws GuzzleException
-     */
-    private function mint(SorobanClient $token, string $accountId, string $amount): void
-    {
-        $args = $token->getContractSpec()->funcArgsToXdrSCValues("mint", ["to" => $accountId, "amount" => $amount]);
-        $response = $token->buildInvokeMethodTx(name: "mint", args: $args)->signAndSend();
-        self::awaitRpcLedger($this->server, $this->ledgerOf($response));
-    }
-
-    /**
-     * @throws Exception
-     * @throws GuzzleException
-     */
-    private function balance(SorobanClient $token, string $accountId): string
-    {
-        $args = $token->getContractSpec()->funcArgsToXdrSCValues("balance", ["id" => $accountId]);
-        return gmp_strval($token->invokeMethod(name: "balance", args: $args)->toBigInt());
     }
 }
