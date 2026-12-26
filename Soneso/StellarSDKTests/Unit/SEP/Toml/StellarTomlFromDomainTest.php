@@ -64,6 +64,8 @@ display_decimals=2';
             $generalInformation->signingKey
         );
         $this->assertEquals("https://payments.example.com", $generalInformation->directPaymentServer);
+        $this->assertNull($generalInformation->webAuthForContractsEndpoint);
+        $this->assertNull($generalInformation->webAuthContractId);
 
         $currencies = $stellarToml->getCurrencies()->toArray();
         $this->assertCount(1, $currencies);
@@ -72,6 +74,7 @@ display_decimals=2';
             "GCZJM35NKGVK47BB4SPBDV25477PZYIYPVVG453LPYFNXLS3FGHDXOCM",
             $currencies[0]->issuer
         );
+        $this->assertNull($currencies[0]->contract);
         $this->assertEquals(2, $currencies[0]->displayDecimals);
     }
 

@@ -6,969 +6,157 @@
 
 namespace Soneso\StellarSDKTests\Integration;
 
-use Exception;
-use GuzzleHttp\Exception\GuzzleException;
 use PHPUnit\Framework\TestCase;
-use Soneso\StellarSDK\AssetTypeCreditAlphanum4;
 use Soneso\StellarSDK\AssetTypeCreditAlphanum12;
-use Soneso\StellarSDK\ExtendFootprintTTLOperationBuilder;
-use Soneso\StellarSDK\ChangeTrustOperationBuilder;
+use Soneso\StellarSDK\AssetTypeCreditAlphanum4;
 use Soneso\StellarSDK\CreateContractHostFunction;
+use Soneso\StellarSDK\CreateContractWithConstructorHostFunction;
 use Soneso\StellarSDK\Crypto\KeyPair;
 use Soneso\StellarSDK\Crypto\StrKey;
 use Soneso\StellarSDK\DeploySACWithAssetHostFunction;
+use Soneso\StellarSDK\ExtendFootprintTTLOperationBuilder;
+use Soneso\StellarSDK\HostFunction;
 use Soneso\StellarSDK\InvokeContractHostFunction;
+use Soneso\StellarSDK\InvokeHostFunctionOperation;
 use Soneso\StellarSDK\InvokeHostFunctionOperationBuilder;
 use Soneso\StellarSDK\Network;
-use Soneso\StellarSDK\PaymentOperationBuilder;
 use Soneso\StellarSDK\Responses\Operations\InvokeHostFunctionOperationResponse;
 use Soneso\StellarSDK\RestoreFootprintOperationBuilder;
 use Soneso\StellarSDK\Soroban\Address;
-use Soneso\StellarSDK\Soroban\Requests\GetLedgersRequest;
-use Soneso\StellarSDK\Soroban\Requests\GetTransactionsRequest;
-use Soneso\StellarSDK\Soroban\Requests\PaginationOptions;
-use Soneso\StellarSDK\Soroban\Requests\SimulateTransactionRequest;
-use Soneso\StellarSDK\Soroban\Requests\TopicFilter;
-use Soneso\StellarSDK\Soroban\Requests\TopicFilters;
-use Soneso\StellarSDK\Soroban\Responses\GetHealthResponse;
-use Soneso\StellarSDK\Soroban\Responses\GetTransactionResponse;
 use Soneso\StellarSDK\Soroban\Requests\EventFilter;
 use Soneso\StellarSDK\Soroban\Requests\EventFilters;
 use Soneso\StellarSDK\Soroban\Requests\GetEventsRequest;
-use Soneso\StellarSDK\Soroban\Responses\SendTransactionResponse;
+use Soneso\StellarSDK\Soroban\Requests\GetLedgersRequest;
+use Soneso\StellarSDK\Soroban\Requests\GetTransactionsRequest;
+use Soneso\StellarSDK\Soroban\Requests\PaginationOptions;
+use Soneso\StellarSDK\Soroban\Requests\TopicFilter;
+use Soneso\StellarSDK\Soroban\Requests\TopicFilters;
+use Soneso\StellarSDK\Soroban\Responses\GetEventsResponse;
+use Soneso\StellarSDK\Soroban\Responses\GetHealthResponse;
+use Soneso\StellarSDK\Soroban\Responses\GetTransactionResponse;
+use Soneso\StellarSDK\Soroban\Responses\TransactionInfo;
 use Soneso\StellarSDK\Soroban\SorobanServer;
 use Soneso\StellarSDK\StellarSDK;
-use Soneso\StellarSDK\Transaction;
-use Soneso\StellarSDK\TransactionBuilder;
 use Soneso\StellarSDK\UploadContractWasmHostFunction;
-use Soneso\StellarSDKTests\PrintLogger;
-use Soneso\StellarSDKTests\TestUtils;
 use Soneso\StellarSDK\Xdr\XdrContractDataDurability;
-use Soneso\StellarSDK\Xdr\XdrContractEvent;
+use Soneso\StellarSDK\Xdr\XdrContractEventType;
 use Soneso\StellarSDK\Xdr\XdrDiagnosticEvent;
 use Soneso\StellarSDK\Xdr\XdrHostFunctionType;
-use Soneso\StellarSDK\Xdr\XdrLedgerEntryType;
 use Soneso\StellarSDK\Xdr\XdrLedgerFootprint;
 use Soneso\StellarSDK\Xdr\XdrLedgerKey;
-use Soneso\StellarSDK\Xdr\XdrLedgerKeyContractCode;
 use Soneso\StellarSDK\Xdr\XdrSCVal;
 use Soneso\StellarSDK\Xdr\XdrSorobanResources;
 use Soneso\StellarSDK\Xdr\XdrSorobanTransactionData;
 use Soneso\StellarSDK\Xdr\XdrSorobanTransactionDataExt;
-use Soneso\StellarSDK\Xdr\XdrTransactionEvent;
 use Soneso\StellarSDK\Xdr\XdrTransactionMeta;
-use function PHPUnit\Framework\assertNotNull;
+use Soneso\StellarSDKTests\TestUtils;
 
+/**
+ * Tests SorobanServer and the Soroban operations of TransactionBuilder on testnet. The contract client
+ * only deploys the events contract.
+ */
 class SorobanTest extends TestCase
 {
+    use HorizonReads;
+    use SorobanTestHelpers;
 
-    const HELLO_CONTRACT_PATH = './../wasm/soroban_hello_world_contract.wasm';
-    const EVENTS_CONTRACT_PATH = './../wasm/soroban_events_contract.wasm';
+    private const TESTNET_SERVER_URL = "https://soroban-testnet.stellar.org";
+    private const WASM_DIR = __DIR__ . '/../wasm/';
 
-    const TESTNET_SERVER_URL = "https://soroban-testnet.stellar.org";
-    const FUTURENET_SERVER_URL = "https://rpc-futurenet.stellar.org";
+    private static KeyPair $source;
 
-    private string $testOn = 'testnet'; // 'futurenet'
+    /** @var array{code: string, instance: string}|null Base64 ledger keys of the contract of the lifetime tests */
+    private static ?array $lifetimeKeys = null;
+
     private Network $network;
-    private KeyPair $accountAKeyPair;
-    private string $accountAId;
     private SorobanServer $server;
     private StellarSDK $sdk;
+
+    public static function setUpBeforeClass(): void
+    {
+        self::$source = self::fundedKeyPair(new SorobanServer(self::TESTNET_SERVER_URL));
+    }
+
     public function setUp(): void
     {
-        // Turn on error reporting
         error_reporting(E_ALL);
-        $this->accountAKeyPair = KeyPair::random();
-        $this->accountAId = $this->accountAKeyPair->getAccountId();
-        if ($this->testOn === 'testnet') {
-            $this->network = Network::testnet();
-            $this->server = new SorobanServer(self::TESTNET_SERVER_URL);
-            $this->server->setLogger(new PrintLogger());
-            $this->sdk = StellarSDK::getTestNetInstance();
-        } elseif ($this->testOn === 'futurenet') {
-            $this->network = Network::futurenet();
-            $this->server = new SorobanServer(self::FUTURENET_SERVER_URL);
-            $this->server->setLogger(new PrintLogger());
-            $this->sdk = StellarSDK::getFutureNetInstance();
-        }
-        TestUtils::fundTestAccountAndAwaitVisibility(
-            $this->accountAId,
-            rpc: $this->server,
-            horizon: $this->sdk,
-            useFuturenet: $this->testOn !== 'testnet',
-        );
+        $this->network = Network::testnet();
+        $this->server = new SorobanServer(self::TESTNET_SERVER_URL);
+        $this->sdk = $this->sdkRepeatingStaleReads(StellarSDK::$TEST_NET_HORIZON_URL);
     }
 
-    /**
-     * @throws GuzzleException
-     * @throws Exception
-     */
-    public function testSoroban(): void
+    public function testNetworkReads(): void
     {
-        // get health
-        $getHealthResponse = $this->server->getHealth();
-        $this->assertEquals(GetHealthResponse::HEALTHY, $getHealthResponse->status);
-        $this->assertNotNull($getHealthResponse->ledgerRetentionWindow);
-        $this->assertNotNull($getHealthResponse->latestLedger);
-        $this->assertNotNull($getHealthResponse->oldestLedger);
+        $health = $this->server->getHealth();
+        $this->assertEquals(GetHealthResponse::HEALTHY, $health->status);
+        $this->assertNotNull($health->ledgerRetentionWindow);
+        $this->assertNotNull($health->latestLedger);
+        $this->assertNotNull($health->oldestLedger);
 
-        // get network info
-        $getNetworkResponse = $this->server->getNetwork();
-        if ($this->testOn === 'testnet') {
-            $this->assertEquals("https://friendbot.stellar.org/", $getNetworkResponse->friendbotUrl);
-            $this->assertEquals("Test SDF Network ; September 2015", $getNetworkResponse->passphrase);
-        } elseif ($this->testOn === 'futurenet') {
-            $this->assertEquals("https://friendbot-futurenet.stellar.org/", $getNetworkResponse->friendbotUrl);
-            $this->assertEquals("Test SDF Future Network ; October 2022", $getNetworkResponse->passphrase);
-        }
+        $network = $this->server->getNetwork();
+        $this->assertEquals("https://friendbot.stellar.org/", $network->friendbotUrl);
+        $this->assertEquals("Test SDF Network ; September 2015", $network->passphrase);
+        $this->assertNotNull($network->protocolVersion);
 
-        $this->assertNotNull($getNetworkResponse->protocolVersion);
+        $feeStats = $this->server->getFeeStats();
+        $this->assertNotNull($feeStats->sorobanInclusionFee);
+        $this->assertNotNull($feeStats->inclusionFee);
+        $this->assertNotNull($feeStats->latestLedger);
 
-        // get fee stats
-        $getFeeStatsResponse = $this->server->getFeeStats();
-        $this->assertNotNull($getFeeStatsResponse->sorobanInclusionFee);
-        $this->assertNotNull($getFeeStatsResponse->inclusionFee);
-        $this->assertNotNull($getFeeStatsResponse->latestLedger);
+        $versionInfo = $this->server->getVersionInfo();
+        $this->assertNotNull($versionInfo->version);
+        $this->assertNotNull($versionInfo->commitHash);
+        $this->assertNotNull($versionInfo->buildTimeStamp);
+        $this->assertNotNull($versionInfo->captiveCoreVersion);
+        $this->assertNotNull($versionInfo->protocolVersion);
 
-        // get version info
-        $getVersionInfoResponse = $this->server->getVersionInfo();
-        $this->assertNotNull($getVersionInfoResponse->version);
-        $this->assertNotNull($getVersionInfoResponse->commitHash);
-        $this->assertNotNull($getVersionInfoResponse->buildTimeStamp);
-        $this->assertNotNull($getVersionInfoResponse->captiveCoreVersion);
-        $this->assertNotNull($getVersionInfoResponse->protocolVersion);
+        $latestLedger = $this->server->getLatestLedger();
+        $this->assertNotNull($latestLedger->sequence);
+        $this->assertNotNull($latestLedger->id);
+        $this->assertNotNull($latestLedger->protocolVersion);
+        $this->assertGreaterThan(0, $latestLedger->closeTime);
+        $this->assertNotEmpty($latestLedger->headerXdr);
+        $this->assertNotEmpty($latestLedger->metadataXdr);
+    }
 
-        // get transactions
-        $latestLedgerResponse = $this->server->getLatestLedger();
-        $this->assertNotNull($latestLedgerResponse->sequence);
-        $this->assertNotNull($latestLedgerResponse->id);
-        $this->assertNotNull($latestLedgerResponse->protocolVersion);
-        // New fields added in RPC v25.0.0
-        $this->assertNotNull($latestLedgerResponse->closeTime);
-        $this->assertGreaterThan(0, $latestLedgerResponse->closeTime);
-        $this->assertNotNull($latestLedgerResponse->headerXdr);
-        $this->assertNotEmpty($latestLedgerResponse->headerXdr);
-        $this->assertNotNull($latestLedgerResponse->metadataXdr);
-        $this->assertNotEmpty($latestLedgerResponse->metadataXdr);
-        $startLedger = $latestLedgerResponse->sequence - 200;
-        $paginationOptions = new PaginationOptions(limit: 2);
-        $getTransactionsRequest = new GetTransactionsRequest(
+    public function testGetTransactions(): void
+    {
+        // Far enough back that the closed ledgers fill both pages.
+        $startLedger = $this->server->getLatestLedger()->sequence - 200;
+        $firstPage = $this->server->getTransactions(new GetTransactionsRequest(
             startLedger: $startLedger,
-            paginationOptions: $paginationOptions,
-        );
-        $getTransactionsResponse = $this->server->getTransactions($getTransactionsRequest);
-        $this->assertNotNull($getTransactionsResponse->transactions);
-        $this->assertNotNull($getTransactionsResponse->latestLedger);
-        $this->assertNotNull($getTransactionsResponse->oldestLedger);
-        $this->assertNotNull($getTransactionsResponse->latestLedgerCloseTimestamp);
-        $this->assertNotNull($getTransactionsResponse->oldestLedgerCloseTimestamp);
-        $this->assertNotNull($getTransactionsResponse->cursor);
-        $this->assertGreaterThan(0, count($getTransactionsResponse->transactions));
+            paginationOptions: new PaginationOptions(limit: 2),
+        ));
+        $this->assertNull($firstPage->error);
+        $this->assertNotNull($firstPage->latestLedger);
+        $this->assertNotNull($firstPage->oldestLedger);
+        $this->assertNotNull($firstPage->latestLedgerCloseTimestamp);
+        $this->assertNotNull($firstPage->oldestLedgerCloseTimestamp);
+        $this->assertNotNull($firstPage->cursor);
+        $this->assertCount(2, $firstPage->transactions);
 
-        $paginationOptions = new PaginationOptions(
-            cursor: $getTransactionsResponse->cursor,
-            limit: 2,
-        );
-        $getTransactionsRequest = new GetTransactionsRequest(paginationOptions: $paginationOptions);
-        $getTransactionsResponse = $this->server->getTransactions($getTransactionsRequest);
-        $this->assertNotNull($getTransactionsResponse->transactions);
-        $this->assertCount(2, $getTransactionsResponse->transactions);
+        $secondPage = $this->server->getTransactions(new GetTransactionsRequest(
+            paginationOptions: new PaginationOptions(cursor: $firstPage->cursor, limit: 2),
+        ));
+        $this->assertNull($secondPage->error);
+        $this->assertCount(2, $secondPage->transactions);
 
-        // upload contract wasm
-        $contractCode = file_get_contents(self::HELLO_CONTRACT_PATH, false);
-        $uploadContractHostFunction = new UploadContractWasmHostFunction($contractCode);
-        $op = (new InvokeHostFunctionOperationBuilder($uploadContractHostFunction))->build();
-
-        sleep(5);
-        $account = $this->server->getAccount($this->accountAId);
-        assertNotNull($account);
-        $transaction = (new TransactionBuilder($account))
-            ->addOperation($op)->build();
-
-        // simulate first to get the transaction data and fee
-        $request = new SimulateTransactionRequest($transaction);
-        $simulateResponse = $this->server->simulateTransaction($request);
-
-        $this->assertNull($simulateResponse->error);
-        $this->assertNull($simulateResponse->resultError);
-        $this->assertNotNull($simulateResponse->results);
-        $this->assertNotNull($simulateResponse->latestLedger);
-        $this->assertEquals(1, $simulateResponse->results->count());
-        $this->assertNotNull($simulateResponse->getTransactionData());
-        $this->assertNotNull($simulateResponse->getFootprint());
-        $this->assertGreaterThan(1, $simulateResponse->minResourceFee);
-
-        $transactionData = $simulateResponse->transactionData;
-        $minResourceFee = $simulateResponse->minResourceFee;
-
-        // set the transaction data + fee and sign
-        $transaction->setSorobanTransactionData($transactionData);
-        $transaction->addResourceFee($minResourceFee);
-        $transaction->sign($this->accountAKeyPair, $this->network);
-
-        // check transaction xdr encoding back and forth
-        $transctionEnvelopeXdr = $transaction->toEnvelopeXdrBase64();
-        $this->assertEquals($transctionEnvelopeXdr,
-            Transaction::fromEnvelopeBase64XdrString($transctionEnvelopeXdr)->toEnvelopeXdrBase64());
-
-        print($transaction->toEnvelopeXdrBase64() . PHP_EOL);
-
-        // send the transaction
-        $sendResponse = $this->server->sendTransaction($transaction);
-        $this->assertNull($sendResponse->error);
-        $this->assertNotNull($sendResponse->hash);
-        $this->assertNotNull($sendResponse->status);
-        $this->assertNotEquals(SendTransactionResponse::STATUS_ERROR, $sendResponse->status);
-        if ($sendResponse->error == null) {
-            print("Transaction Id: " . $sendResponse->hash . PHP_EOL);
-            print("Status: " . $sendResponse->status . PHP_EOL);
-        }
-
-        // poll until status is success or error
-        $statusResponse = $this->pollStatus($this->server, $sendResponse->hash);
-        $this->assertNotNull($statusResponse);
-        $helloContractWasmId = $statusResponse->getWasmId();
-        $this->assertNotNull($helloContractWasmId);
-        //print("wasm id: " . $helloContractWasmId . PHP_EOL);
-
-        $contractCodeEntry = $this->server->loadContractCodeForWasmId($helloContractWasmId);
-        $this->assertNotNull($contractCodeEntry);
-        $loadedSourceCode = $contractCodeEntry->code->value;
-        $this->assertEquals($contractCode, $loadedSourceCode);
-
-        // check horizon response decoding.
-        sleep(5);
-        $transactionResponse = $this->sdk->requestTransaction($sendResponse->hash);
-        $this->assertEquals(1, $transactionResponse->getOperationCount());
-        $this->assertEquals($transctionEnvelopeXdr, $transactionResponse->getEnvelopeXdr()->toBase64Xdr());
-        $meta = $transactionResponse->getResultMetaXdrBase64();
-
-        // parsing meta is working
-        if ($meta !== null) {
-            $metaXdr = XdrTransactionMeta::fromBase64Xdr($meta);
-            $this->assertEquals($meta, $metaXdr->toBase64Xdr());
-        }
-
-        // check horizon operation response
-        $operationsResponse = $this->sdk->operations()->forTransaction($sendResponse->hash)->limit(10)->order("desc")->execute();
-        $this->assertTrue($operationsResponse->getOperations()->count() == 1);
-        $firstOp = $operationsResponse->getOperations()->toArray()[0];
-        if ($firstOp instanceof InvokeHostFunctionOperationResponse) {
-            $hostFunctionType = $firstOp->function;
-            $this->assertEquals("HostFunctionTypeHostFunctionTypeUploadContractWasm", $hostFunctionType);
-        } else {
-            $this->fail();
-        }
-
-        $this->bumpContractCodeFootprint($this->server, $this->accountAKeyPair, $helloContractWasmId, 100000);
-
-        // create contract
-        $createContractHostFunction = new CreateContractHostFunction(Address::fromAccountId($this->accountAId), $helloContractWasmId);
-        $builder = new InvokeHostFunctionOperationBuilder($createContractHostFunction);
-        $op = $builder->build();
-        sleep(5);
-        $accountA = $this->server->getAccount($this->accountAId);
-        assertNotNull($accountA);
-        $transaction = (new TransactionBuilder($accountA))
-            ->addOperation($op)->build();
-
-        // simulate first to get the transaction data + fee
-        $request = new SimulateTransactionRequest($transaction);
-        $simulateResponse = $this->server->simulateTransaction($request);
-
-        $this->assertNull($simulateResponse->error);
-        $this->assertNull($simulateResponse->resultError);
-        $this->assertNotNull($simulateResponse->results);
-        $this->assertNotNull($simulateResponse->latestLedger);
-        $this->assertEquals(1, $simulateResponse->results->count());
-        $this->assertNotNull($simulateResponse->getTransactionData());
-        $this->assertNotNull($simulateResponse->getSorobanAuth());
-        $this->assertNotNull($simulateResponse->getFootprint());
-        $this->assertGreaterThan(1, $simulateResponse->minResourceFee);
-
-        // set the transaction data + fee  + auth and sign
-        $transaction->setSorobanTransactionData($simulateResponse->transactionData);
-        $transaction->setSorobanAuth($simulateResponse->getSorobanAuth());
-        $transaction->addResourceFee($simulateResponse->minResourceFee);
-        $transaction->sign($this->accountAKeyPair, $this->network);
-
-        // check transaction xdr encoding back and forth
-        $transctionEnvelopeXdr = $transaction->toEnvelopeXdrBase64();
-        $this->assertEquals($transctionEnvelopeXdr,
-            Transaction::fromEnvelopeBase64XdrString($transctionEnvelopeXdr)->toEnvelopeXdrBase64());
-
-        // send the transaction
-        $sendResponse = $this->server->sendTransaction($transaction);
-        $this->assertNull($sendResponse->error);
-        $this->assertNotNull($sendResponse->hash);
-        $this->assertNotNull($sendResponse->status);
-        $this->assertNotEquals(SendTransactionResponse::STATUS_ERROR, $sendResponse->status);
-
-        // poll until status is success or error
-        $statusResponse = $this->pollStatus($this->server, $sendResponse->hash);
-        $this->assertNotNull($statusResponse);
-        $helloContractId = $statusResponse->getCreatedContractId();
-        $this->assertNotNull($helloContractId);
-
-        print("contract id: " . StrKey::encodeContractIdHex($helloContractId) . PHP_EOL);
-
-        $contractCodeEntry =  $this->server->loadContractCodeForContractId($helloContractId);
-        $this->assertNotNull($contractCodeEntry);
-        $loadedSourceCode = $contractCodeEntry->code->value;
-        $this->assertEquals($contractCode, $loadedSourceCode);
-
-        $contractInfo = $this->server->loadContractInfoForContractId($helloContractId);
-        $this->assertNotNull($contractInfo);
-        $this->assertTrue(count($contractInfo->specEntries) > 0);
-        $this->assertTrue(count($contractInfo->metaEntries) > 0);
-
-        $contractInfo = $this->server->loadContractInfoForWasmId($helloContractWasmId);
-        $this->assertNotNull($contractInfo);
-        $this->assertTrue(count($contractInfo->specEntries) > 0);
-        $this->assertTrue(count($contractInfo->metaEntries) > 0);
-
-        sleep(5);
-
-        // check horizon response decoding.
-        $transactionResponse = $this->sdk->requestTransaction($sendResponse->hash);
-        $this->assertEquals(1, $transactionResponse->getOperationCount());
-        $this->assertEquals($transctionEnvelopeXdr, $transactionResponse->getEnvelopeXdr()->toBase64Xdr());
-        $meta = $transactionResponse->getResultMetaXdrBase64();
-
-        // parsing meta is working
-        if ($meta !== null) {
-            $metaXdr = XdrTransactionMeta::fromBase64Xdr($meta);
-            $this->assertEquals($meta, $metaXdr->toBase64Xdr());
-        }
-
-        // check horizon operation response
-        $operationsResponse = $this->sdk->operations()->forTransaction($sendResponse->hash)->limit(10)->order("desc")->execute();
-        $this->assertTrue($operationsResponse->getOperations()->count() == 1);
-        $firstOp = $operationsResponse->getOperations()->toArray()[0];
-        if ($firstOp instanceof InvokeHostFunctionOperationResponse) {
-            $hostFunctionType = $firstOp->function;
-            $this->assertEquals("HostFunctionTypeHostFunctionTypeCreateContract", $hostFunctionType);
-        } else {
-            $this->fail();
-        }
-
-        // test get ledger entry
-        $footprint = $simulateResponse->getFootprint();
-        $contractCodeKey = $footprint->getContractCodeLedgerKey();
-        $this->assertNotNull($contractCodeKey);
-        $contractDataKey = $footprint->getContractDataLedgerKey();
-        $this->assertNotNull($contractDataKey);
-
-        $contractCodeEntryResponse = $this->server->getLedgerEntries([$contractCodeKey]);
-        $this->assertNotNull($contractCodeEntryResponse->entries);
-        $this->assertCount(1,$contractCodeEntryResponse->entries);
-        $this->assertNotNull($contractCodeEntryResponse->latestLedger);
-        $this->assertNotNull($contractCodeEntryResponse->entries[0]->key);
-        $this->assertNotNull($contractCodeEntryResponse->entries[0]->lastModifiedLedgerSeq);
-        $this->assertNotNull($contractCodeEntryResponse->entries[0]->getLedgerEntryDataXdr());
-
-        $contractDataEntryResponse = $this->server->getLedgerEntries([$contractDataKey]);
-        $this->assertNotNull($contractDataEntryResponse->entries);
-        $this->assertCount(1,$contractDataEntryResponse->entries);
-        $this->assertNotNull($contractDataEntryResponse->latestLedger);
-        $this->assertNotNull($contractDataEntryResponse->entries[0]->key);
-        $this->assertNotNull($contractDataEntryResponse->entries[0]->lastModifiedLedgerSeq);
-        $this->assertNotNull($contractDataEntryResponse->entries[0]->getLedgerEntryDataXdr());
-
-        // test restore
-        $this->restoreContractFootprint($this->server, $this->accountAKeyPair, self::HELLO_CONTRACT_PATH);
-
-        // invoke contract
-        $argVal = XdrSCVal::forSymbol("friend");
-        $accountA = $this->server->getAccount($this->accountAId);
-        assertNotNull($accountA);
-
-        $invokeContractHostFunction = new InvokeContractHostFunction($helloContractId, "hello", [$argVal]);
-        $builder = new InvokeHostFunctionOperationBuilder($invokeContractHostFunction);
-        $op = $builder->build();
-
-        $transaction = (new TransactionBuilder($accountA))
-            ->addOperation($op)->build();
-
-        // simulate first to get the transaction data + fee
-        $request = new SimulateTransactionRequest($transaction);
-        $simulateResponse = $this->server->simulateTransaction($request);
-
-        $this->assertNull($simulateResponse->error);
-        $this->assertNull($simulateResponse->resultError);
-        $this->assertNotNull($simulateResponse->results);
-        $this->assertNotNull($simulateResponse->latestLedger);
-        $this->assertEquals(1, $simulateResponse->results->count());
-        $this->assertNotNull($simulateResponse->getTransactionData());
-        $this->assertNotNull($simulateResponse->getFootprint());
-        $this->assertGreaterThan(1, $simulateResponse->minResourceFee);
-
-        // set the transaction data  + fee and sign
-        $transaction->setSorobanTransactionData($simulateResponse->getTransactionData());
-        $transaction->addResourceFee($simulateResponse->minResourceFee);
-        $transaction->sign($this->accountAKeyPair, $this->network);
-
-        // check transaction xdr encoding back and forth
-        $transctionEnvelopeXdr = $transaction->toEnvelopeXdrBase64();
-        $this->assertEquals($transctionEnvelopeXdr,
-            Transaction::fromEnvelopeBase64XdrString($transctionEnvelopeXdr)->toEnvelopeXdrBase64());
-
-        // send the transaction
-        $sendResponse = $this->server->sendTransaction($transaction);
-        $this->assertNull($sendResponse->error);
-        $this->assertNotNull($sendResponse->hash);
-        $this->assertNotNull($sendResponse->status);
-        $this->assertNotEquals(SendTransactionResponse::STATUS_ERROR, $sendResponse->status);
-
-        // poll until status is success or error
-        $statusResponse = $this->pollStatus($this->server, $sendResponse->hash);
-        $this->assertNotNull($statusResponse);
-
-        $resultValue = $statusResponse->getResultValue();
-        $this->assertNotNull($resultValue);
-        $resVec = $resultValue->vec;
-        $this->assertNotNull($resVec);
-        foreach ($resVec as $symVal) {
-            print($symVal->sym . PHP_EOL);
-        }
-
-        // user friendly
-        $resVal = $statusResponse->getResultValue();
-        $vec = $resVal?->getVec();
-        if ($vec != null && count($vec) > 1) {
-            print("[" . $vec[0]->sym . ", " . $vec[1]->sym . "]" . PHP_EOL);
-        }
-
-        // get transactions lists the invocation with its diagnostic events.
-        // A page holds at most 200 transactions, so the loop pages on when the
-        // start ledger holds more than one page.
-        $invokeTxInfo = null;
-        $getTransactionsRequest = new GetTransactionsRequest(
-            startLedger: $statusResponse->ledger,
-            paginationOptions: new PaginationOptions(limit: 200),
-        );
-        for ($page = 0; $page < 5 && $invokeTxInfo === null; $page++) {
-            $getTransactionsResponse = $this->server->getTransactions($getTransactionsRequest);
-            $this->assertNotNull($getTransactionsResponse->transactions);
-            foreach ($getTransactionsResponse->transactions as $txInfo) {
-                if ($txInfo->txHash === $sendResponse->hash) {
-                    $invokeTxInfo = $txInfo;
-                }
-            }
-            $getTransactionsRequest = new GetTransactionsRequest(
-                paginationOptions: new PaginationOptions(cursor: $getTransactionsResponse->cursor, limit: 200),
+        $allTransactions = array_merge($firstPage->transactions, $secondPage->transactions);
+        for ($i = 1; $i < count($allTransactions); $i++) {
+            $prev = $allTransactions[$i - 1];
+            $curr = $allTransactions[$i];
+            $this->assertTrue(
+                $prev->ledger < $curr->ledger
+                || ($prev->ledger === $curr->ledger && $prev->applicationOrder < $curr->applicationOrder),
+                sprintf(
+                    'Expected transaction (%d, %d) to follow (%d, %d) strictly',
+                    $curr->ledger,
+                    $curr->applicationOrder,
+                    $prev->ledger,
+                    $prev->applicationOrder,
+                ),
             );
         }
-        $this->assertNotNull($invokeTxInfo);
-        $this->assertNotEmpty($invokeTxInfo->diagnosticEventsXdr);
-        foreach ($invokeTxInfo->diagnosticEventsXdr as $eventXdr) {
-            XdrDiagnosticEvent::fromBase64Xdr($eventXdr);
-        }
-
-        sleep(5);
-        // check horizon response decoding.
-        $transactionResponse = $this->sdk->requestTransaction($sendResponse->hash);
-        $this->assertEquals(1, $transactionResponse->getOperationCount());
-        $this->assertEquals($transctionEnvelopeXdr, $transactionResponse->getEnvelopeXdr()->toBase64Xdr());
-        $meta = $transactionResponse->getResultMetaXdrBase64();
-
-        // parsing meta is working
-        if ($meta !== null) {
-            $metaXdr = XdrTransactionMeta::fromBase64Xdr($meta);
-            $this->assertEquals($meta, $metaXdr->toBase64Xdr());
-        }
-
-        // check horizon operation response
-        $operationsResponse = $this->sdk->operations()->forTransaction($sendResponse->hash)->limit(10)->order("desc")->execute();
-        $this->assertTrue($operationsResponse->getOperations()->count() == 1);
-        $firstOp = $operationsResponse->getOperations()->toArray()[0];
-        if ($firstOp instanceof InvokeHostFunctionOperationResponse) {
-            $hostFunctionType = $firstOp->function;
-            $this->assertEquals("HostFunctionTypeHostFunctionTypeInvokeContract", $hostFunctionType);
-            foreach ($firstOp->getParameters() as $parameter) {
-                $this->assertNotEquals("", trim($parameter->type));
-                $this->assertNotNull($parameter->value);
-                $this->assertNotEquals("", trim($parameter->value));
-                print("Parameter type :" . $parameter->type . " value: " . $parameter->value . PHP_EOL);
-            }
-        } else {
-            $this->fail();
-        }
-
-        // test deploy create token contract with asset
-
-        // prepare account and asset
-        $accountBKeyPair = KeyPair::random();
-        $accountBId = $accountBKeyPair->getAccountId();
-        // fund account
-        TestUtils::fundTestAccountAndAwaitVisibility(
-            $accountBId,
-            rpc: $this->server,
-            horizon: $this->sdk,
-            useFuturenet: $this->testOn !== 'testnet',
-        );
-
-        $accountB = $this->server->getAccount($accountBId);
-        assertNotNull($accountB);
-        $iomAsset = new AssetTypeCreditAlphanum4("IOM", $this->accountAId);
-        $changeTrustBOperation = (new ChangeTrustOperationBuilder($iomAsset, "200999"))
-            ->setSourceAccount($accountBId)->build();
-        $paymentOperation = (new PaymentOperationBuilder($accountBId, $iomAsset, "100"))->setSourceAccount($this->accountAId)->build();
-        $transaction = (new TransactionBuilder($accountB))
-            ->addOperation($changeTrustBOperation)
-            ->addOperation($paymentOperation)
-            ->build();
-        $transaction->sign($this->accountAKeyPair, $this->network);
-        $transaction->sign($accountBKeyPair, $this->network);
-        $response = $this->sdk->submitTransaction($transaction);
-        $this->assertTrue($response->isSuccessful());
-
-        // simulate
-        sleep(5);
-        $accountB = $this->server->getAccount($accountBId);
-        assertNotNull($accountB);
-
-        $deploySACWithAssetHostFunction = new DeploySACWithAssetHostFunction($iomAsset);
-        $builder = new InvokeHostFunctionOperationBuilder($deploySACWithAssetHostFunction);
-        $op = $builder->build();
-
-        $transaction = (new TransactionBuilder($accountB))
-            ->addOperation($op)->build();
-
-        // simulate first to get the transaction data + fee
-        $request = new SimulateTransactionRequest($transaction);
-        $simulateResponse = $this->server->simulateTransaction($request);
-
-        $this->assertNull($simulateResponse->error);
-        $this->assertNull($simulateResponse->resultError);
-        $this->assertNotNull($simulateResponse->results);
-        $this->assertNotNull($simulateResponse->latestLedger);
-        $this->assertEquals(1, $simulateResponse->results->count());
-        $this->assertNotNull($simulateResponse->results->toArray()[0]->getResultValue());
-        $this->assertNotNull($simulateResponse->getTransactionData());
-        $this->assertNotNull($simulateResponse->getFootprint());
-        $this->assertGreaterThan(1, $simulateResponse->minResourceFee);
-
-
-        // set the transaction data + fee and sign
-        $transaction->setSorobanTransactionData($simulateResponse->getTransactionData());
-        $transaction->addResourceFee($simulateResponse->minResourceFee);
-        $transaction->sign($accountBKeyPair, $this->network);
-
-        // check transaction xdr encoding back and forth
-        $transctionEnvelopeXdr = $transaction->toEnvelopeXdrBase64();
-        $this->assertEquals($transctionEnvelopeXdr,
-            Transaction::fromEnvelopeBase64XdrString($transctionEnvelopeXdr)->toEnvelopeXdrBase64());
-
-        // send the transaction
-        $sendResponse = $this->server->sendTransaction($transaction);
-        $this->assertNull($sendResponse->error);
-        $this->assertNotNull($sendResponse->hash);
-        $this->assertNotNull($sendResponse->status);
-        $this->assertNotEquals(SendTransactionResponse::STATUS_ERROR, $sendResponse->status);
-
-        // poll until status is success or error
-        $statusResponse = $this->pollStatus($this->server, $sendResponse->hash);
-        $this->assertNotNull($statusResponse);
-        $ctcId = $statusResponse->getCreatedContractId();
-        $this->assertNotNull($ctcId);
-
-        sleep(5);
-
-        // check horizon response decoding.
-        $transactionResponse = $this->sdk->requestTransaction($sendResponse->hash);
-        $this->assertEquals(1, $transactionResponse->getOperationCount());
-        $this->assertEquals($transctionEnvelopeXdr, $transactionResponse->getEnvelopeXdr()->toBase64Xdr());
-        $meta = $transactionResponse->getResultMetaXdrBase64();
-
-        // parsing meta is working
-        if ($meta !== null) {
-            $metaXdr = XdrTransactionMeta::fromBase64Xdr($meta);
-            $this->assertEquals($meta, $metaXdr->toBase64Xdr());
-        }
-
-        // check horizon operation response
-        $operationsResponse = $this->sdk->operations()->forTransaction($sendResponse->hash)->limit(10)->order("desc")->execute();
-        $this->assertTrue($operationsResponse->getOperations()->count() == 1);
-        $firstOp = $operationsResponse->getOperations()->toArray()[0];
-        if ($firstOp instanceof InvokeHostFunctionOperationResponse) {
-            $hostFunctionType =  $firstOp->function;
-            $this->assertEquals("HostFunctionTypeHostFunctionTypeCreateContract", $hostFunctionType);
-        } else {
-            $this->fail();
-        }
-
-        // deploy the asset contract of another asset as CREATE_CONTRACT_V2 with an empty argument list
-        $accountB = $this->server->getAccount($accountBId);
-        assertNotNull($accountB);
-        $sacV2Asset = new AssetTypeCreditAlphanum12("IOMSACV2", $this->accountAId);
-        $sacV2Op = (new InvokeHostFunctionOperationBuilder(new DeploySACWithAssetHostFunction($sacV2Asset, [])))->build();
-        $sacV2HostFunction = $sacV2Op->toOperationBody()->getInvokeHostFunctionOperation()?->hostFunction;
-        $this->assertEquals(XdrHostFunctionType::HOST_FUNCTION_TYPE_CREATE_CONTRACT_V2, $sacV2HostFunction?->type->value);
-        $this->assertSame([], $sacV2HostFunction->createContractV2?->constructorArgs);
-        $transaction = (new TransactionBuilder($accountB))->addOperation($sacV2Op)->build();
-        $simulateResponse = $this->server->simulateTransaction(new SimulateTransactionRequest($transaction));
-        $this->assertNull($simulateResponse->error);
-        $this->assertNull($simulateResponse->resultError);
-        $transaction->setSorobanTransactionData($simulateResponse->getTransactionData());
-        $transaction->addResourceFee($simulateResponse->minResourceFee);
-        $transaction->sign($accountBKeyPair, $this->network);
-        $sacV2EnvelopeXdr = $transaction->toEnvelopeXdrBase64();
-        $this->assertEquals($sacV2EnvelopeXdr,
-            Transaction::fromEnvelopeBase64XdrString($sacV2EnvelopeXdr)->toEnvelopeXdrBase64());
-        $sendResponse = $this->server->sendTransaction($transaction);
-        $this->assertNull($sendResponse->error);
-        $this->assertSame(bin2hex($transaction->hash($this->network)), $sendResponse->hash);
-        $statusResponse = $this->pollStatus($this->server, $sendResponse->hash);
-        $this->assertEquals(GetTransactionResponse::STATUS_SUCCESS, $statusResponse?->status);
-        $this->assertNotNull($statusResponse->getCreatedContractId());
-
-        // test contract data fetching
-        $entry = $this->server->getContractData(
-            $helloContractId,
-            XdrSCVal::forLedgerKeyContractInstance(),
-            XdrContractDataDurability::PERSISTENT(),
-        );
-        assertNotNull($entry);
-    }
-
-    public function testSorobanEvents(): void
-    {
-
-        $contractId = $this->deployContract($this->server, self::EVENTS_CONTRACT_PATH, $this->accountAKeyPair);
-
-        $contractInfo = $this->server->loadContractInfoForContractId(StrKey::encodeContractIdHex($contractId));
-        $this->assertNotNull($contractInfo);
-        $this->assertTrue(count($contractInfo->specEntries) > 0);
-        $this->assertTrue(count($contractInfo->metaEntries) > 0);
-
-        sleep(3);
-
-        // invoke
-        $fnName = "increment";
-        $accountA = $this->server->getAccount($this->accountAId);
-        assertNotNull($accountA);
-
-        $invokeContractHostFunction = new InvokeContractHostFunction($contractId, $fnName);
-        $builder = new InvokeHostFunctionOperationBuilder($invokeContractHostFunction);
-        $op = $builder->build();
-
-        $transaction = (new TransactionBuilder($accountA))
-            ->addOperation($op)->build();
-
-        // simulate first to get the transaction data and fee
-        $request = new SimulateTransactionRequest($transaction);
-        $simulateResponse = $this->server->simulateTransaction($request);
-
-        $this->assertNull($simulateResponse->error);
-        $this->assertNull($simulateResponse->resultError);
-        $this->assertNotNull($simulateResponse->events);
-        $this->assertCount(3, $simulateResponse->events);
-        $xdrEvent = XdrDiagnosticEvent::fromBase64Xdr($simulateResponse->events[0]);
-        $this->assertNotNull($xdrEvent);
-
-        // set the transaction data  + fee and sign
-        $transaction->setSorobanTransactionData($simulateResponse->getTransactionData());
-        $transaction->addResourceFee($simulateResponse->minResourceFee);
-        $transaction->sign($this->accountAKeyPair, $this->network);
-
-        // send the transaction
-        $sendResponse = $this->server->sendTransaction($transaction);
-        $this->assertNull($sendResponse->error);
-        $this->assertNotEquals(SendTransactionResponse::STATUS_ERROR, $sendResponse->status);
-
-        // poll until status is success or error
-        $statusResponse = $this->pollStatus($this->server, $sendResponse->hash);
-        $this->assertNotNull($statusResponse);
-
-        sleep(5);
-        $transactionResponse = $this->sdk->requestTransaction($sendResponse->hash);
-        $this->assertEquals(1, $transactionResponse->getOperationCount());
-
-        // get events
-        $ledger = $transactionResponse->getLedger();
-        $startLedger = $ledger;
-
-        // seams that position of the topic in the filter must match event topics ...
-        $topicFilter = new TopicFilter(["*", XdrSCVal::forSymbol("increment")->toBase64Xdr()]);
-        //$topicFilter = new TopicFilter([XdrSCVal::forSymbol("COUNTER")->toBase64Xdr(), "*"]);
-        $topicFilters = new TopicFilters($topicFilter);
-
-        $eventFilter = new EventFilter("contract", [StrKey::encodeContractIdHex($contractId)], $topicFilters);
-        $eventFilters = new EventFilters();
-        $eventFilters->add($eventFilter);
-
-        $paginationOptions = new PaginationOptions(limit: 2);
-        $request = new GetEventsRequest(
-            startLedger: $startLedger,
-            endLedger: $startLedger + 5,
-            filters: $eventFilters,
-            paginationOptions: $paginationOptions,
-        );
-        $response = $this->server->getEvents($request);
-        $this->assertGreaterThan(0, count($response->events));
-
-        // Verify the new fields are populated
-        $this->assertNotNull($response->oldestLedger);
-        $this->assertGreaterThan(0, $response->oldestLedger);
-        $this->assertNotNull($response->latestLedgerCloseTime);
-        $this->assertGreaterThan(0, $response->latestLedgerCloseTime);
-        $this->assertNotNull($response->oldestLedgerCloseTime);
-        $this->assertGreaterThan(0, $response->oldestLedgerCloseTime);
-        $this->assertLessThanOrEqual($response->latestLedger, $response->oldestLedger);
-
-    }
-
-    public function testSorobanTransactionEventsParsing(): void
-    {
-        $body = "{  \"jsonrpc\": \"2.0\",  \"id\": 8675309,  \"result\": {    \"latestLedger\": 1317536,    \"latestLedgerCloseTime\": \"1748999063\",    \"oldestLedger\": 1297535,    \"oldestLedgerCloseTime\": \"1748898975\",    \"status\": \"SUCCESS\",    \"txHash\": \"2e29cacfc90565027c44bb9477f58af7c179309b5234d6742cd7e7301fcd847f\",    \"applicationOrder\": 1,    \"feeBump\": false,    \"envelopeXdr\": \"AAAAAgAAAADte5nJrehJq/pu3qlV/bASRSOiJVXdNC+gQW/nxVNWuQBY644AEETyAAAOngAAAAAAAAAAAAAAAQAAAAAAAAAYAAAAAAAAAAHf65G24dyt1q+Xu3xFX5fzdHcKf3j2lXO5n11b+EnOfAAAAA1jcmVhdGVfZXNjcm93AAAAAAAABQAAAAUAAAAAAAaRmQAAABIAAAAAAAAAACcMY2GvjF3igK326WyiU8hv107p9YxvAS29gt1fml2WAAAAEgAAAAAAAAAAyewwXk7lqpxiQNYP3VlZ1EEprNK+dSBV4KQ9iluwbx8AAAASAAAAAAAAAAAY2Rm1IXXndEI0rYg2bt1/rw2mi1SYOUT2qeKPvf56cgAAABIAAAABusKzizgXRsUWKJQRrpWHAWG/yujQ6LBT/pMDljEiAegAAAAAAAAAAQAAAAAAAAACAAAABgAAAAHf65G24dyt1q+Xu3xFX5fzdHcKf3j2lXO5n11b+EnOfAAAABQAAAABAAAABw92WUOXbPOCn5SPHsgIOq8K1UypMpJe18Eh5s6eH8KeAAAAAQAAAAYAAAAB3+uRtuHcrdavl7t8RV+X83R3Cn949pVzuZ9dW/hJznwAAAAQAAAAAQAAAAIAAAAPAAAABVN0YXRlAAAAAAAABQAAAAAABpGZAAAAAQA1p5gAAEC0AAABuAAAAAAAWOsqAAAAAcVTVrkAAABAkR3EyCbHmZqEzQ1hvb1u2zY8PMqfhm7Z8zULGlpdNV0rWSbchA/NDudYEYrQKdA0qy647T+ojtdMfwLrfHELCA==\",    \"resultXdr\": \"AAAAAABM5iEAAAAAAAAAAQAAAAAAAAAYAAAAANkPSp3CD6fXFropzD1Dse4sGrxEO/NPfv6SvhMR1kNkAAAAAA==\",    \"resultMetaXdr\": \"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\",    \"diagnosticEventsXdr\": [      \"AAAAAQAAAAAAAAAAAAAAAgAAAAAAAAADAAAADwAAAAdmbl9jYWxsAAAAAA0AAAAg3+uRtuHcrdavl7t8RV+X83R3Cn949pVzuZ9dW/hJznwAAAAPAAAADWNyZWF0ZV9lc2Nyb3cAAAAAAAAQAAAAAQAAAAUAAAAFAAAAAAAGkZkAAAASAAAAAAAAAAAnDGNhr4xd4oCt9ulsolPIb9dO6fWMbwEtvYLdX5pdlgAAABIAAAAAAAAAAMnsMF5O5aqcYkDWD91ZWdRBKazSvnUgVeCkPYpbsG8fAAAAEgAAAAAAAAAAGNkZtSF153RCNK2INm7df68NpotUmDlE9qnij73+enIAAAASAAAAAbrCs4s4F0bFFiiUEa6VhwFhv8ro0OiwU/6TA5YxIgHo\",      \"AAAAAQAAAAAAAAAB3+uRtuHcrdavl7t8RV+X83R3Cn949pVzuZ9dW/hJznwAAAABAAAAAAAAAAEAAAAPAAAABGluaXQAAAAQAAAAAQAAAAUAAAAFAAAAAAAGkZkAAAASAAAAAAAAAAAnDGNhr4xd4oCt9ulsolPIb9dO6fWMbwEtvYLdX5pdlgAAABIAAAAAAAAAAMnsMF5O5aqcYkDWD91ZWdRBKazSvnUgVeCkPYpbsG8fAAAAEgAAAAAAAAAAGNkZtSF153RCNK2INm7df68NpotUmDlE9qnij73+enIAAAASAAAAAbrCs4s4F0bFFiiUEa6VhwFhv8ro0OiwU/6TA5YxIgHo\",      \"AAAAAQAAAAAAAAAB3+uRtuHcrdavl7t8RV+X83R3Cn949pVzuZ9dW/hJznwAAAACAAAAAAAAAAIAAAAPAAAACWZuX3JldHVybgAAAAAAAA8AAAANY3JlYXRlX2VzY3JvdwAAAAAAAAE=\",      \"AAAAAAAAAAAAAAAAAAAAAgAAAAAAAAACAAAADwAAAAxjb3JlX21ldHJpY3MAAAAPAAAACnJlYWRfZW50cnkAAAAAAAUAAAAAAAAAAw==\",      \"AAAAAAAAAAAAAAAAAAAAAgAAAAAAAAACAAAADwAAAAxjb3JlX21ldHJpY3MAAAAPAAAAC3dyaXRlX2VudHJ5AAAAAAUAAAAAAAAAAQ==\",      \"AAAAAAAAAAAAAAAAAAAAAgAAAAAAAAACAAAADwAAAAxjb3JlX21ldHJpY3MAAAAPAAAAEGxlZGdlcl9yZWFkX2J5dGUAAAAFAAAAAAAAQLQ=\",      \"AAAAAAAAAAAAAAAAAAAAAgAAAAAAAAACAAAADwAAAAxjb3JlX21ldHJpY3MAAAAPAAAAEWxlZGdlcl93cml0ZV9ieXRlAAAAAAAABQAAAAAAAAG4\",      \"AAAAAAAAAAAAAAAAAAAAAgAAAAAAAAACAAAADwAAAAxjb3JlX21ldHJpY3MAAAAPAAAADXJlYWRfa2V5X2J5dGUAAAAAAAAFAAAAAAAAAKg=\",      \"AAAAAAAAAAAAAAAAAAAAAgAAAAAAAAACAAAADwAAAAxjb3JlX21ldHJpY3MAAAAPAAAADndyaXRlX2tleV9ieXRlAAAAAAAFAAAAAAAAAAA=\",      \"AAAAAAAAAAAAAAAAAAAAAgAAAAAAAAACAAAADwAAAAxjb3JlX21ldHJpY3MAAAAPAAAADnJlYWRfZGF0YV9ieXRlAAAAAAAFAAAAAAAAAGg=\",      \"AAAAAAAAAAAAAAAAAAAAAgAAAAAAAAACAAAADwAAAAxjb3JlX21ldHJpY3MAAAAPAAAAD3dyaXRlX2RhdGFfYnl0ZQAAAAAFAAAAAAAAAbg=\",      \"AAAAAAAAAAAAAAAAAAAAAgAAAAAAAAACAAAADwAAAAxjb3JlX21ldHJpY3MAAAAPAAAADnJlYWRfY29kZV9ieXRlAAAAAAAFAAAAAAAAQEw=\",      \"AAAAAAAAAAAAAAAAAAAAAgAAAAAAAAACAAAADwAAAAxjb3JlX21ldHJpY3MAAAAPAAAAD3dyaXRlX2NvZGVfYnl0ZQAAAAAFAAAAAAAAAAA=\",      \"AAAAAAAAAAAAAAAAAAAAAgAAAAAAAAACAAAADwAAAAxjb3JlX21ldHJpY3MAAAAPAAAACmVtaXRfZXZlbnQAAAAAAAUAAAAAAAAAAQ==\",      \"AAAAAAAAAAAAAAAAAAAAAgAAAAAAAAACAAAADwAAAAxjb3JlX21ldHJpY3MAAAAPAAAAD2VtaXRfZXZlbnRfYnl0ZQAAAAAFAAAAAAAAAQQ=\",      \"AAAAAAAAAAAAAAAAAAAAAgAAAAAAAAACAAAADwAAAAxjb3JlX21ldHJpY3MAAAAPAAAACGNwdV9pbnNuAAAABQAAAAAAM2BC\",      \"AAAAAAAAAAAAAAAAAAAAAgAAAAAAAAACAAAADwAAAAxjb3JlX21ldHJpY3MAAAAPAAAACG1lbV9ieXRlAAAABQAAAAAAGwer\",      \"AAAAAAAAAAAAAAAAAAAAAgAAAAAAAAACAAAADwAAAAxjb3JlX21ldHJpY3MAAAAPAAAAEWludm9rZV90aW1lX25zZWNzAAAAAAAABQAAAAAACD99\",      \"AAAAAAAAAAAAAAAAAAAAAgAAAAAAAAACAAAADwAAAAxjb3JlX21ldHJpY3MAAAAPAAAAD21heF9yd19rZXlfYnl0ZQAAAAAFAAAAAAAAAFQ=\",      \"AAAAAAAAAAAAAAAAAAAAAgAAAAAAAAACAAAADwAAAAxjb3JlX21ldHJpY3MAAAAPAAAAEG1heF9yd19kYXRhX2J5dGUAAAAFAAAAAAAAAbg=\",      \"AAAAAAAAAAAAAAAAAAAAAgAAAAAAAAACAAAADwAAAAxjb3JlX21ldHJpY3MAAAAPAAAAEG1heF9yd19jb2RlX2J5dGUAAAAFAAAAAAAAQEw=\",      \"AAAAAAAAAAAAAAAAAAAAAgAAAAAAAAACAAAADwAAAAxjb3JlX21ldHJpY3MAAAAPAAAAE21heF9lbWl0X2V2ZW50X2J5dGUAAAAABQAAAAAAAAEE\",      \"AAAAAQAAAAAAAAAB15KLcsJwPM/q9+uf9O9NUEpVqLl5/JtFDqLIQrTRzmEAAAABAAAAAAAAAAIAAAAPAAAAA2ZlZQAAAAASAAAAAAAAAADte5nJrehJq/pu3qlV/bASRSOiJVXdNC+gQW/nxVNWuQAAAAoAAAAAAAAAAAAAAAAAWOuO\",      \"AAAAAQAAAAAAAAAB15KLcsJwPM/q9+uf9O9NUEpVqLl5/JtFDqLIQrTRzmEAAAABAAAAAAAAAAIAAAAPAAAAA2ZlZQAAAAASAAAAAAAAAADte5nJrehJq/pu3qlV/bASRSOiJVXdNC+gQW/nxVNWuQAAAAr/////////////////8/qT\"    ],    \"events\": {      \"transactionEventsXdr\": [        \"AAAAAAAAAAAAAAAB15KLcsJwPM/q9+uf9O9NUEpVqLl5/JtFDqLIQrTRzmEAAAABAAAAAAAAAAIAAAAPAAAAA2ZlZQAAAAASAAAAAAAAAADte5nJrehJq/pu3qlV/bASRSOiJVXdNC+gQW/nxVNWuQAAAAoAAAAAAAAAAAAAAAAAWOuO\",        \"AAAAAQAAAAAAAAAB15KLcsJwPM/q9+uf9O9NUEpVqLl5/JtFDqLIQrTRzmEAAAABAAAAAAAAAAIAAAAPAAAAA2ZlZQAAAAASAAAAAAAAAADte5nJrehJq/pu3qlV/bASRSOiJVXdNC+gQW/nxVNWuQAAAAr/////////////////8/qT\"      ],      \"contractEventsXdr\": [        [          \"AAAAAAAAAAHf65G24dyt1q+Xu3xFX5fzdHcKf3j2lXO5n11b+EnOfAAAAAEAAAAAAAAAAQAAAA8AAAAEaW5pdAAAABAAAAABAAAABQAAAAUAAAAAAAaRmQAAABIAAAAAAAAAACcMY2GvjF3igK326WyiU8hv107p9YxvAS29gt1fml2WAAAAEgAAAAAAAAAAyewwXk7lqpxiQNYP3VlZ1EEprNK+dSBV4KQ9iluwbx8AAAASAAAAAAAAAAAY2Rm1IXXndEI0rYg2bt1/rw2mi1SYOUT2qeKPvf56cgAAABIAAAABusKzizgXRsUWKJQRrpWHAWG/yujQ6LBT/pMDljEiAeg=\",           \"AAAAAAAAAAHf65G24dyt1q+Xu3xFX5fzdHcKf3j2lXO5n11b+EnOfAAAAAEAAAAAAAAAAQAAAA8AAAAEaW5pdAAAABAAAAABAAAABQAAAAUAAAAAAAaRmQAAABIAAAAAAAAAACcMY2GvjF3igK326WyiU8hv107p9YxvAS29gt1fml2WAAAAEgAAAAAAAAAAyewwXk7lqpxiQNYP3VlZ1EEprNK+dSBV4KQ9iluwbx8AAAASAAAAAAAAAAAY2Rm1IXXndEI0rYg2bt1/rw2mi1SYOUT2qeKPvf56cgAAABIAAAABusKzizgXRsUWKJQRrpWHAWG/yujQ6LBT/pMDljEiAeg=\"        ],        [          \"AAAAAAAAAAHf65G24dyt1q+Xu3xFX5fzdHcKf3j2lXO5n11b+EnOfAAAAAEAAAAAAAAAAQAAAA8AAAAEaW5pdAAAABAAAAABAAAABQAAAAUAAAAAAAaRmQAAABIAAAAAAAAAACcMY2GvjF3igK326WyiU8hv107p9YxvAS29gt1fml2WAAAAEgAAAAAAAAAAyewwXk7lqpxiQNYP3VlZ1EEprNK+dSBV4KQ9iluwbx8AAAASAAAAAAAAAAAY2Rm1IXXndEI0rYg2bt1/rw2mi1SYOUT2qeKPvf56cgAAABIAAAABusKzizgXRsUWKJQRrpWHAWG/yujQ6LBT/pMDljEiAeg=\",           \"AAAAAAAAAAHf65G24dyt1q+Xu3xFX5fzdHcKf3j2lXO5n11b+EnOfAAAAAEAAAAAAAAAAQAAAA8AAAAEaW5pdAAAABAAAAABAAAABQAAAAUAAAAAAAaRmQAAABIAAAAAAAAAACcMY2GvjF3igK326WyiU8hv107p9YxvAS29gt1fml2WAAAAEgAAAAAAAAAAyewwXk7lqpxiQNYP3VlZ1EEprNK+dSBV4KQ9iluwbx8AAAASAAAAAAAAAAAY2Rm1IXXndEI0rYg2bt1/rw2mi1SYOUT2qeKPvf56cgAAABIAAAABusKzizgXRsUWKJQRrpWHAWG/yujQ6LBT/pMDljEiAeg=\"        ]      ]    },    \"ledger\": 1303424,    \"createdAt\": \"1748928444\"  }}";
-        $jsonData = @json_decode($body, true);
-        $txResponse = GetTransactionResponse::fromJson($jsonData);
-
-        // diagnosticEventsXdr is now at the top level of GetTransactionResponse, not in events
-        $this->assertCount(24, $txResponse->diagnosticEventsXdr);
-        $this->assertCount(2, $txResponse->events->transactionEventsXdr);
-        $this->assertCount(2, $txResponse->events->contractEventsXdr);
-        $this->assertCount(2, $txResponse->events->contractEventsXdr[0]);
-
-        foreach ($txResponse->diagnosticEventsXdr as $eventXdr) {
-            XdrDiagnosticEvent::fromBase64Xdr($eventXdr);
-        }
-        foreach ($txResponse->events->transactionEventsXdr as $eventXdr) {
-            XdrTransactionEvent::fromBase64Xdr($eventXdr);
-        }
-        foreach ($txResponse->events->contractEventsXdr as $eventsList) {
-            foreach ($eventsList as $eventXdr) {
-                XdrContractEvent::fromBase64Xdr($eventXdr);
-            }
-        }
-    }
-
-    public function testStrKeyEncoding(): void
-    {
-        $contractIdA = "86efd9a9d6fbf70297294772c9676127e16a23c2141cab3e29be836bb537a9b9";
-        $strEncodedA = "CCDO7WNJ2357OAUXFFDXFSLHMET6C2RDYIKBZKZ6FG7IG25VG6U3SLHT";
-        $strEncodedB = StrKey::encodeContractIdHex($contractIdA);
-        $this->assertEquals($strEncodedA, $strEncodedB);
-
-        $contractIdB = StrKey::decodeContractIdHex($strEncodedB);
-        $this->assertEquals($contractIdA,$contractIdB);
-
-        $strEncodedC = StrKey::encodeContractId(hex2bin($contractIdA));
-        $this->assertEquals($strEncodedA, $strEncodedC);
-        $this->assertEquals($contractIdA , bin2hex(StrKey::decodeContractId($strEncodedC)));
-    }
-
-    private function pollStatus(SorobanServer $server, string $transactionId) : ?GetTransactionResponse {
-        $statusResponse = null;
-        $status = GetTransactionResponse::STATUS_NOT_FOUND;
-        while ($status == GetTransactionResponse::STATUS_NOT_FOUND) {
-            sleep(3);
-            $statusResponse = $this->server->getTransaction($transactionId);
-            $this->assertNull($statusResponse->error);
-            $this->assertNotNull($statusResponse->status);
-            $status = $statusResponse->status;
-            if ($status == GetTransactionResponse::STATUS_FAILED) {
-                $this->assertNotNull($statusResponse->resultXdr);
-            } else if ($status == GetTransactionResponse::STATUS_SUCCESS) {
-                $this->assertNotNull($statusResponse->resultXdr);
-                $this->assertNotNull($statusResponse->resultMetaXdr);
-            }
-        }
-        return $statusResponse;
-    }
-
-    private function deployContract(SorobanServer $server, String $pathToCode, KeyPair $submitterKp) : String {
-        sleep(5);
-
-        // upload contract wasm
-        $contractCode = file_get_contents($pathToCode, false);
-
-        $uploadContractHostFunction = new UploadContractWasmHostFunction($contractCode);
-        $builder = new InvokeHostFunctionOperationBuilder($uploadContractHostFunction);
-        $op = $builder->build();
-
-        sleep(5);
-        $submitterId = $submitterKp->getAccountId();
-        $account = $this->server->getAccount($submitterId);
-        assertNotNull($account);
-
-        $transaction = (new TransactionBuilder($account))->addOperation($op)->build();
-
-        // simulate first to get the transaction data and resource fee
-        $request = new SimulateTransactionRequest($transaction);
-        $simulateResponse = $this->server->simulateTransaction($request);
-
-
-        // set the transaction data + fee and sign
-        $transaction->setSorobanTransactionData($simulateResponse->getTransactionData());
-        $transaction->addResourceFee($simulateResponse->minResourceFee);
-        $transaction->sign($submitterKp, $this->network);
-
-        // send the transaction
-        $sendResponse = $this->server->sendTransaction($transaction);
-        $this->assertNotEquals(SendTransactionResponse::STATUS_ERROR, $sendResponse->status);
-
-        // poll until status is success or error
-        $statusResponse = $this->pollStatus($this->server, $sendResponse->hash);
-        $this->assertNotNull($statusResponse);
-        $wasmId = $statusResponse->getWasmId();
-        $this->assertNotNull($wasmId);
-
-        $this->bumpContractCodeFootprint($this->server, $submitterKp, $wasmId, 100000);
-
-        // create contract
-        $createContractHostFunction = new CreateContractHostFunction(Address::fromAccountId($submitterId), $wasmId);
-        $builder = new InvokeHostFunctionOperationBuilder($createContractHostFunction);
-        $op = $builder->build();
-
-        sleep(5);
-        $account = $this->server->getAccount($submitterId);
-        assertNotNull($account);
-
-        $transaction = (new TransactionBuilder($account))
-            ->addOperation($op)->build();
-
-        // simulate first to get the transaction data and resource fee
-        $request = new SimulateTransactionRequest($transaction);
-        $simulateResponse = $this->server->simulateTransaction($request);
-
-        // set the transaction data + fee and sign
-        $transaction->setSorobanTransactionData($simulateResponse->getTransactionData());
-        $transaction->addResourceFee($simulateResponse->minResourceFee);
-        $transaction->setSorobanAuth($simulateResponse->getSorobanAuth());
-        $transaction->sign($submitterKp, $this->network);
-
-        // send the transaction
-        $sendResponse = $this->server->sendTransaction($transaction);
-        $this->assertNotEquals(SendTransactionResponse::STATUS_ERROR, $sendResponse->status);
-
-        // poll until status is success or error
-        $statusResponse = $this->pollStatus($this->server, $sendResponse->hash);
-        $this->assertNotNull($statusResponse);
-        $contractId = $statusResponse->getCreatedContractId();
-        $this->assertNotNull($contractId);
-        return $contractId;
-    }
-
-    private function restoreContractFootprint(SorobanServer $server, KeyPair $accountKeyPair, string $contractCodePath) : void {
-        sleep(5);
-
-        $contractCode = file_get_contents($contractCodePath, false);
-        $uploadContractHostFunction = new UploadContractWasmHostFunction($contractCode);
-        $op = (new InvokeHostFunctionOperationBuilder($uploadContractHostFunction))->build();
-
-        $this->accountAId = $accountKeyPair->getAccountId();
-        //$account = $this->sdk->requestAccount($this->accountAId);
-        $account = $this->server->getAccount($this->accountAId);
-        assertNotNull($account);
-
-        $transaction = (new TransactionBuilder($account))
-            ->addOperation($op)->build();
-
-        $request = new SimulateTransactionRequest($transaction);
-        $simulateResponse = $this->server->simulateTransaction($request);
-
-        $this->assertNull($simulateResponse->error);
-        $this->assertNull($simulateResponse->resultError);
-        $this->assertNotNull($simulateResponse->getTransactionData());
-
-        $transactionData = $simulateResponse->getTransactionData();
-        $transactionData->resources->footprint->readWrite = $transactionData->resources->footprint->readWrite + $transactionData->resources->footprint->readOnly;
-        $transactionData->resources->footprint->readOnly = array();
-
-        $account = $this->server->getAccount($this->accountAId);
-        assertNotNull($account);
-        $restoreOp = (new RestoreFootprintOperationBuilder())->build();
-        $transaction = (new TransactionBuilder($account))
-            ->addOperation($restoreOp)->build();
-
-        $transaction->setSorobanTransactionData($transactionData) ;
-        $request = new SimulateTransactionRequest($transaction);
-        $simulateResponse = $this->server->simulateTransaction($request);
-
-        $this->assertNull($simulateResponse->error);
-        $this->assertNull($simulateResponse->resultError);
-        $this->assertNotNull($simulateResponse->getTransactionData());
-        $this->assertNotNull($simulateResponse->getMinResourceFee());
-
-        // set the transaction data + fee and sign
-        $transaction->setSorobanTransactionData($simulateResponse->getTransactionData());
-        $transaction->addResourceFee($simulateResponse->getMinResourceFee());
-        $transaction->sign($accountKeyPair, $this->network);
-
-        // check transaction xdr encoding back and forth
-        $transctionEnvelopeXdr = $transaction->toEnvelopeXdrBase64();
-        $this->assertEquals($transctionEnvelopeXdr,
-            Transaction::fromEnvelopeBase64XdrString($transctionEnvelopeXdr)->toEnvelopeXdrBase64());
-
-        // send the transaction
-        $sendResponse = $this->server->sendTransaction($transaction);
-        $this->assertNull($sendResponse->error);
-        $this->assertNotNull($sendResponse->hash);
-        $this->assertNotNull($sendResponse->status);
-        $this->assertNotEquals(SendTransactionResponse::STATUS_ERROR, $sendResponse->status);
-
-        // poll until status is success or error
-        $statusResponse = $this->pollStatus($this->server, $sendResponse->hash);
-        $this->assertNotNull($statusResponse);
-        $this->assertEquals(GetTransactionResponse::STATUS_SUCCESS, $statusResponse->status);
-    }
-
-    private function bumpContractCodeFootprint(SorobanServer $server, KeyPair $accountKeyPair, string $wasmId, int $extendTo) : void {
-        sleep(5);
-
-        $builder = new ExtendFootprintTTLOperationBuilder($extendTo);
-        $bumpOp = $builder->build();
-
-        $this->accountAId = $accountKeyPair->getAccountId();
-        $account = $this->server->getAccount($this->accountAId);
-        assertNotNull($account);
-        $transaction = (new TransactionBuilder($account))
-            ->addOperation($bumpOp)->build();
-
-        $readOnly = array();
-        $readWrite = array();
-        $codeKey = new XdrLedgerKey(XdrLedgerEntryType::CONTRACT_CODE());
-        $codeKey->contractCode = new XdrLedgerKeyContractCode(hex2bin($wasmId));
-        array_push($readOnly, $codeKey);
-
-        $footprint = new XdrLedgerFootprint($readOnly, $readWrite);
-        $resources = new XdrSorobanResources($footprint, 0,0,0);
-        $transactionData = new XdrSorobanTransactionData(new XdrSorobanTransactionDataExt(0), $resources, 0);
-
-        $transaction->setSorobanTransactionData($transactionData) ;
-        //$resourceConfig = new ResourceConfig(4000000);
-        //$request = new SimulateTransactionRequest($transaction, $resourceConfig);
-        $request = new SimulateTransactionRequest($transaction);
-        $simulateResponse = $this->server->simulateTransaction($request);
-
-        $this->assertNull($simulateResponse->error);
-        $this->assertNull($simulateResponse->resultError);
-        $this->assertNotNull($simulateResponse->getTransactionData());
-        $this->assertNotNull($simulateResponse->getMinResourceFee());
-
-        // set the transaction data + fee and sign
-        $transaction->setSorobanTransactionData($simulateResponse->getTransactionData());
-        $transaction->addResourceFee($simulateResponse->getMinResourceFee());
-        $transaction->sign($accountKeyPair, $this->network);
-
-        // check transaction xdr encoding back and forth
-        $transctionEnvelopeXdr = $transaction->toEnvelopeXdrBase64();
-        $this->assertEquals($transctionEnvelopeXdr,
-            Transaction::fromEnvelopeBase64XdrString($transctionEnvelopeXdr)->toEnvelopeXdrBase64());
-
-        // send the transaction
-        $sendResponse = $this->server->sendTransaction($transaction);
-        $this->assertNull($sendResponse->error);
-        $this->assertNotNull($sendResponse->hash);
-        $this->assertNotNull($sendResponse->status);
-        $this->assertNotEquals(SendTransactionResponse::STATUS_ERROR, $sendResponse->status);
-
-        // poll until status is success or error
-        $statusResponse = $this->pollStatus($this->server, $sendResponse->hash);
-        $this->assertNotNull($statusResponse);
-        $this->assertEquals(GetTransactionResponse::STATUS_SUCCESS, $statusResponse->status);
     }
 
     public function testGetLedgers(): void
@@ -979,7 +167,7 @@ class SorobanTest extends TestCase
         $this->assertNotNull($latestLedgerResponse->sequence);
         $this->assertNull($latestLedgerResponse->error);
 
-        // Assert new fields added in RPC v25.0.0
+        // Assert the close time, the header and the metadata
         $this->assertNotNull($latestLedgerResponse->closeTime, 'closeTime should not be null');
         $this->assertIsInt($latestLedgerResponse->closeTime, 'closeTime should be an integer');
         $this->assertGreaterThan(0, $latestLedgerResponse->closeTime, 'closeTime should be a valid Unix timestamp');
@@ -1010,8 +198,7 @@ class SorobanTest extends TestCase
         // Assert ledgers array is not empty and respects limit
         $this->assertNotNull($response->ledgers);
         $this->assertIsArray($response->ledgers);
-        $this->assertGreaterThan(0, count($response->ledgers));
-        $this->assertLessThanOrEqual(3, count($response->ledgers));
+        $this->assertCount(3, $response->ledgers);
 
         // Assert all required fields are populated
         $this->assertNotNull($response->latestLedger);
@@ -1038,24 +225,390 @@ class SorobanTest extends TestCase
             $this->assertGreaterThan(0, strlen($ledgerInfo->ledgerCloseTime));
         }
 
-        // Test pagination by using cursor from first response
-        // Only test if cursor is not at the latest ledger (to avoid boundary errors)
-        if ($response->cursor !== null && intval($response->cursor) < $response->latestLedger) {
-            $paginationOptions = new PaginationOptions(
-                cursor: $response->cursor,
-                limit: 2
-            );
-            $paginatedRequest = new \Soneso\StellarSDK\Soroban\Requests\GetLedgersRequest(
-                paginationOptions: $paginationOptions
-            );
-            $paginatedResponse = $this->server->getLedgers($paginatedRequest);
+        $paginationOptions = new PaginationOptions(
+            cursor: $response->cursor,
+            limit: 2,
+        );
+        $paginatedRequest = new GetLedgersRequest(
+            paginationOptions: $paginationOptions,
+        );
+        $paginatedResponse = $this->server->getLedgers($paginatedRequest);
 
-            // Assert paginated response
-            $this->assertNotNull($paginatedResponse);
-            $this->assertNull($paginatedResponse->error);
-            $this->assertNotNull($paginatedResponse->ledgers);
-            $this->assertGreaterThan(0, count($paginatedResponse->ledgers));
-            $this->assertLessThanOrEqual(2, count($paginatedResponse->ledgers));
+        $this->assertNotNull($paginatedResponse);
+        $this->assertNull($paginatedResponse->error);
+        $this->assertNotNull($paginatedResponse->ledgers);
+        $this->assertCount(2, $paginatedResponse->ledgers);
+
+        $allLedgers = array_merge($response->ledgers, $paginatedResponse->ledgers);
+        $this->assertSame($startLedger, $allLedgers[0]->sequence);
+        for ($i = 1; $i < count($allLedgers); $i++) {
+            $this->assertSame($allLedgers[$i - 1]->sequence + 1, $allLedgers[$i]->sequence);
         }
+    }
+
+    public function testContractLifecycle(): void
+    {
+        $wasm = self::helloContractWithNewCode();
+        $uploaded = $this->sendHostFunction(new UploadContractWasmHostFunction($wasm));
+        $wasmId = $uploaded->getWasmId();
+        $this->assertSame(hash('sha256', $wasm), $wasmId);
+
+        $deployer = Address::fromAccountId(self::$source->getAccountId());
+        $createFunction = new CreateContractHostFunction($deployer, $wasmId);
+        $transaction = $this->buildTransaction(self::operation($createFunction), self::$source);
+        $simulation = $this->simulateHostFunction($transaction);
+        $auth = $simulation->getSorobanAuth();
+        $this->assertCount(1, $auth);
+        $this->assertTrue($auth[0]->credentials->isSourceAccount());
+        $created = $this->signAndSend($transaction, $simulation, self::$source);
+        $contractId = $created->getCreatedContractId();
+        $this->assertNotNull($contractId);
+        $this->assertSame(
+            Address::deriveContractId($deployer, $createFunction->getSalt(), $this->network),
+            StrKey::encodeContractIdHex($contractId),
+        );
+
+        // The code and what the SDK parses from it, by wasm id and by contract id.
+        $this->assertSame($wasm, $this->server->loadContractCodeForWasmId($wasmId)?->code->value);
+        $this->assertSame($wasm, $this->server->loadContractCodeForContractId($contractId)?->code->value);
+        $contractInfos = [
+            $this->server->loadContractInfoForWasmId($wasmId),
+            $this->server->loadContractInfoForContractId($contractId),
+        ];
+        foreach ($contractInfos as $contractInfo) {
+            $this->assertNotNull($contractInfo);
+            $this->assertCount(1, $contractInfo->specEntries);
+            $this->assertSame('hello', $contractInfo->specEntries[0]->functionV0?->name);
+            $this->assertSame([
+                'rsver' => '1.74.1',
+                'rssdkver' => '20.0.0#822ce6cc3e461ccc925275b472d77b6ca35b2cd9',
+            ], $contractInfo->metaEntries);
+        }
+
+        // The ledger entries behind the keys of the footprint.
+        $footprint = $simulation->getFootprint();
+        $keys = [$footprint->getContractCodeLedgerKey(), $footprint->getContractDataLedgerKey()];
+        $response = $this->server->getLedgerEntries($keys);
+        $this->assertGreaterThanOrEqual($this->ledgerOf($created), $response->latestLedger);
+        $this->assertSame($keys, array_column($response->entries, 'key'));
+        [$codeEntry, $instanceEntry] = $response->entries;
+        $this->assertSame($this->ledgerOf($uploaded), $codeEntry->lastModifiedLedgerSeq);
+        $this->assertSame($wasm, $codeEntry->getLedgerEntryDataXdr()->contractCode?->code->value);
+        $this->assertSame($this->ledgerOf($created), $instanceEntry->lastModifiedLedgerSeq);
+        $this->assertSame(
+            $wasmId,
+            $instanceEntry->getLedgerEntryDataXdr()->contractData?->val->instance?->executable->wasmIdHex,
+        );
+        $this->assertEquals($instanceEntry, $this->server->getContractData(
+            $contractId,
+            XdrSCVal::forLedgerKeyContractInstance(),
+            XdrContractDataDurability::PERSISTENT(),
+        ));
+
+        $friend = XdrSCVal::forSymbol('friend');
+        $invoked = $this->sendHostFunction(new InvokeContractHostFunction($contractId, 'hello', [$friend]));
+        $this->assertSame(
+            ['Hello', 'friend'],
+            array_map(static fn(XdrSCVal $value) => $value->sym, $invoked->getResultValue()?->getVec()),
+        );
+
+        $diagnosticEvents = $this->findInTransactionPages($invoked)->diagnosticEventsXdr;
+        $this->assertNotEmpty($diagnosticEvents);
+        foreach ($diagnosticEvents as $eventXdr) {
+            $this->assertSame($eventXdr, XdrDiagnosticEvent::fromBase64Xdr($eventXdr)->toBase64Xdr());
+        }
+
+        foreach ([$uploaded, $created, $invoked] as $response) {
+            $this->assertSame(
+                $response->resultMetaXdr,
+                XdrTransactionMeta::fromBase64Xdr($response->resultMetaXdr)->toBase64Xdr(),
+            );
+        }
+
+        $this->assertSame(
+            'HostFunctionTypeHostFunctionTypeUploadContractWasm',
+            $this->horizonOperation($uploaded)->function,
+        );
+        $this->assertSame(
+            'HostFunctionTypeHostFunctionTypeCreateContract',
+            $this->horizonOperation($created)->function,
+        );
+        $invokeOperation = $this->horizonOperation($invoked);
+        $this->assertSame('HostFunctionTypeHostFunctionTypeInvokeContract', $invokeOperation->function);
+        $parameters = $invokeOperation->getParameters()?->toArray();
+        $this->assertSame(['Address', 'Sym', 'Sym'], array_column($parameters, 'type'));
+        $this->assertSame([
+            Address::fromContractId($contractId)->toXdrSCVal()->toBase64Xdr(),
+            XdrSCVal::forSymbol('hello')->toBase64Xdr(),
+            $friend->toBase64Xdr(),
+        ], array_column($parameters, 'value'));
+    }
+
+    public function testCreateContractWithConstructor(): void
+    {
+        $wasm = file_get_contents(self::WASM_DIR . 'soroban_token_contract.wasm');
+        $wasmId = $this->sendHostFunction(new UploadContractWasmHostFunction($wasm))->getWasmId();
+        $this->assertNotNull($wasmId);
+        $admin = Address::fromAccountId(self::$source->getAccountId());
+        $contractId = $this->sendHostFunction(new CreateContractWithConstructorHostFunction($admin, $wasmId, [
+            $admin->toXdrSCVal(),
+            XdrSCVal::forU32(8),
+            XdrSCVal::forString('Test Token'),
+            XdrSCVal::forString('TTK'),
+        ]))->getCreatedContractId();
+        $this->assertNotNull($contractId);
+
+        $this->assertSame(8, $this->simulatedValue($contractId, 'decimals')->u32);
+        $this->assertSame('Test Token', $this->simulatedValue($contractId, 'name')->str);
+        $this->assertSame('TTK', $this->simulatedValue($contractId, 'symbol')->str);
+    }
+
+    public function testDeployAssetContract(): void
+    {
+        $issuerId = self::$source->getAccountId();
+        $asset = new AssetTypeCreditAlphanum4('IOM', $issuerId);
+        $response = $this->sendHostFunction(new DeploySACWithAssetHostFunction($asset));
+        $this->assertSame(
+            $asset->getContractId($this->network),
+            StrKey::encodeContractIdHex($response->getCreatedContractId()),
+        );
+        $this->assertSame(
+            'HostFunctionTypeHostFunctionTypeCreateContract',
+            $this->horizonOperation($response)->function,
+        );
+
+        // An argument list, also an empty one, selects CREATE_CONTRACT_V2.
+        $assetV2 = new AssetTypeCreditAlphanum12('IOMSACV2', $issuerId);
+        $operation = self::operation(new DeploySACWithAssetHostFunction($assetV2, []));
+        $hostFunction = $operation->toOperationBody()->getInvokeHostFunctionOperation()?->hostFunction;
+        $this->assertSame(XdrHostFunctionType::HOST_FUNCTION_TYPE_CREATE_CONTRACT_V2, $hostFunction?->type->value);
+        $this->assertSame([], $hostFunction->createContractV2?->constructorArgs);
+        $this->assertSame(
+            $assetV2->getContractId($this->network),
+            StrKey::encodeContractIdHex($this->simulateAndSend($operation, self::$source)->getCreatedContractId()),
+        );
+    }
+
+    public function testExtendFootprintTtl(): void
+    {
+        $keys = $this->lifetimeKeys();
+        $before = $this->server->getLedgerEntries(array_values($keys));
+        $longestLifetime = max(array_column($before->entries, 'liveUntilLedgerSeq')) - $before->latestLedger;
+        // The network ignores a value that does not reach beyond the current lifetime.
+        $extendTo = $longestLifetime + 10000;
+
+        $transaction = $this->buildTransaction(
+            (new ExtendFootprintTTLOperationBuilder($extendTo))->build(),
+            self::$source,
+        );
+        $transaction->setSorobanTransactionData(self::footprintData(readOnly: [
+            XdrLedgerKey::fromBase64Xdr($keys['code']),
+            XdrLedgerKey::fromBase64Xdr($keys['instance']),
+        ]));
+        $response = $this->signAndSend($transaction, $this->simulate($transaction), self::$source);
+
+        $liveUntil = $this->ledgerOf($response) + $extendTo;
+        $this->assertSame(
+            [$liveUntil, $liveUntil],
+            array_column($this->server->getLedgerEntries(array_values($keys))->entries, 'liveUntilLedgerSeq'),
+        );
+    }
+
+    /**
+     * Restores a live entry. The shortest lifetime of a persistent entry is about seven days, so
+     * no entry of a test run is archived.
+     */
+    public function testRestoreFootprint(): void
+    {
+        $codeKey = $this->lifetimeKeys()['code'];
+        $before = $this->server->getLedgerEntries([$codeKey]);
+        $liveUntil = $before->entries[0]->liveUntilLedgerSeq;
+        $this->assertGreaterThan($before->latestLedger, $liveUntil);
+
+        $transaction = $this->buildTransaction((new RestoreFootprintOperationBuilder())->build(), self::$source);
+        $transaction->setSorobanTransactionData(self::footprintData(
+            readWrite: [XdrLedgerKey::fromBase64Xdr($codeKey)],
+        ));
+        $simulation = $this->simulate($transaction);
+        // The simulation keeps only archived entries in the footprint.
+        $this->assertSame([], $simulation->transactionData->resources->footprint->readWrite);
+        $this->signAndSend($transaction, $simulation, self::$source);
+
+        $this->assertSame($liveUntil, $this->server->getLedgerEntries([$codeKey])->entries[0]->liveUntilLedgerSeq);
+    }
+
+    public function testGetEvents(): void
+    {
+        $contractId = self::deployContract('soroban_events_contract.wasm', self::$source)->getContractId();
+        $increment = new InvokeContractHostFunction($contractId, 'increment');
+        $transaction = $this->buildTransaction(self::operation($increment), self::$source);
+        $simulation = $this->simulateHostFunction($transaction);
+        $contractEvents = array_values(array_filter(
+            array_map(static fn(string $xdr) => XdrDiagnosticEvent::fromBase64Xdr($xdr)->event, $simulation->events),
+            static fn($event) => $event->type->value === XdrContractEventType::CONTRACT_EVENT_TYPE_CONTRACT,
+        ));
+        $topics = [XdrSCVal::forSymbol('COUNTER')->toBase64Xdr(), XdrSCVal::forSymbol('increment')->toBase64Xdr()];
+        $this->assertCount(1, $contractEvents);
+        $this->assertSame(
+            $topics,
+            array_map(static fn(XdrSCVal $topic) => $topic->toBase64Xdr(), $contractEvents[0]->body->v0?->topics),
+        );
+        $this->assertSame(1, $contractEvents[0]->body->v0->data->u32);
+
+        $first = $this->signAndSend($transaction, $simulation, self::$source);
+        $second = $this->sendHostFunction($increment);
+
+        $filters = new EventFilters(new EventFilter(
+            'contract',
+            [$contractId],
+            new TopicFilters(new TopicFilter(['*', $topics[1]])),
+        ));
+        $firstPage = $this->server->getEvents(new GetEventsRequest(
+            startLedger: $this->ledgerOf($first),
+            // The end ledger is exclusive, so the range holds both events.
+            endLedger: $this->ledgerOf($second) + 1,
+            filters: $filters,
+            paginationOptions: new PaginationOptions(limit: 1),
+        ));
+        $this->assertHoldsCounterEvent($firstPage, $first, $contractId, $topics, 1);
+        $this->assertGreaterThan(0, $firstPage->oldestLedger);
+        $this->assertGreaterThan(0, $firstPage->latestLedgerCloseTime);
+        $this->assertGreaterThan(0, $firstPage->oldestLedgerCloseTime);
+        $this->assertLessThanOrEqual($firstPage->latestLedger, $firstPage->oldestLedger);
+
+        $secondPage = $this->server->getEvents(new GetEventsRequest(
+            filters: $filters,
+            paginationOptions: new PaginationOptions(cursor: $firstPage->cursor, limit: 1),
+        ));
+        $this->assertHoldsCounterEvent($secondPage, $second, $contractId, $topics, 2);
+    }
+
+    /**
+     * @param array<string> $topics Expected topics as base64 XDR
+     */
+    private function assertHoldsCounterEvent(
+        GetEventsResponse $page,
+        GetTransactionResponse $invocation,
+        string $contractId,
+        array $topics,
+        int $counter,
+    ): void {
+        $this->assertNull($page->error);
+        $this->assertCount(1, $page->events);
+        $event = $page->events[0];
+        $this->assertSame($invocation->txHash, $event->txHash);
+        $this->assertSame($this->ledgerOf($invocation), $event->ledger);
+        $this->assertSame('contract', $event->type);
+        $this->assertSame($contractId, $event->contractId);
+        $this->assertSame($topics, $event->topic);
+        $this->assertSame(XdrSCVal::forU32($counter)->toBase64Xdr(), $event->value);
+    }
+
+    private static function operation(HostFunction $function): InvokeHostFunctionOperation
+    {
+        return (new InvokeHostFunctionOperationBuilder($function))->build();
+    }
+
+    private function sendHostFunction(HostFunction $function): GetTransactionResponse
+    {
+        return $this->simulateAndSend(self::operation($function), self::$source);
+    }
+
+    /**
+     * Returns what a contract function without arguments returns in a simulation.
+     */
+    private function simulatedValue(string $contractId, string $functionName): XdrSCVal
+    {
+        $operation = self::operation(new InvokeContractHostFunction($contractId, $functionName));
+        $simulation = $this->simulateHostFunction($this->buildTransaction($operation, self::$source));
+        return $simulation->results->toArray()[0]->getResultValue();
+    }
+
+    /**
+     * Returns the hello contract with a random custom section. The network stores code by its hash,
+     * and the section gives each upload a hash of its own.
+     */
+    private static function helloContractWithNewCode(): string
+    {
+        return file_get_contents(self::WASM_DIR . 'soroban_hello_world_contract.wasm')
+            . TestUtils::wasmCustomSection('test_run', random_bytes(16));
+    }
+
+    /**
+     * Returns the ledger keys of the contract the lifetime tests share. The first call deploys it, with
+     * new code, because the network limits the lifetime that repeated runs add to the same code.
+     *
+     * @return array{code: string, instance: string}
+     */
+    private function lifetimeKeys(): array
+    {
+        if (self::$lifetimeKeys === null) {
+            $wasm = self::helloContractWithNewCode();
+            $wasmId = $this->sendHostFunction(new UploadContractWasmHostFunction($wasm))->getWasmId();
+            $deployer = Address::fromAccountId(self::$source->getAccountId());
+            $created = $this->sendHostFunction(new CreateContractHostFunction($deployer, $wasmId));
+            self::$lifetimeKeys = [
+                'code' => XdrLedgerKey::forContractCode(hex2bin($wasmId))->toBase64Xdr(),
+                'instance' => XdrLedgerKey::forContractData(
+                    Address::fromContractId($created->getCreatedContractId())->toXdr(),
+                    XdrSCVal::forLedgerKeyContractInstance(),
+                    XdrContractDataDurability::PERSISTENT(),
+                )->toBase64Xdr(),
+            ];
+        }
+        return self::$lifetimeKeys;
+    }
+
+    /**
+     * Returns transaction data that names only the footprint; the simulation fills in resources and fee.
+     *
+     * @param array<XdrLedgerKey> $readOnly
+     * @param array<XdrLedgerKey> $readWrite
+     */
+    private static function footprintData(array $readOnly = [], array $readWrite = []): XdrSorobanTransactionData
+    {
+        $resources = new XdrSorobanResources(new XdrLedgerFootprint($readOnly, $readWrite), 0, 0, 0);
+        return new XdrSorobanTransactionData(new XdrSorobanTransactionDataExt(0), $resources, 0);
+    }
+
+    /**
+     * Finds a transaction in the getTransactions() pages that start at its ledger. A page holds at most
+     * 200 transactions, and the ledger can hold more.
+     */
+    private function findInTransactionPages(GetTransactionResponse $response): TransactionInfo
+    {
+        $maxPages = 5;
+        $request = new GetTransactionsRequest(
+            startLedger: $this->ledgerOf($response),
+            paginationOptions: new PaginationOptions(limit: 200),
+        );
+        for ($page = 0; $page < $maxPages; $page++) {
+            $transactionsPage = $this->server->getTransactions($request);
+            $this->assertNull($transactionsPage->error, $transactionsPage->error->message ?? '');
+            $this->assertNotNull($transactionsPage->transactions);
+            foreach ($transactionsPage->transactions as $transaction) {
+                if ($transaction->txHash === $response->txHash) {
+                    return $transaction;
+                }
+            }
+            $request = new GetTransactionsRequest(
+                paginationOptions: new PaginationOptions(cursor: $transactionsPage->cursor, limit: 200),
+            );
+        }
+        $this->fail("getTransactions() did not list {$response->txHash} within {$maxPages} pages");
+    }
+
+    /**
+     * Returns the only operation of a transaction from Horizon, after a check of the envelope Horizon holds.
+     */
+    private function horizonOperation(GetTransactionResponse $response): InvokeHostFunctionOperationResponse
+    {
+        $transaction = $this->sdk->requestTransaction($response->txHash);
+        $this->assertSame(1, $transaction->getOperationCount());
+        $this->assertSame($response->envelopeXdr, $transaction->getEnvelopeXdr()->toBase64Xdr());
+        $operations = $this->sdk->operations()->forTransaction($response->txHash)->execute()->getOperations()->toArray();
+        $this->assertCount(1, $operations);
+        $this->assertInstanceOf(InvokeHostFunctionOperationResponse::class, $operations[0]);
+        return $operations[0];
     }
 }

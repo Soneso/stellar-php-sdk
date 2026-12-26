@@ -20,11 +20,16 @@ use Soneso\StellarSDK\Network;
 use Soneso\StellarSDK\PaymentOperationBuilder;
 use Soneso\StellarSDK\Price;
 use Soneso\StellarSDK\SetOptionsOperationBuilder;
+use Soneso\StellarSDK\SetTrustLineFlagsOperationBuilder;
 use Soneso\StellarSDK\StellarSDK;
+use Soneso\StellarSDK\Transaction;
 use Soneso\StellarSDK\TransactionBuilder;
+use Soneso\StellarSDK\Xdr\XdrTrustLineFlags;
 
 class TrustTest  extends TestCase
 {
+    use HorizonReads;
+
     private string $testOn = 'testnet'; // 'testnet'
     private Network $network;
     private StellarSDK $sdk;
@@ -33,10 +38,10 @@ class TrustTest  extends TestCase
     {
         if ($this->testOn === 'testnet') {
             $this->network = Network::testnet();
-            $this->sdk = StellarSDK::getTestNetInstance();
+            $this->sdk = $this->sdkRepeatingStaleReads(StellarSDK::$TEST_NET_HORIZON_URL);
         } elseif ($this->testOn === 'futurenet') {
             $this->network = Network::futurenet();
-            $this->sdk = StellarSDK::getFutureNetInstance();
+            $this->sdk = $this->sdkRepeatingStaleReads(StellarSDK::$FUTURE_NET_HORIZON_URL);
         }
     }
     public function testChangeTrust(): void
@@ -79,14 +84,7 @@ class TrustTest  extends TestCase
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
 
         $trustorAccount = $this->sdk->requestAccount($trustorAccountId);
-        $found = false;
-        foreach($trustorAccount->getBalances() as $balance) {
-            if ($balance->getAssetType() != Asset::TYPE_NATIVE && $balance->getAssetCode() == $astroDollar->getCode()) {
-                $found = true;
-                break;
-            }
-        }
-        $this->assertTrue($found);
+        $this->assertSame('10000.0000000', $this->balance($trustorAccountId, $astroDollar)->getLimit());
 
         // update trustline, change limit
         $limit = "40000";
@@ -100,15 +98,7 @@ class TrustTest  extends TestCase
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
 
         $trustorAccount = $this->sdk->requestAccount($trustorAccountId);
-        $found = false;
-        foreach($trustorAccount->getBalances() as $balance) {
-            if ($balance->getAssetType() != Asset::TYPE_NATIVE && $balance->getAssetCode() == $astroDollar->getCode()) {
-                $this->assertTrue(floatval($balance->getLimit()) == floatval($limit));
-                $found = true;
-                break;
-            }
-        }
-        $this->assertTrue($found);
+        $this->assertSame('40000.0000000', $this->balance($trustorAccountId, $astroDollar)->getLimit());
 
         // delete trustline.
         $limit = "0";
@@ -121,15 +111,7 @@ class TrustTest  extends TestCase
         $this->assertTrue($response->isSuccessful());
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
 
-        $trustorAccount = $this->sdk->requestAccount($trustorAccountId);
-        $found = false;
-        foreach($trustorAccount->getBalances() as $balance) {
-            if ($balance->getAssetType() != Asset::TYPE_NATIVE && $balance->getAssetCode() == $astroDollar->getCode()) {
-                $found = true;
-                break;
-            }
-        }
-        $this->assertFalse($found);
+        $this->assertNull($this->findBalance($trustorAccountId, $astroDollar));
     }
 
     public function testAllowTrust(): void
@@ -170,7 +152,6 @@ class TrustTest  extends TestCase
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
 
         $issuerAccount = $this->sdk->requestAccount($issuerAccountId);
-        print($issuerAccountId);
         $this->assertTrue($issuerAccount->getFlags()->isAuthRequired());
         $this->assertTrue($issuerAccount->getFlags()->isAuthRevocable());
         $this->assertFalse($issuerAccount->getFlags()->isAuthImmutable());
@@ -189,27 +170,14 @@ class TrustTest  extends TestCase
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
 
         $trustorAccount = $this->sdk->requestAccount($trustorAccountId);
-        $found = false;
-        foreach($trustorAccount->getBalances() as $balance) {
-            if ($balance->getAssetType() != Asset::TYPE_NATIVE && $balance->getAssetCode() == $astroDollar->getCode()) {
-                $found = true;
-                break;
-            }
-        }
-        $this->assertTrue($found);
+        $this->assertSame('10000.0000000', $this->balance($trustorAccountId, $astroDollar)->getLimit());
 
         $paymentOperation = (new PaymentOperationBuilder($trustorAccountId, $astroDollar, "100"))->build();
         $transaction = (new TransactionBuilder($issuerAccount))
             ->addOperation($paymentOperation)
             ->build();
         $transaction->sign($issuerKeyPair, $this->network);
-        $ex = false;
-        try {
-            $response = $this->sdk->submitTransaction($transaction);
-        } catch (HorizonRequestException $e) {
-            $ex = true;
-        }
-        $this->assertTrue($ex); // not authorized.
+        $this->assertPaymentNotAuthorized($transaction);
 
         $allowTrustOperation = (new AllowTrustOperationBuilder($trustorAccountId, $astroDollar->getCode(), true, false))->build();
         $transaction = (new TransactionBuilder($issuerAccount))
@@ -253,9 +221,14 @@ class TrustTest  extends TestCase
         $this->assertTrue($offer->getBuying()->getType() == Asset::TYPE_NATIVE);
         $this->assertTrue($offer->getSelling()->getType() == Asset::TYPE_CREDIT_ALPHANUM_12);
 
-        $allowTrustOperation = (new AllowTrustOperationBuilder($trustorAccountId, $astroDollar->getCode(), false, false))->build();
+        $setTrustLineFlagsOperation = (new SetTrustLineFlagsOperationBuilder(
+            $trustorAccountId,
+            $astroDollar,
+            clearFlags: XdrTrustLineFlags::AUTHORIZED_FLAG,
+            setFlags: 0,
+        ))->build();
         $transaction = (new TransactionBuilder($issuerAccount))
-            ->addOperation($allowTrustOperation)
+            ->addOperation($setTrustLineFlagsOperation)
             ->build();
         $transaction->sign($issuerKeyPair, $this->network);
         $response = $this->sdk->submitTransaction($transaction);
@@ -267,19 +240,16 @@ class TrustTest  extends TestCase
         $this->assertTrue($response->getOffers()->count() == 0);
 
         $trustorAccount = $this->sdk->requestAccount($trustorAccountId);
-        $found = false;
-        foreach($trustorAccount->getBalances() as $balance) {
-            if ($balance->getAssetType() != Asset::TYPE_NATIVE && $balance->getAssetCode() == $astroDollar->getCode()) {
-                $this->assertTrue(floatval($balance->getBalance()) == floatval("100"));
-                $found = true;
-                break;
-            }
-        }
-        $this->assertTrue($found);
+        $this->assertSame('100.0000000', $this->balance($trustorAccountId, $astroDollar)->getBalance());
 
-        $allowTrustOperation = (new AllowTrustOperationBuilder($trustorAccountId, $astroDollar->getCode(), true, false))->build();
+        $setTrustLineFlagsOperation = (new SetTrustLineFlagsOperationBuilder(
+            $trustorAccountId,
+            $astroDollar,
+            clearFlags: 0,
+            setFlags: XdrTrustLineFlags::AUTHORIZED_FLAG,
+        ))->build();
         $transaction = (new TransactionBuilder($issuerAccount))
-            ->addOperation($allowTrustOperation)
+            ->addOperation($setTrustLineFlagsOperation)
             ->build();
         $transaction->sign($issuerKeyPair, $this->network);
         $response = $this->sdk->submitTransaction($transaction);
@@ -299,10 +269,14 @@ class TrustTest  extends TestCase
         $response = $requestBuilder->execute();
         $this->assertTrue($response->getOffers()->count() == 1);
 
-
-        $allowTrustOperation = (new AllowTrustOperationBuilder($trustorAccountId, $astroDollar->getCode(), false, true))->build();
+        $setTrustLineFlagsOperation = (new SetTrustLineFlagsOperationBuilder(
+            $trustorAccountId,
+            $astroDollar,
+            clearFlags: XdrTrustLineFlags::AUTHORIZED_FLAG,
+            setFlags: XdrTrustLineFlags::AUTHORIZED_TO_MAINTAIN_LIABILITIES_FLAG,
+        ))->build();
         $transaction = (new TransactionBuilder($issuerAccount))
-            ->addOperation($allowTrustOperation)
+            ->addOperation($setTrustLineFlagsOperation)
             ->build();
         $transaction->sign($issuerKeyPair, $this->network);
         $response = $this->sdk->submitTransaction($transaction);
@@ -318,13 +292,21 @@ class TrustTest  extends TestCase
             ->addOperation($paymentOperation)
             ->build();
         $transaction->sign($issuerKeyPair, $this->network);
-        $ex = false;
-        try {
-            $response = $this->sdk->submitTransaction($transaction);
-        } catch (HorizonRequestException $e) {
-            $ex = true;
-        }
-        $this->assertTrue($ex); // not authorized.
+        $this->assertPaymentNotAuthorized($transaction);
+    }
 
+    private function assertPaymentNotAuthorized(Transaction $payment): void
+    {
+        $rejection = null;
+        try {
+            $this->sdk->submitTransaction($payment);
+        } catch (HorizonRequestException $e) {
+            $rejection = $e;
+        }
+        $this->assertNotNull($rejection, 'The payment to the unauthorized trustline was accepted');
+        $this->assertSame(400, $rejection->getStatusCode());
+        $extras = $rejection->getHorizonErrorResponse()?->getExtras();
+        $this->assertSame('tx_failed', $extras?->getResultCodesTransaction());
+        $this->assertSame(['op_not_authorized'], $extras->getResultCodesOperation());
     }
 }

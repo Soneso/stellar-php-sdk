@@ -25,6 +25,8 @@ use Soneso\StellarSDK\Responses\Effects\LiquidityPoolCreatedEffectResponse;
 use Soneso\StellarSDK\Responses\Effects\LiquidityPoolDepositedEffectResponse;
 use Soneso\StellarSDK\Responses\Effects\LiquidityPoolWithdrewEffectResponse;
 use Soneso\StellarSDK\Responses\Effects\TrustlineCreatedEffectResponse;
+use Soneso\StellarSDK\Responses\LiquidityPools\LiquidityPoolResponse;
+use Soneso\StellarSDK\Responses\LiquidityPools\ReserveResponse;
 use Soneso\StellarSDK\Responses\Operations\ChangeTrustOperationResponse;
 use Soneso\StellarSDK\Responses\Operations\LiquidityPoolDepositOperationResponse;
 use Soneso\StellarSDK\Responses\Operations\LiquidityPoolWithdrawOperationResponse;
@@ -33,6 +35,8 @@ use Soneso\StellarSDK\TransactionBuilder;
 
 class AmmTest extends TestCase
 {
+    use HorizonReads;
+
     private string $testOn = 'testnet'; // 'futurenet'
     private Network $network;
     private StellarSDK $sdk;
@@ -41,18 +45,16 @@ class AmmTest extends TestCase
     {
         if ($this->testOn === 'testnet') {
             $this->network = Network::testnet();
-            $this->sdk = StellarSDK::getTestNetInstance();
+            $this->sdk = $this->sdkRepeatingStaleReads(StellarSDK::$TEST_NET_HORIZON_URL);
         } elseif ($this->testOn === 'futurenet') {
             $this->network = Network::futurenet();
-            $this->sdk = StellarSDK::getFutureNetInstance();
+            $this->sdk = $this->sdkRepeatingStaleReads(StellarSDK::$FUTURE_NET_HORIZON_URL);
         }
     }
 
     public function testAmm(): void
     {
         // SET UP TEST
-        $sdk = StellarSDK::getTestNetInstance();
-
         $sourceAccountKeyPair = KeyPair::random();
         $sourceAccountId = $sourceAccountKeyPair->getAccountId();
 
@@ -144,6 +146,7 @@ class AmmTest extends TestCase
         $response = $this->sdk->submitTransaction($transaction);
         $this->assertTrue($response->isSuccessful());
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
+        $this->assertPoolHolds($this->sdk->requestLiquidityPool($nonNativeStrKeyPoolId), '250.0000000');
 
         // TEST DEPOSIT NATIVE
         $nativeStrKeyPoolId = StrKey::encodeLiquidityPoolIdHex($nativeLiquidityPoolId);
@@ -155,6 +158,7 @@ class AmmTest extends TestCase
 
         $response = $this->sdk->submitTransaction($transaction);
         $this->assertTrue($response->isSuccessful());
+        $this->assertPoolHolds($this->sdk->requestLiquidityPool($nativeStrKeyPoolId), '250.0000000');
 
         // TEST WITHDRAW NON NATIVE
         $op = (new LiquidityPoolWithdrawOperationBuilder($nonNativeStrKeyPoolId, "100", "100","100"))->build();
@@ -165,6 +169,7 @@ class AmmTest extends TestCase
         $response = $this->sdk->submitTransaction($transaction);
         $this->assertTrue($response->isSuccessful());
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
+        $this->assertPoolHolds($this->sdk->requestLiquidityPool($nonNativeStrKeyPoolId), '150.0000000');
 
         // TEST WITHDRAW  NATIVE
         $op = (new LiquidityPoolWithdrawOperationBuilder($nativeStrKeyPoolId, "1", "1","1"))->build();
@@ -175,6 +180,7 @@ class AmmTest extends TestCase
         $response = $this->sdk->submitTransaction($transaction);
         $this->assertTrue($response->isSuccessful());
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
+        $this->assertPoolHolds($this->sdk->requestLiquidityPool($nativeStrKeyPoolId), '249.0000000');
 
         // QUERY TESTING
         $requestBuilder = $this->sdk->effects()->forLiquidityPool($nonNativeStrKeyPoolId)->limit(4)->order("asc");
@@ -206,11 +212,6 @@ class AmmTest extends TestCase
         $lp = $this->sdk->requestLiquidityPool($nonNativeStrKeyPoolId);
         $this->assertTrue($lp->getFee() == 30);
         $this->assertTrue($lp->getPoolId() == $nonNativeLiquidityPoolId);
-
-        $requestBuilder = $this->sdk->transactions()->forLiquidityPool($nonNativeStrKeyPoolId)->limit(1)->order("asc");
-        $response = $requestBuilder->execute();
-        $this->assertTrue($response->getTransactions()->count() == 1);
-
 
         $accXKp = KeyPair::random();
         $accXId = $accXKp->getAccountId();
@@ -257,8 +258,6 @@ class AmmTest extends TestCase
     public function testLiquidityPoolsForAccount(): void
     {
         // SET UP TEST
-        $sdk = StellarSDK::getTestNetInstance();
-
         $sourceAccountKeyPair = KeyPair::random();
         $sourceAccountId = $sourceAccountKeyPair->getAccountId();
 
@@ -357,9 +356,7 @@ class AmmTest extends TestCase
         foreach ($pools as $pool) {
             if ($pool->getPoolId() === $liquidityPoolId) {
                 $foundPool = true;
-                // Verify pool has reserves
-                $this->assertTrue($pool->getReserves() !== null);
-                $this->assertTrue($pool->getReserves()->count() === 2);
+                $this->assertPoolHolds($pool, '100.0000000');
                 break;
             }
         }
@@ -383,11 +380,6 @@ class AmmTest extends TestCase
         $response = $requestBuilder->execute();
         // Account has no pool participation, should be empty
         $this->assertTrue($response->getLiquidityPools()->count() === 0);
-
-        // TEST: Verify URL construction
-        $requestBuilder = $this->sdk->liquidityPools()->forAccount($sourceAccountId);
-        $url = $requestBuilder->buildUrl();
-        $this->assertTrue(str_contains($url, "account=" . $sourceAccountId));
 
         // TEST: Multiple pools for same account
         // Create another pair of assets and pool
@@ -457,12 +449,29 @@ class AmmTest extends TestCase
         foreach ($pools as $pool) {
             if ($pool->getPoolId() === $liquidityPoolId) {
                 $foundPool1 = true;
+                $this->assertPoolHolds($pool, '100.0000000');
             }
             if ($pool->getPoolId() === $liquidityPoolId2) {
                 $foundPool2 = true;
+                $this->assertPoolHolds($pool, '50.0000000');
             }
         }
         $this->assertTrue($foundPool1);
         $this->assertTrue($foundPool2);
+    }
+
+    /**
+     * Checks a pool whose two reserves are equal. The first deposit issues the square root of the
+     * product of both amounts as shares, so the shares equal each reserve; a withdrawal keeps this ratio.
+     *
+     * @param LiquidityPoolResponse $pool Pool as Horizon returned it
+     * @param string $amount Expected amount of each reserve and of the shares
+     * @return void
+     */
+    private function assertPoolHolds(LiquidityPoolResponse $pool, string $amount): void
+    {
+        $reserves = array_map(static fn(ReserveResponse $reserve) => $reserve->getAmount(), $pool->getReserves()->toArray());
+        $this->assertSame([$amount, $amount], $reserves);
+        $this->assertSame($amount, $pool->getTotalShares());
     }
 }

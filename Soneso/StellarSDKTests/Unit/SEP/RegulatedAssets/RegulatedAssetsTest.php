@@ -29,6 +29,7 @@ use Soneso\StellarSDK\SEP\RegulatedAssets\SEP08PostTransactionResponse;
 use Soneso\StellarSDK\SEP\RegulatedAssets\SEP08PostTransactionRevised;
 use Soneso\StellarSDK\SEP\RegulatedAssets\SEP08PostTransactionSuccess;
 use Soneso\StellarSDK\SEP\Toml\StellarToml;
+use Soneso\StellarSDK\StellarSDK;
 
 class RegulatedAssetsTest extends TestCase
 {
@@ -50,6 +51,11 @@ class RegulatedAssetsTest extends TestCase
         regulated=true
         approval_server="https://eur.io/tx_approve"
         approval_criteria="EU KYC required"
+
+        [[CURRENCIES]]
+        code="NOP"
+        issuer="GCZJM35NKGVK47BB4SPBDV25477PZYIYPVVG453LPYFNXLS3FGHDXOCM"
+        display_decimals=2
     ';
 
     private string $tomlOnlyNetworkPassphrase = '
@@ -171,7 +177,11 @@ class RegulatedAssetsTest extends TestCase
         self::assertEquals(Network::testnet()->getNetworkPassphrase(), $service->network->getNetworkPassphrase());
         self::assertCount(2, $service->regulatedAssets);
         self::assertEquals("USDC", $service->regulatedAssets[0]->getCode());
+        self::assertEquals("https://usdc.io/tx_approve", $service->regulatedAssets[0]->approvalServer);
+        self::assertEquals("Compliant with US regulations", $service->regulatedAssets[0]->approvalCriteria);
         self::assertEquals("EUR", $service->regulatedAssets[1]->getCode());
+        self::assertEquals("https://eur.io/tx_approve", $service->regulatedAssets[1]->approvalServer);
+        self::assertEquals("EU KYC required", $service->regulatedAssets[1]->approvalCriteria);
     }
 
     public function testServiceInitializationWithExplicitHorizon(): void
@@ -194,6 +204,14 @@ class RegulatedAssetsTest extends TestCase
 
         self::assertEquals(Network::public()->getNetworkPassphrase(), $service->network->getNetworkPassphrase());
         self::assertNotNull($service->sdk);
+    }
+
+    public function testServiceInitializationTestnetDefault(): void
+    {
+        $tomlData = new StellarToml(toml: 'NETWORK_PASSPHRASE="Test SDF Network ; September 2015"');
+        $service = new RegulatedAssetsService(tomlData: $tomlData);
+
+        self::assertSame(StellarSDK::getTestNetInstance(), $service->sdk);
     }
 
     public function testServiceInitializationCustomNetwork(): void

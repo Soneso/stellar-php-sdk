@@ -14,11 +14,14 @@ use Soneso\StellarSDK\Crypto\KeyPair;
 use Soneso\StellarSDK\FeeBumpTransactionBuilder;
 use Soneso\StellarSDK\MuxedAccount;
 use Soneso\StellarSDK\Network;
+use Soneso\StellarSDK\Responses\Transaction\TransactionResponse;
 use Soneso\StellarSDK\StellarSDK;
 use Soneso\StellarSDK\TransactionBuilder;
 
 class FeeBumpTransactionTest extends TestCase
 {
+    use HorizonReads;
+
     private string $testOn = 'testnet'; // 'futurenet'
     private Network $network;
     private StellarSDK $sdk;
@@ -27,10 +30,10 @@ class FeeBumpTransactionTest extends TestCase
     {
         if ($this->testOn === 'testnet') {
             $this->network = Network::testnet();
-            $this->sdk = StellarSDK::getTestNetInstance();
+            $this->sdk = $this->sdkRepeatingStaleReads(StellarSDK::$TEST_NET_HORIZON_URL);
         } elseif ($this->testOn === 'futurenet') {
             $this->network = Network::futurenet();
-            $this->sdk = StellarSDK::getFutureNetInstance();
+            $this->sdk = $this->sdkRepeatingStaleReads(StellarSDK::$FUTURE_NET_HORIZON_URL);
         }
     }
 
@@ -48,6 +51,8 @@ class FeeBumpTransactionTest extends TestCase
         TestUtils::fundTestAccountAndAwaitVisibility($payerId, horizon: $this->sdk, useFuturenet: $this->testOn !== 'testnet');
 
         $sourceAccount = $this->sdk->requestAccount($sourceId);
+        $sourceBefore = $this->nativeStroops($sourceId);
+        $payerBefore = $this->nativeStroops($payerId);
         $createAccountOp = (new CreateAccountOperationBuilder($destinationId, "10"))->build();
         $innerTx = (new TransactionBuilder($sourceAccount))
             ->addOperation($createAccountOp)
@@ -61,25 +66,12 @@ class FeeBumpTransactionTest extends TestCase
 
         TestUtils::resultDeAndEncodingTest($this, $feeBump, $response);
 
-        $found = false;
-        $destinationAccount = $this->sdk->requestAccount($destinationId);
-        foreach($destinationAccount->getBalances() as $balance) {
-            if ($balance->getAssetType() == Asset::TYPE_NATIVE) {
-                $this->assertTrue(floatval($balance->getBalance()) > 9.0);
-                $found = true;
-                break;
-            }
-        }
-        $this->assertTrue($found);
-
         $transaction = $this->sdk->requestTransaction($response->getHash());
-        $this->assertNotNull($transaction);
-        $feeBumpTransaction = $transaction->getFeeBumpTransactionResponse();
-        $this->assertNotNull($feeBumpTransaction);
-        $innerTransaction = $transaction->getInnerTransactionResponse();
-        $this->assertNotNull($innerTransaction);
-        $transaction = $this->sdk->requestTransaction($transaction->getInnerTransactionResponse()->getHash());
-        $this->assertEquals($transaction->getSourceAccount(), $sourceId);
+        $this->assertFeeBump($transaction, $sourceId, $payerId);
+        // The payer covers the fee, so the source loses only what it sends.
+        $this->assertSame($payerBefore - (int) $transaction->getFeeCharged(), $this->nativeStroops($payerId));
+        $this->assertSame($sourceBefore - self::stroops('10'), $this->nativeStroops($sourceId));
+        $this->assertSame('10.0000000', $this->balance($destinationId, Asset::native())->getBalance());
     }
 
     public function testFeeBumpTransactionMuxedAccounts(): void
@@ -100,6 +92,8 @@ class FeeBumpTransactionTest extends TestCase
         $muxedPayerAccount = new MuxedAccount($payerId, 24242423737333);
 
         $sourceAccount = $this->sdk->requestAccount($sourceId);
+        $sourceBefore = $this->nativeStroops($sourceId);
+        $payerBefore = $this->nativeStroops($payerId);
         $createAccountOp = (new CreateAccountOperationBuilder($destinationId, "10"))->setMuxedSourceAccount($muxedSourceAccount)->build();
         $innerTx = (new TransactionBuilder($sourceAccount))
             ->addOperation($createAccountOp)
@@ -113,24 +107,27 @@ class FeeBumpTransactionTest extends TestCase
 
         TestUtils::resultDeAndEncodingTest($this, $feeBump, $response);
 
-        $found = false;
-        $destinationAccount = $this->sdk->requestAccount($destinationId);
-        foreach($destinationAccount->getBalances() as $balance) {
-            if ($balance->getAssetType() == Asset::TYPE_NATIVE) {
-                $this->assertTrue(floatval($balance->getBalance()) > 9.0);
-                $found = true;
-                break;
-            }
-        }
-        $this->assertTrue($found);
-
         $transaction = $this->sdk->requestTransaction($response->getHash());
-        $this->assertNotNull($transaction);
-        $feeBumpTransaction = $transaction->getFeeBumpTransactionResponse();
-        $this->assertNotNull($feeBumpTransaction);
+        $this->assertSame($muxedPayerAccount->getAccountId(), $transaction->getFeeAccountMuxed());
+        $this->assertSame('24242423737333', $transaction->getFeeAccountMuxedId());
+        $this->assertFeeBump($transaction, $sourceId, $payerId);
+        // The payer covers the fee, so the source loses only what it sends.
+        $this->assertSame($payerBefore - (int) $transaction->getFeeCharged(), $this->nativeStroops($payerId));
+        $this->assertSame($sourceBefore - self::stroops('10'), $this->nativeStroops($sourceId));
+        $this->assertSame('10.0000000', $this->balance($destinationId, Asset::native())->getBalance());
+    }
+
+    private function assertFeeBump(TransactionResponse $transaction, string $sourceId, string $payerId): void
+    {
+        $this->assertSame($payerId, $transaction->getFeeAccount());
+        // The base fee of 200 counts for the one inner operation and once more for the fee bump.
+        $this->assertSame('400', $transaction->getMaxFee());
+        $this->assertSame($transaction->getResultXdr()->getFeeCharged()->toString(), $transaction->getFeeCharged());
+        $this->assertLessThanOrEqual(400, (int) $transaction->getFeeCharged());
+
+        $this->assertNotNull($transaction->getFeeBumpTransactionResponse());
         $innerTransaction = $transaction->getInnerTransactionResponse();
         $this->assertNotNull($innerTransaction);
-        $transaction = $this->sdk->requestTransaction($transaction->getInnerTransactionResponse()->getHash());
-        $this->assertEquals($transaction->getSourceAccount(), $sourceId);
+        $this->assertSame($sourceId, $this->sdk->requestTransaction($innerTransaction->getHash())->getSourceAccount());
     }
 }

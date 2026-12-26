@@ -9,7 +9,6 @@ namespace Soneso\StellarSDKTests\Integration;
 use PHPUnit\Framework\TestCase;
 use Soneso\StellarSDKTests\TestUtils;
 use Soneso\StellarSDK\AccountFlag;
-use Soneso\StellarSDK\Asset;
 use Soneso\StellarSDK\AssetTypeCreditAlphanum4;
 use Soneso\StellarSDK\ChangeTrustOperationBuilder;
 use Soneso\StellarSDK\Claimant;
@@ -18,6 +17,7 @@ use Soneso\StellarSDK\ClawbackOperationBuilder;
 use Soneso\StellarSDK\CreateAccountOperationBuilder;
 use Soneso\StellarSDK\CreateClaimableBalanceOperationBuilder;
 use Soneso\StellarSDK\Crypto\KeyPair;
+use Soneso\StellarSDK\Crypto\StrKey;
 use Soneso\StellarSDK\MuxedAccount;
 use Soneso\StellarSDK\Network;
 use Soneso\StellarSDK\PaymentOperationBuilder;
@@ -31,6 +31,8 @@ use Soneso\StellarSDK\Xdr\XdrTrustLineFlags;
 
 class ClawbackTest extends TestCase
 {
+    use HorizonReads;
+
     private string $testOn = 'testnet'; // 'futurenet'
     private Network $network;
     private StellarSDK $sdk;
@@ -39,10 +41,10 @@ class ClawbackTest extends TestCase
     {
         if ($this->testOn === 'testnet') {
             $this->network = Network::testnet();
-            $this->sdk = StellarSDK::getTestNetInstance();
+            $this->sdk = $this->sdkRepeatingStaleReads(StellarSDK::$TEST_NET_HORIZON_URL);
         } elseif ($this->testOn === 'futurenet') {
             $this->network = Network::futurenet();
-            $this->sdk = StellarSDK::getFutureNetInstance();
+            $this->sdk = $this->sdkRepeatingStaleReads(StellarSDK::$FUTURE_NET_HORIZON_URL);
         }
     }
     public function testClawbackAndClaimableBalanceClawback(): void
@@ -107,16 +109,7 @@ class ClawbackTest extends TestCase
         $this->assertTrue($response->isSuccessful());
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
 
-        $destinationAccount = $this->sdk->requestAccount($destinationAccountId);
-        $found = false;
-        foreach($destinationAccount->getBalances() as $balance) {
-            if ($balance->getAssetType() != Asset::TYPE_NATIVE && $balance->getAssetCode() == "SKY") {
-                $this->assertTrue(floatval($balance->getBalance()) > 99);
-                $found = true;
-                break;
-            }
-        }
-        $this->assertTrue($found);
+        $this->assertSame('100.0000000', $this->balance($destinationAccountId, $sky)->getBalance());
 
         $destMuxed = MuxedAccount::fromAccountId($destinationAccountId);
         $clawbackOp = (new ClawbackOperationBuilder($sky, $destMuxed, "80"))->build();
@@ -128,15 +121,7 @@ class ClawbackTest extends TestCase
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
 
         $destinationAccount = $this->sdk->requestAccount($destinationAccountId);
-        $found = false;
-        foreach($destinationAccount->getBalances() as $balance) {
-            if ($balance->getAssetType() != Asset::TYPE_NATIVE && $balance->getAssetCode() == "SKY") {
-                $this->assertTrue(floatval($balance->getBalance()) < 30);
-                $found = true;
-                break;
-            }
-        }
-        $this->assertTrue($found);
+        $this->assertSame('20.0000000', $this->balance($destinationAccountId, $sky)->getBalance());
 
         $claimantAccountKeyPair = KeyPair::random();
         $claimantAccountId = $claimantAccountKeyPair->getAccountId();
@@ -158,15 +143,7 @@ class ClawbackTest extends TestCase
         $this->assertTrue($response->isSuccessful());
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
 
-        $enabled = false;
-        foreach($destinationAccount->getBalances() as $balance) {
-            if ($balance->getAssetType() != Asset::TYPE_NATIVE && $balance->getAssetCode() == "SKY"
-            && $balance->getIsClawbackEnabled()) {
-                $enabled = true;
-                break;
-            }
-        }
-        $this->assertTrue($enabled);
+        $this->assertTrue($this->balance($claimantAccountId, $sky)->getIsClawbackEnabled());
 
         $claimant = new Claimant($claimantAccountId, Claimant::predicateUnconditional());
         $claimants = array();
@@ -179,6 +156,9 @@ class ClawbackTest extends TestCase
         $this->assertTrue($response->isSuccessful());
         TestUtils::resultDeAndEncodingTest($this, $transaction, $response);
 
+        $createdBalanceId = $response->getCreatedClaimableBalanceId();
+        $this->assertNotNull($createdBalanceId);
+
         $requestBuilder = $this->sdk->claimableBalances()->forClaimant($claimantAccountId);
         $response = $requestBuilder->execute();
         $this->assertTrue($response->getClaimableBalances()->count() > 0);
@@ -187,6 +167,7 @@ class ClawbackTest extends TestCase
         $this->assertNotNull($cb->getFlags());
         $this->assertTrue($cb->getFlags()->isClawbackEnabled());
         $balanceId = $cb->getBalanceId();
+        $this->assertSame($createdBalanceId, StrKey::encodeClaimableBalanceIdHex($balanceId));
         $clawbackOp = (new ClawbackClaimableBalanceOperationBuilder($balanceId))->build();
         $transaction = (new TransactionBuilder($skyIssuerAccount))
             ->addOperation($clawbackOp)->build();
@@ -211,7 +192,7 @@ class ClawbackTest extends TestCase
                 break;
             }
         }
-        $this->assertNotEquals("", $bId);
+        $this->assertSame($balanceId, $bId);
 
         // clear trustline clawback enabled flag
         $setTrustlineFlagsOp = (new SetTrustLineFlagsOperationBuilder($claimantAccountId, $sky, XdrTrustLineFlags::TRUSTLINE_CLAWBACK_ENABLED_FLAG, 0))->build();
@@ -238,15 +219,7 @@ class ClawbackTest extends TestCase
         }
         $this->assertTrue($ok);
 
-        $claimantAccount = $this->sdk->requestAccount($claimantAccountId);
-        $ok = false;
-        foreach($claimantAccount->getBalances() as $balance) {
-            if ($balance->getAssetType() != Asset::TYPE_NATIVE && $balance->getAssetCode() == "SKY"
-                && !$balance->getIsClawbackEnabled()) {
-                $ok = true;
-                break;
-            }
-        }
-        $this->assertTrue($ok);
+        // Horizon sends is_clawback_enabled of a balance only while the flag is set.
+        $this->assertNull($this->balance($claimantAccountId, $sky)->getIsClawbackEnabled());
     }
 }

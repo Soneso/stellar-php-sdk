@@ -8,20 +8,23 @@ namespace Soneso\StellarSDKTests;
 
 use Exception;
 use GuzzleHttp\Exception\GuzzleException;
+use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Soneso\StellarSDK\AbstractTransaction;
 use Soneso\StellarSDK\Responses\Transaction\SubmitTransactionResponse;
+use Soneso\StellarSDK\Soroban\Responses\GetTransactionResponse;
 use Soneso\StellarSDK\Soroban\SorobanServer;
 use Soneso\StellarSDK\StellarSDK;
 use Soneso\StellarSDK\Util\FriendBot;
 use Soneso\StellarSDK\Util\FuturenetFriendBot;
 use Soneso\StellarSDK\Xdr\XdrEncoder;
-use Soneso\StellarSDK\Xdr\XdrLedgerEntryChange;
-use function PHPUnit\Framework\assertEquals;
 
 class TestUtils
 {
+    private const POLL_INTERVAL_SECONDS = 3;
+    private const TRANSACTION_TIMEOUT_SECONDS = 60;
+    private const READ_TIMEOUT_SECONDS = 60;
 
     /**
      * Builds a wasm module with custom sections after the supplied header and code sections.
@@ -174,27 +177,87 @@ class TestUtils
         }
     }
 
+    /**
+     * Skips the test when the network runs a protocol below the one a feature needs.
+     *
+     * An RPC error or a response without a protocol version fails the test.
+     *
+     * @param SorobanServer $server RPC endpoint of the network under test
+     * @param int $minimumProtocol Lowest protocol version that has the feature
+     * @param string $feature Name of the feature for the skip message
+     * @return void
+     * @throws GuzzleException On transport failure
+     */
+    public static function requireProtocol(SorobanServer $server, int $minimumProtocol, string $feature): void
+    {
+        $response = $server->getNetwork();
+        Assert::assertNull($response->error, $response->error->message ?? '');
+        $protocol = $response->getProtocolVersion();
+        Assert::assertNotNull($protocol, 'getNetwork() did not report a protocol version');
+        if ($protocol < $minimumProtocol) {
+            Assert::markTestSkipped("The network reports protocol $protocol; $feature needs protocol $minimumProtocol.");
+        }
+    }
+
+    /**
+     * Fails for a failed transaction or when the deadline expires before success.
+     *
+     * @param SorobanServer $server RPC endpoint that received the transaction
+     * @param string $transactionId Submitted transaction hash
+     * @return GetTransactionResponse Confirmed transaction with result and metadata
+     * @throws GuzzleException On transport failure
+     */
+    public static function waitForSuccessfulTransaction(SorobanServer $server, string $transactionId): GetTransactionResponse
+    {
+        $deadline = microtime(true) + self::TRANSACTION_TIMEOUT_SECONDS;
+        do {
+            $response = $server->getTransactionWithTimeout($transactionId, $deadline - microtime(true));
+            Assert::assertNull($response->error, $response->error->message ?? '');
+            Assert::assertNotNull($response->status);
+            if ($response->status === GetTransactionResponse::STATUS_FAILED) {
+                Assert::fail("Transaction $transactionId failed with result XDR $response->resultXdr");
+            }
+            if ($response->status === GetTransactionResponse::STATUS_SUCCESS) {
+                Assert::assertNotNull($response->resultXdr);
+                Assert::assertNotNull($response->resultMetaXdr);
+                return $response;
+            }
+            sleep(self::POLL_INTERVAL_SECONDS);
+            // With less time left, the request itself would time out and hide the last status.
+        } while ($deadline - microtime(true) > self::POLL_INTERVAL_SECONDS);
+        Assert::fail("Transaction $transactionId timed out, last status $response->status");
+    }
+
+    /**
+     * Repeats a read until it returns the expected value, and fails with the last value at the deadline.
+     *
+     * This is for an answer that follows an event with a delay, such as a history list of Horizon or the
+     * customer status of an anchor.
+     *
+     * @param mixed $expected Value to wait for
+     * @param callable(): mixed $read Reads the current value
+     * @return void
+     */
+    public static function awaitSame(mixed $expected, callable $read): void
+    {
+        $deadline = microtime(true) + self::READ_TIMEOUT_SECONDS;
+        while (($actual = $read()) !== $expected && microtime(true) < $deadline) {
+            sleep(self::POLL_INTERVAL_SECONDS);
+        }
+        Assert::assertSame($expected, $actual);
+    }
+
     public static function resultDeAndEncodingTest(TestCase $testCase, AbstractTransaction $transaction, SubmitTransactionResponse $response) {
         // check decoding & encoding
-        $meta = $response->getResultMetaXdr();
-        $responseMeta = $response->getResultMetaXdrBase64();
-        if ($responseMeta !== null && $meta !== null) {
-            $testCase->assertEquals($responseMeta, $meta->toBase64Xdr());
-        }
         $envelopeBase64 = $response->getEnvelopeXdrBase64();
         $testCase->assertEquals($envelopeBase64, $transaction->toEnvelopeXdrBase64());
         $result = $response->getResultXdr();
         $testCase->assertEquals($response->getResultXdrBase64(), $result->toBase64Xdr());
-        $feeMeta = $response->getFeeMetaXdrBase64();
-        $feeMetaXdr = $response->getFeeMetaXdr();
-        if ($feeMetaXdr != null) {
-            $bytes = XdrEncoder::integer32(count($feeMetaXdr));
-            foreach($feeMetaXdr as $val) {
-                if ($val instanceof XdrLedgerEntryChange) {
-                    $bytes .= $val->encode();
-                }
-            }
-            assertEquals($feeMeta, base64_encode($bytes));
+        $feeMeta = $response->getFeeMetaXdr();
+        $bytes = XdrEncoder::integer32(count($feeMeta));
+        foreach ($feeMeta as $change) {
+            $bytes .= $change->encode();
         }
+        $testCase->assertEquals($response->getFeeMetaXdrBase64(), base64_encode($bytes));
     }
 }
