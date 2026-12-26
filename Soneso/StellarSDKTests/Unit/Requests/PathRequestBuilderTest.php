@@ -13,6 +13,7 @@ use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
+use RuntimeException;
 use Soneso\StellarSDK\Asset;
 use Soneso\StellarSDK\Requests\StrictReceivePathsRequestBuilder;
 use Soneso\StellarSDK\Requests\StrictSendPathsRequestBuilder;
@@ -539,5 +540,25 @@ JSON;
             ->execute();
 
         $this->assertInstanceOf(PathsPageResponse::class, $response);
+    }
+
+    public function testStrictSendPathsRejectsDestinationAssetsAfterDestinationAccount(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('cannot set both destination_assets and destination_account');
+
+        (new StrictSendPathsRequestBuilder(new Client()))
+            ->forDestinationAccount("GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5")
+            ->forDestinationAssets([Asset::native()]);
+    }
+
+    public function testStrictReceivePathsRejectsSourceAssetsAfterSourceAccount(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('cannot set both source_assets and source_account');
+
+        (new StrictReceivePathsRequestBuilder(new Client()))
+            ->forSourceAccount("GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5")
+            ->forSourceAssets([Asset::native()]);
     }
 }

@@ -134,6 +134,26 @@ class TransactionPreconditionsTest extends TestCase
         );
     }
 
+    public function testEnvelopePreservesSourceAccountAndMinimumSequenceValues(): void
+    {
+        $preconditions = new TransactionPreconditions();
+        $preconditions->setMinSeqNumber(new BigInteger(91891891));
+        $preconditions->setMinSeqAge(181811);
+        $preconditions->setMinSeqLedgerGap(1991);
+        $input = self::builder()->setPreconditions($preconditions)->build()->toEnvelopeXdrBase64();
+        $transaction = AbstractTransaction::fromEnvelopeBase64XdrString($input);
+
+        self::assertInstanceOf(Transaction::class, $transaction);
+        self::assertSame(
+            'GA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJVSGZ',
+            $transaction->getSourceAccount()->getAccountId()
+        );
+        self::assertSame('91891891', $transaction->getPreconditions()->getMinSeqNumber()->toString());
+        self::assertSame(181811, $transaction->getPreconditions()->getMinSeqAge());
+        self::assertSame(1991, $transaction->getPreconditions()->getMinSeqLedgerGap());
+        self::assertSame($input, $transaction->toEnvelopeXdrBase64());
+    }
+
     private static function builder(): TransactionBuilder
     {
         $account = new Account('GA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJVSGZ', new BigInteger(1));

@@ -8,6 +8,7 @@ namespace Soneso\StellarSDKTests\Integration;
 
 use Exception;
 use GuzzleHttp\Client;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Soneso\StellarSDK\Crypto\KeyPair;
 use Soneso\StellarSDK\Network;
@@ -22,15 +23,32 @@ use Soneso\StellarSDK\SEP\WebAuth\WebAuth;
 class SEP010Test extends TestCase
 {
     /**
-     * SEP-10 authentication with testanchor.stellar.org.
+     * @return array<string, array{int|null, string}>
      */
-    public function testWithStellarTestAnchor(): void {
+    public static function memoProvider(): array
+    {
+        return [
+            'account' => [null, ''],
+            'account with memo' => [1234567890, ':1234567890'],
+        ];
+    }
+
+    /**
+     * SEP-10 authentication with testanchor.stellar.org.
+     *
+     * @param int|null $memo ID memo of the user of a shared account
+     * @param string $subjectSuffix What follows the account in the sub claim of the token
+     */
+    #[DataProvider('memoProvider')]
+    public function testWithStellarTestAnchor(?int $memo, string $subjectSuffix): void
+    {
         $webAuth = WebAuth::fromDomain("testanchor.stellar.org", Network::testnet());
 
         $userKeyPair = KeyPair::random();
         $userAccountId = $userKeyPair->getAccountId();
-        $jwt = $webAuth->jwtToken($userAccountId, [$userKeyPair]);
-        $this->assertNotEmpty($jwt);
+        $jwt = $webAuth->jwtToken($userAccountId, [$userKeyPair], $memo);
+        $claims = json_decode(base64_decode(strtr(explode('.', $jwt)[1], '-_', '+/')), true);
+        $this->assertSame($userAccountId . $subjectSuffix, $claims['sub']);
     }
 
     /**

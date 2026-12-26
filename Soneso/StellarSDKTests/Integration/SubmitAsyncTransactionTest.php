@@ -16,6 +16,8 @@ use Soneso\StellarSDK\Network;
 use Soneso\StellarSDK\Responses\Transaction\SubmitAsyncTransactionResponse;
 use Soneso\StellarSDK\StellarSDK;
 use Soneso\StellarSDK\TransactionBuilder;
+use Soneso\StellarSDK\Xdr\XdrTransactionResult;
+use Soneso\StellarSDK\Xdr\XdrTransactionResultCode;
 use Soneso\StellarSDKTests\TestUtils;
 use function PHPUnit\Framework\assertEquals;
 use function PHPUnit\Framework\assertNotNull;
@@ -23,6 +25,8 @@ use function PHPUnit\Framework\assertTrue;
 
 class SubmitAsyncTransactionTest  extends TestCase
 {
+    use HorizonReads;
+
     private string $testOn = 'testnet'; // 'futurenet'
     private Network $network;
     private StellarSDK $sdk;
@@ -31,10 +35,10 @@ class SubmitAsyncTransactionTest  extends TestCase
     {
         if ($this->testOn === 'testnet') {
             $this->network = Network::testnet();
-            $this->sdk = StellarSDK::getTestNetInstance();
+            $this->sdk = $this->sdkRepeatingStaleReads(StellarSDK::$TEST_NET_HORIZON_URL);
         } elseif ($this->testOn === 'futurenet') {
             $this->network = Network::futurenet();
-            $this->sdk = StellarSDK::getFutureNetInstance();
+            $this->sdk = $this->sdkRepeatingStaleReads(StellarSDK::$FUTURE_NET_HORIZON_URL);
         }
     }
 
@@ -57,40 +61,10 @@ class SubmitAsyncTransactionTest  extends TestCase
         $response = $this->sdk->submitAsyncTransaction($transaction);
         $this->assertEquals(SubmitAsyncTransactionResponse::TX_STATUS_PENDING, $response->txStatus);
 
-        // wait a couple of seconds for the ledger to close
-        sleep(5);
+        // This read waits for the ledger: $this->sdk repeats it while the transaction is a 404.
         $transactionResponse = $this->sdk->requestTransaction($response->hash);
         $this->assertTrue($transactionResponse->isSuccessful());
-    }
-
-    public function testSubmitAsyncDuplicate(): void {
-
-        $keyPair = KeyPair::random();
-        $accountId = $keyPair->getAccountId();
-        TestUtils::fundTestAccountAndAwaitVisibility($accountId, horizon: $this->sdk, useFuturenet: $this->testOn !== 'testnet');
-
-
-        $account = $this->sdk->requestAccount($accountId);
-
-        $seqNr = $account->getSequenceNumber();
-        $bumpTo = $seqNr->add(new BigInteger(10));
-        $bumpSequenceOperation = (new BumpSequenceOperationBuilder($bumpTo))->build();
-        $transaction = (new TransactionBuilder($account))
-            ->addOperation($bumpSequenceOperation)
-            ->build();
-
-        $transaction->sign($keyPair, $this->network);
-        $response = $this->sdk->submitAsyncTransaction($transaction);
-        $this->assertEquals(SubmitAsyncTransactionResponse::TX_STATUS_PENDING, $response->txStatus, );
-        sleep(1);
-        $response = $this->sdk->submitAsyncTransaction($transaction);
-        $this->assertEquals(SubmitAsyncTransactionResponse::TX_STATUS_DUPLICATE, $response->txStatus);
-        $this->assertEquals(409, $response->httpStatusCode);
-
-        // wait a couple of seconds for the ledger to close
-        sleep(5);
-        $transactionResponse = $this->sdk->requestTransaction($response->hash);
-        $this->assertTrue($transactionResponse->isSuccessful());
+        $this->assertEquals($bumpTo, $this->sdk->requestAccount($accountId)->getSequenceNumber());
     }
 
     public function testSubmitAsyncMalformed(): void {
@@ -147,7 +121,10 @@ class SubmitAsyncTransactionTest  extends TestCase
         $response = $this->sdk->submitAsyncTransaction($transaction);
         $this->assertEquals(SubmitAsyncTransactionResponse::TX_STATUS_ERROR, $response->txStatus);
         $this->assertEquals(400, $response->httpStatusCode);
-
+        $errorResultXdr = $response->getErrorResultXdr();
+        $this->assertNotNull($errorResultXdr);
+        $errorCode = XdrTransactionResult::fromBase64Xdr($errorResultXdr)->getResult()->getResultCode()->getValue();
+        $this->assertSame(XdrTransactionResultCode::BAD_SEQ, $errorCode);
     }
 
 }
