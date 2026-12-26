@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - SEP-6: the deposit and withdraw requests, with and without exchange, take a `fundingMethod` and send it as `funding_method`. In the `/info` response, `fundingMethods` of an asset lists the methods that the anchor offers.
 - SEP-24: a transaction has `feeDetails` with the total fee, its asset, and the single fees if the anchor lists them.
 - `AssetTypePoolShare::getPoolId()` computes the ID of a liquidity pool from its two assets, without a request to Horizon. It throws a `RuntimeException` if the assets are identical or not in the order that the network requires.
+- `AssembledTransaction::signAuthEntriesFor()` signs a contract call for a smart wallet (a contract account, `C...`): `$tx->signAuthEntriesFor($walletId, $signerKeyPair)`. If the wallet's contract expects another value than the signature of a key pair, pass a callback that returns it. The method also signs for an account (`G...`) with the key of another signer. After it, `signAndSend()` simulates the call again before it sends it. If you use `sign()` and `send()` instead, call `simulate()` between `signAuthEntriesFor()` and `sign()`.
 
 ### Changed
 - The SDK works without the bcmath extension, and its `composer.json` does not require `ext-bcmath`. In 1.20.0, it did, so an app that calls bcmath functions itself has to name the extension in its own `composer.json`.
