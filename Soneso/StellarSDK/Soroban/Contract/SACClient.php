@@ -59,11 +59,13 @@ use Throwable;
  *
  * A transfer from an account other than the source account needs that account's
  * authorization: sign its entries with AssembledTransaction::signAuthEntries() before
- * signAndSend().
+ * signAndSend(). For a smart wallet, a contract account (C...), use
+ * AssembledTransaction::signAuthEntriesFor().
  *
  * @package Soneso\StellarSDK\Soroban\Contract
  * @see SorobanClient
  * @see AssembledTransaction::signAuthEntries()
+ * @see AssembledTransaction::signAuthEntriesFor()
  * @see Asset::getContractId()
  */
 class SACClient
@@ -335,9 +337,8 @@ class SACClient
      * With $from as the client's source account, signAndSend() on the result submits it. An
      * account $from other than the source appears in needsNonInvokerSigningBy(); sign its
      * entries with signAuthEntries() before signAndSend(). A contract $from is authorized by its
-     * own __check_auth: sign() does not block on its entry, and signAuthEntries() does not reach
-     * it, so a signature value the contract expects is written into the entry and stored with
-     * $tx->tx->setSorobanAuth() before signAndSend(). A muxed destination is credited to its
+     * own __check_auth: sign its entries with signAuthEntriesFor() before signAndSend(). sign()
+     * does not block on an unsigned entry of a contract. A muxed destination is credited to its
      * base address, and the transfer event carries its id.
      *
      * Invocation simulation failures are retained on the returned transaction and raised by
@@ -361,6 +362,7 @@ class SACClient
      * @throws Exception if a restore would run on a read-only client or cannot be built or signed
      * @throws GuzzleException if an RPC request fails
      * @see AssembledTransaction::signAuthEntries()
+     * @see AssembledTransaction::signAuthEntriesFor()
      * @see toBaseUnits()
      */
     public function transfer(Address $from, Address $to, GMP|int|string $amount,
