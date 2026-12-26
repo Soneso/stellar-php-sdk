@@ -17,6 +17,7 @@ use Soneso\StellarSDK\SEP\TransferServerService\AnchorTransactionRequest;
 use Soneso\StellarSDK\SEP\TransferServerService\DepositRequest;
 use Soneso\StellarSDK\SEP\TransferServerService\TransferServerService;
 use Soneso\StellarSDK\SEP\WebAuth\WebAuth;
+use Soneso\StellarSDK\StellarSDK;
 use Soneso\StellarSDKTests\TestUtils;
 
 /**
@@ -39,11 +40,15 @@ class SEP006Test extends TestCase
     {
         $user = KeyPair::random();
         $accountId = $user->getAccountId();
+        // The anchor pays the deposit in the background, and one that it cannot pay holds up its queue. So the
+        // account exists, and the asset is the native one, which needs no trustline.
+        TestUtils::fundTestAccountAndAwaitVisibility($accountId, horizon: StellarSDK::getTestNetInstance());
         $jwt = WebAuth::fromDomain(self::ANCHOR, Network::testnet())->jwtToken($accountId, [$user]);
         $service = TransferServerService::fromDomain(self::ANCHOR);
 
         $depositAssets = $service->info()->depositAssets;
-        $assetCode = array_key_first($depositAssets);
+        $assetCode = 'native';
+        $this->assertArrayHasKey($assetCode, $depositAssets);
         $asset = $depositAssets[$assetCode];
         $this->assertTrue($asset->enabled);
         $this->assertNotEmpty($asset->fundingMethods);

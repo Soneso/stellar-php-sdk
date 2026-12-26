@@ -1157,37 +1157,25 @@ class TransferServerServiceTest extends TestCase
     public function testPatchTransaction(): void
     {
         $transferService = new TransferServerService($this->serviceAddress);
-        $mock = new MockHandler([
-            new Response(200, ['X-Foo' => 'Bar'], $this->requestTransaction())
-        ]);
+        $mock = new MockHandler();
+        $transferService->setMockHandlerStack(HandlerStack::create($mock));
 
-        $stack = new HandlerStack();
-        $stack->setHandler($mock);
-        $stack->push(Middleware::mapRequest(function (RequestInterface $request) {
-            $headers = $request->getHeaders();
-            $auth = $headers["Authorization"][0];
-            $this->assertEquals("Bearer " . $this->jwtToken, $auth);
-            $body = $request->getBody()->__toString();
-            $jsonData = json_decode($body, true);
-            $this->assertTrue(str_contains("12345678901234", $jsonData["dest"]));
-            $this->assertTrue(str_contains("021000021", $jsonData["dest_extra"]));
-            return $request;
-        }));
+        foreach ([["dest" => "12345678901234", "dest_extra" => "021000021"], []] as $fields) {
+            $mock->append(new Response(200, [], $this->requestTransaction()));
+            $response = $transferService->patchTransaction(new PatchTransactionRequest(
+                id: "82fhs729f63dh0v4",
+                fields: $fields,
+                jwt: $this->jwtToken,
+            ));
 
-        $transferService->setMockHandlerStack($stack);
-
-
-        $fields = array();
-        $fields["dest"] = "12345678901234";
-        $fields["dest_extra"] = "021000021";
-        $request = new PatchTransactionRequest(
-            id: "82fhs729f63dh0v4",
-            fields: $fields,
-            jwt: $this->jwtToken,
-        );
-        $response = $transferService->patchTransaction($request);
-        $this->assertNotNull($response);
-        $this->assertEquals(200, $response->getStatusCode());
+            $this->assertSame(200, $response->getStatusCode());
+            $request = $mock->getLastRequest();
+            $this->assertSame("PATCH", $request->getMethod());
+            $this->assertSame($this->serviceAddress . "/transactions/82fhs729f63dh0v4", (string) $request->getUri());
+            $this->assertSame("Bearer " . $this->jwtToken, $request->getHeaderLine("Authorization"));
+            // Decoded to objects, because an array would hide the difference between {} and [].
+            $this->assertEquals((object) ["transaction" => (object) $fields], json_decode((string) $request->getBody()));
+        }
     }
 
     // Edge Case Tests - Error Responses and Timeout Handling
