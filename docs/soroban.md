@@ -550,9 +550,41 @@ $tx->signAuthEntries(signerKeyPair: $bob);
 $response = $tx->signAndSend();
 ```
 
-A contract sender (C...) is authorized by the contract's own `__check_auth`. `sign()` does not block on its unsigned entry, and `signAuthEntries()` signs for accounts only. When the contract expects a signature value, complete its entry before `signAndSend()`. The entries are in `$tx->tx->getOperations()[0]->getAuth()`, and the contract's entry is the one whose `$entry->credentials->getAddressCredentials()` holds the contract's address. Simulation leaves the entry's signature expiration ledger at 0. Set `signatureExpirationLedger` on those credentials before you compute the signature payload, the SHA-256 hash of `$entry->buildPreimage(Network::testnet())->encode()`, because the preimage includes the expiration ledger. Obtain the value the wallet's `__check_auth` verifies for that payload, in the form the wallet contract defines, and write it to the credentials' `signature`. Then attach the completed entries with `$tx->tx->setSorobanAuth($entries)`.
+When the sender is a smart wallet (a contract account, `C...`), the wallet's contract checks the signature. Name the wallet and the key pair of its signer:
 
-The first simulation runs in recording mode and does not run `__check_auth`, so its resources and fee leave out the wallet's check and the ledger entries it reads. After attaching the completed entries, re-simulate in enforcing mode: pass `new SimulateTransactionRequest(transaction: $tx->tx, authMode: 'enforce')` to `SorobanServer::simulateTransaction()` and check that the response carries no `error` and no `resultError`. Apply its transaction data with `$tx->tx->setSorobanTransactionData($response->getTransactionData())` and replace the total fee with `$tx->tx->setFee($tx->options->methodOptions->fee + $response->getMinResourceFee())`; the signed authorization entries stay attached. Then sign and submit with `$tx->signAndSend()`. [Protocol 27 Credentials (CAP-71)](#protocol-27-credentials-cap-71) describes the enforcing re-simulation.
+```php
+$amount = SACClient::toBaseUnits('10.5');
+$tx = $sac->transfer(Address::fromContractId($walletId), $recipient, $amount);
+$tx->signAuthEntriesFor($walletId, $signerKeyPair);
+$response = $tx->signAndSend();
+```
+
+If the wallet needs several signatures, call `signAuthEntriesFor()` once for each key pair. `signAndSend()` simulates the call again before it sends it, because the first simulation does not run the wallet's signature check. If you use `sign()` and `send()` instead of `signAndSend()`, call `simulate()` after `signAuthEntriesFor()`.
+
+A key pair signs in the form that Stellar accounts use, a list of public keys with their signatures. If the wallet's contract checks another form, pass a callback that returns the signature in that form. The source code or the documentation of the wallet's contract shows it.
+
+The callback also covers a signature that arrives in a later request, for example from a passkey in the browser. The first request takes the hash to sign and stores the unsigned authorization entry:
+
+```php
+$validUntilLedger = $server->getLatestLedger()->getSequence() + 720; // about one hour
+$tx = $sac->transfer(Address::fromContractId($walletId), $recipient, $amount);
+$tx->signAuthEntriesFor($walletId, function (string $payload) use (&$hash): XdrSCVal {
+    $hash = $payload; // 32 bytes, the challenge for the browser
+    return XdrSCVal::forVoid(); // no signature yet
+}, $validUntilLedger);
+$entry = $tx->tx->getOperations()[0]->getAuth()[0]->toBase64Xdr(); // store it with the ledger and the transfer's arguments
+```
+
+The second request builds the same transfer again, takes over the stored entry, and adds the signature:
+
+```php
+$tx = $sac->transfer(Address::fromContractId($walletId), $recipient, $amount);
+$tx->tx->setSorobanAuth([SorobanAuthorizationEntry::fromBase64Xdr($entry)]);
+$tx->signAuthEntriesFor($walletId, fn (): XdrSCVal => $walletSignature, $validUntilLedger);
+$response = $tx->signAndSend();
+```
+
+The hash depends on this entry, the ledger, and the transfer, so both requests use the same ones.
 
 An issued asset's SAC is deployed once per network before its first use; see [Deploy Stellar Asset Contract (SAC)](#deploy-stellar-asset-contract-sac). The native asset's SAC exists on every network.
 
@@ -666,7 +698,7 @@ $futureContractId = Address::deriveContractId($deployer, $salt, Network::testnet
 
 ## AssembledTransaction
 
-Fine-grained control over the transaction lifecycle. Use `buildInvokeMethodTx()` instead of `invokeMethod()` when you need to inspect simulation results, add memos, or handle multi-signature workflows.
+Fine-grained control over the transaction lifecycle. Use `buildInvokeMethodTx()` instead of `invokeMethod()` when you need to inspect simulation results, change the transaction before its simulation, or handle multi-signature workflows.
 
 ### Building Without Submitting
 
@@ -721,12 +753,12 @@ if ($tx->isReadCall()) {
 
 ### Modifying Before Submission
 
-Skip automatic simulation to modify the transaction (e.g., add memo) before simulating.
+Skip automatic simulation to modify the transaction before simulating, for example to set a fixed time window.
 
 ```php
 <?php
-use Soneso\StellarSDK\Memo;
 use Soneso\StellarSDK\Soroban\Contract\MethodOptions;
+use Soneso\StellarSDK\TimeBounds;
 
 // Build without auto-simulation
 $tx = $client->buildInvokeMethodTx(
@@ -736,7 +768,7 @@ $tx = $client->buildInvokeMethodTx(
 );
 
 // Modify the raw transaction
-$tx->raw->addMemo(Memo::text('My memo'));
+$tx->raw->setTimeBounds(new TimeBounds($opensAt, $closesAt)); // two DateTime objects
 
 // Now simulate and submit
 $tx->simulate();
@@ -924,7 +956,7 @@ Rules enforced by the host and handled by the SDK builder:
 
 - Every delegate array must be sorted ascending by the XDR-encoded bytes of the delegate address, with no duplicates within one array. The builder sorts automatically and throws on duplicates — always construct trees through `withDelegates` rather than assembling the XDR by hand.
 - Every signer in the tree — top-level and delegates at any depth — signs the same payload, which is bound to the top-level credential address. Delegates carry no nonce and no expiration; only the top-level credentials do.
-- An account (`G...`) at the top level authenticates with the signatures of its own node, whatever the delegates carry. `AssembledTransaction::sign()` throws while that node is unsigned. A custom account contract (`C...`) may leave its top-level signature void when its `__check_auth` accepts the delegate signatures alone. Contract addresses never make `sign()` throw.
+- An account (`G...`) at the top level authenticates with the signatures of its own node, whatever the delegates carry. `AssembledTransaction::sign()` throws while that node is unsigned. A custom account contract (`C...`) may leave its top-level signature void when its `__check_auth` accepts the delegate signatures alone. A contract address without a signature never makes `sign()` throw.
 
 ```php
 <?php
@@ -996,7 +1028,7 @@ $delegated->sign(
 
 `WITH_DELEGATES` entries are never returned by simulation, so the delegated arm is always assembled client-side and submitted at the `SorobanServer` level. `ADDRESS_V2` entries come from a supporting RPC by default (`useUpgradedAuth`), or client-side from `SorobanCredentials::forAddressCredentialsV2` when converting an entry in place.
 
-After attaching the signed entries with `$transaction->setSorobanAuth(...)`, re-simulate in enforcing mode before submitting. The first (recording) simulation does not run the authorizing account's `__check_auth`, so it understates the resource fee and — for a custom (contract) account whose `__check_auth` reads storage or calls into delegates — omits the footprint entries that authorization touches. Re-simulate with the signed entry attached and `authMode` set to `enforce` (`new SimulateTransactionRequest(transaction: $transaction, authMode: 'enforce')`), then apply the returned data before signing: `$transaction->setSorobanTransactionData($response->getTransactionData())` and `$transaction->addResourceFee($response->getMinResourceFee())`. The already-signed auth is preserved.
+After attaching the signed entries with `$transaction->setSorobanAuth(...)`, re-simulate in enforcing mode before submitting. The first (recording) simulation does not run the authorizing account's `__check_auth`, so it plans too few resources. For a custom (contract) account whose `__check_auth` reads storage or calls into delegates, it also omits the footprint entries that authorization touches. Re-simulate with the signed entry attached and `authMode` set to `enforce` (`new SimulateTransactionRequest(transaction: $transaction, authMode: 'enforce')`), then apply the returned data before signing: `$transaction->setSorobanTransactionData($response->getTransactionData())` and `$transaction->addResourceFee($response->getMinResourceFee())`. The already-signed auth is preserved.
 
 When converting a simulated `ADDRESS` entry to `ADDRESS_V2` in place, reuse its nonce — `SorobanCredentials::forAddressCredentialsV2($credentials->getAddressCredentials())` carries the nonce over; a fresh nonce will not match the recorded footprint and then relies on the enforcing re-simulation above.
 
@@ -1898,7 +1930,6 @@ if ($contractInfo !== null) {
 
 - [SorobanClientTest.php](https://github.com/Soneso/stellar-php-sdk/blob/main/Soneso/StellarSDKTests/Integration/SorobanClientTest.php) — High-level API tests
 - [SorobanAuthTest.php](https://github.com/Soneso/stellar-php-sdk/blob/main/Soneso/StellarSDKTests/Integration/SorobanAuthTest.php) — Authorization tests
-- [SorobanAtomicSwapTest.php](https://github.com/Soneso/stellar-php-sdk/blob/main/Soneso/StellarSDKTests/Integration/SorobanAtomicSwapTest.php) — Multi-party signing
 - [SorobanParserTest.php](https://github.com/Soneso/stellar-php-sdk/blob/main/Soneso/StellarSDKTests/Unit/Soroban/SorobanParserTest.php) — Contract parsing
 - [Soroban Docs](https://developers.stellar.org/docs/smart-contracts) — Protocol details
 - [Soroban Examples](https://github.com/stellar/soroban-examples) — Official example contracts
