@@ -524,16 +524,16 @@ class TransferServerService
     }
 
     /**
-     * Update pending transaction with additional required information.
+     * Corrects values of a transaction that the wallet sent for the `fields` of the anchor's `/info`.
      *
-     * Updates transaction details when the anchor requests more information via
-     * the pending_transaction_info_update status. The transaction's required_info_updates
-     * field specifies which fields need updating.
+     * SEP-6 deprecates these `fields`, so this method is for anchors that still use them. Call it when the
+     * transaction has the status `pending_transaction_info_update`; its `required_info_updates` names the values
+     * to correct. An anchor should reject an update that it did not ask for.
      *
-     * Should only be called when anchor explicitly requests updates. Attempting to
-     * update when no information is requested will result in an error.
+     * Corrections of bank and personal data go through SEP-12 with KYCService::putCustomerInfo(). The status
+     * for them is `pending_customer_info_update`.
      *
-     * @param PatchTransactionRequest $request Transaction ID and fields to update
+     * @param PatchTransactionRequest $request Transaction ID and corrected values
      * @return ResponseInterface Raw HTTP response
      * @throws GuzzleException If request error occurs
      */
@@ -545,9 +545,9 @@ class TransferServerService
         }
 
         UrlValidator::validatePathSegment($request->id, 'id');
-        $url = $this->serviceAddress . "/transaction/" . $request->id;
+        $url = $this->serviceAddress . "/transactions/" . $request->id;
         return $this->httpClient->request("PATCH", $url, [
-            "json" => $request->fields,
+            "json" => ["transaction" => (object) $request->fields],
             "headers" => $headers
         ]);
     }

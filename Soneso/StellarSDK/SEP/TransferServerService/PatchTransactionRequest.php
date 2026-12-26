@@ -7,14 +7,9 @@
 namespace Soneso\StellarSDK\SEP\TransferServerService;
 
 /**
- * Request parameters for updating pending transaction information via SEP-06.
+ * Corrected values for a transaction that waits with the status `pending_transaction_info_update`.
  *
- * Used to update transaction details when the anchor requests additional information
- * via the pending_transaction_info_update status. The transaction's required_info_updates
- * field indicates which fields need to be provided.
- *
- * Should only be used when the anchor explicitly requests updates. Attempting to update
- * when no information is requested will result in an error response.
+ * TransferServerService::patchTransaction() describes when to send them.
  *
  * @package Soneso\StellarSDK\SEP\TransferServerService
  * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0006.md SEP-06 Specification
@@ -27,8 +22,8 @@ class PatchTransactionRequest
 
     /**
      * @param string $id Id of the transaction
-     * @param array<string, mixed> $fields An object containing the values requested to be updated by the anchor.
-     * See: https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0006.md#pending-transaction-info-update
+     * @param array<string, mixed> $fields Only the values, by the names in `required_info_updates`, for example
+     * `['dest' => '12345678901234']`. The SDK sends them in the object `transaction`.
      * @param string|null $jwt jwt token previously received from the anchor via the SEP-10 authentication flow
      */
     public function __construct(
