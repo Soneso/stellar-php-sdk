@@ -9,18 +9,31 @@ namespace Soneso\StellarSDKTests\Integration;
 use Exception;
 use GuzzleHttp\Exception\GuzzleException;
 use RuntimeException;
+use Soneso\StellarSDK\AbstractOperation;
 use Soneso\StellarSDK\Crypto\KeyPair;
 use Soneso\StellarSDK\Network;
 use Soneso\StellarSDK\Soroban\Address;
 use Soneso\StellarSDK\Soroban\Contract\DeployRequest;
 use Soneso\StellarSDK\Soroban\Contract\InstallRequest;
 use Soneso\StellarSDK\Soroban\Contract\SorobanClient;
+use Soneso\StellarSDK\Soroban\Requests\SimulateTransactionRequest;
 use Soneso\StellarSDK\Soroban\Responses\GetTransactionResponse;
+use Soneso\StellarSDK\Soroban\Responses\SendTransactionResponse;
+use Soneso\StellarSDK\Soroban\Responses\SimulateTransactionResponse;
 use Soneso\StellarSDK\Soroban\SorobanServer;
+use Soneso\StellarSDK\Transaction;
+use Soneso\StellarSDK\TransactionBuilder;
 use Soneso\StellarSDK\Xdr\XdrContractDataDurability;
 use Soneso\StellarSDK\Xdr\XdrLedgerKey;
 use Soneso\StellarSDK\Xdr\XdrSCVal;
+use Soneso\StellarSDKTests\TestUtils;
 
+/**
+ * Deploys contracts and sends Soroban operations on testnet.
+ *
+ * A test class that calls buildTransaction(), simulate(), signAndSend() or a method built on them
+ * provides the properties `SorobanServer $server` and `Network $network`.
+ */
 trait SorobanTestHelpers
 {
     /**
@@ -62,6 +75,104 @@ trait SorobanTestHelpers
             XdrContractDataDurability::PERSISTENT(),
         ));
         return $client;
+    }
+
+    /**
+     * Sends a host function operation and waits until the RPC serves the ledger of the transaction.
+     *
+     * @param AbstractOperation $operation Operation that invokes a host function
+     * @param KeyPair $source Funded account that signs and pays
+     * @return GetTransactionResponse The successful transaction
+     * @throws GuzzleException On transport failure
+     */
+    private function simulateAndSend(AbstractOperation $operation, KeyPair $source): GetTransactionResponse
+    {
+        $transaction = $this->buildTransaction($operation, $source);
+        return $this->signAndSend($transaction, $this->simulateHostFunction($transaction), $source);
+    }
+
+    /**
+     * @param AbstractOperation $operation Only operation of the transaction
+     * @param KeyPair $source Funded source account
+     * @return Transaction Unsigned transaction with the sequence number the RPC reports
+     * @throws GuzzleException On transport failure
+     */
+    private function buildTransaction(AbstractOperation $operation, KeyPair $source): Transaction
+    {
+        $account = $this->server->getAccount($source->getAccountId());
+        $this->assertNotNull($account);
+        return (new TransactionBuilder($account))->addOperation($operation)->build();
+    }
+
+    /**
+     * Simulates a transaction that invokes a host function. Only such a simulation has a result.
+     *
+     * @param Transaction $transaction Transaction with a host function operation
+     * @return SimulateTransactionResponse Successful simulation with one result
+     * @throws GuzzleException On transport failure
+     */
+    private function simulateHostFunction(Transaction $transaction): SimulateTransactionResponse
+    {
+        $simulation = $this->simulate($transaction);
+        $this->assertSame(1, $simulation->results?->count());
+        return $simulation;
+    }
+
+    /**
+     * @param Transaction $transaction Transaction with one Soroban operation
+     * @return SimulateTransactionResponse Successful simulation with transaction data and resource fee
+     * @throws GuzzleException On transport failure
+     */
+    private function simulate(Transaction $transaction): SimulateTransactionResponse
+    {
+        $simulation = $this->server->simulateTransaction(new SimulateTransactionRequest($transaction));
+        $this->assertNull($simulation->error, $simulation->error->message ?? '');
+        $this->assertNull($simulation->resultError);
+        $this->assertGreaterThan(0, $simulation->latestLedger);
+        $this->assertNotNull($simulation->getFootprint());
+        $this->assertGreaterThan(0, $simulation->minResourceFee);
+        return $simulation;
+    }
+
+    /**
+     * Applies a simulation to its transaction, sends it and waits until the RPC serves its ledger.
+     *
+     * @param Transaction $transaction Unsigned transaction
+     * @param SimulateTransactionResponse $simulation Simulation of this transaction
+     * @param KeyPair $source Source account of the transaction
+     * @return GetTransactionResponse The successful transaction
+     * @throws GuzzleException On transport failure
+     * @throws RuntimeException When the RPC does not serve the ledger of the transaction in time
+     */
+    private function signAndSend(
+        Transaction $transaction,
+        SimulateTransactionResponse $simulation,
+        KeyPair $source,
+    ): GetTransactionResponse {
+        $transaction->setSorobanTransactionData($simulation->transactionData);
+        $transaction->setSorobanAuth($simulation->getSorobanAuth());
+        $transaction->addResourceFee($simulation->minResourceFee);
+        $transaction->sign($source, $this->network);
+        $envelopeXdr = $transaction->toEnvelopeXdrBase64();
+        $this->assertSame(
+            $envelopeXdr,
+            Transaction::fromEnvelopeBase64XdrString($envelopeXdr)->toEnvelopeXdrBase64(),
+        );
+
+        $sendResponse = $this->server->sendTransaction($transaction);
+        $this->assertNull($sendResponse->error, $sendResponse->error->message ?? '');
+        $this->assertSame(
+            SendTransactionResponse::STATUS_PENDING,
+            $sendResponse->status,
+            "Error result XDR: {$sendResponse->errorResultXdr}",
+        );
+        $this->assertSame(bin2hex($transaction->hash($this->network)), $sendResponse->hash);
+
+        $response = TestUtils::waitForSuccessfulTransaction($this->server, $sendResponse->hash);
+        $this->assertSame($sendResponse->hash, $response->txHash);
+        $this->assertSame($envelopeXdr, $response->envelopeXdr);
+        self::awaitRpcLedger($this->server, $this->ledgerOf($response));
+        return $response;
     }
 
     private function ledgerOf(GetTransactionResponse $response): int
