@@ -192,9 +192,9 @@ class WebAuth
      *                       Only permitted if the client account id is a Stellar account (G...), never with a muxed
      *                       account (M...). Null requires a challenge without a memo; every id from 0 to 2^64-1, as an unsigned decimal string
      *                       above PHP_INT_MAX, is valid and is sent to the server and verified against the returned challenge.
-     * @param string|null $homeDomain optional, home domain to request from a server that may serve multiple home domains.
-     *                       A non-null, non-empty value is sent as home_domain; the first operation's key must equal that value
-     *                       followed by " auth". Null or the empty string omits the parameter and validates against the server home domain.
+     * @param string|null $homeDomain optional, normally left out. Null or the empty string stands for the domain given to
+     *                       fromDomain() or the constructor. The value is sent as home_domain, and the first operation's key
+     *                       must equal it followed by " auth".
      * @param string|null $clientDomain Optional domain hosting the client's stellar.toml. The empty string is rejected before
      * any request. Every non-null value, including "0", is sent and requires a key pair or signing callback.
      * Domain signing occurs only when the validated challenge contains a client_domain operation; otherwise the flow
@@ -284,9 +284,9 @@ class WebAuth
         if ($authorizationSigner instanceof KeyPair && $authorizationSigner->getPrivateKey() === null) {
             throw new InvalidArgumentException('Authorization signer must have a private key');
         }
-        // An omitted home_domain uses the server default (SEP-10 line 267); a supplied one scopes the nonce key.
+        // A server may assume its default for a missing home_domain (SEP-10 line 267), so the request names the validated domain.
         $expectedHomeDomain = $homeDomain !== null && $homeDomain !== '' ? $homeDomain : $this->serverHomeDomain;
-        $transaction = $this->getChallenge($clientAccountId, $memo, $homeDomain, $clientDomain, $authorizationSigner);
+        $transaction = $this->getChallenge($clientAccountId, $memo, $expectedHomeDomain, $clientDomain, $authorizationSigner);
 
         // Resolve the domain account only when its operation exists: servers may ignore client_domain
         // (SEP-10 lines 268, 595-598), so an ignored domain must not require discovery or a signature.
@@ -482,7 +482,7 @@ class WebAuth
      * @param string $clientAccountId The account id of the client/user that requests the challenge.
      * @param int|string|null $memo optional, ID memo identifying the user of a shared client account. Null means no memo;
      *                       every id from 0 to 2^64-1, as an unsigned decimal string above PHP_INT_MAX, is sent to the server.
-     * @param string|null $homeDomain optional, used for requesting the challenge depending on the home domain if needed. The web auth server may serve multiple home domains.
+     * @param string $homeDomain The home domain to request the challenge for. The web auth server may serve multiple home domains.
      * @param string|null $clientDomain optional, domain of the client hosting it's stellar.toml
      * @param KeyPair|callable|null $authorizationSigner Optional signer for the challenge request authorization token.
      * @return string Base64-encoded XDR transaction envelope.
@@ -490,7 +490,7 @@ class WebAuth
      * @throws ChallengeValidationError If the response advertises a different non-empty network passphrase.
      * @see https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0010.md#challenge SEP-10 Challenge Endpoint
      */
-    private function getChallenge(string $clientAccountId, int|string|null $memo = null, ?string $homeDomain = null, ?string $clientDomain = null, KeyPair|callable|null $authorizationSigner = null) : string {
+    private function getChallenge(string $clientAccountId, int|string|null $memo, string $homeDomain, ?string $clientDomain, KeyPair|callable|null $authorizationSigner) : string {
 
         $response = $this->getChallengeResponse($clientAccountId, $memo, $homeDomain, $clientDomain, $authorizationSigner);
         $transaction = $response->getTransaction();
@@ -720,13 +720,13 @@ class WebAuth
      * @param string $accountId
      * @param int|string|null $memo Null means no memo; every id from 0 to 2^64-1, as an unsigned decimal string above PHP_INT_MAX, is sent as the memo request parameter
      *                       and is rejected if the account id is a muxed account (M...).
-     * @param string|null $homeDomain
+     * @param string $homeDomain Sent as the home_domain request parameter.
      * @param string|null $clientDomain
      * @param KeyPair|callable|null $authorizationSigner Optional signer for the challenge request authorization token.
      * @return ChallengeResponse
      * @throws ChallengeRequestErrorResponse
      */
-    private function getChallengeResponse(string $accountId, int|string|null $memo = null, ?string $homeDomain = null, ?string $clientDomain = null, KeyPair|callable|null $authorizationSigner = null) : ChallengeResponse {
+    private function getChallengeResponse(string $accountId, int|string|null $memo, string $homeDomain, ?string $clientDomain, KeyPair|callable|null $authorizationSigner) : ChallengeResponse {
         if ($memo !== null && str_starts_with($accountId, "M")) {
             throw new InvalidArgumentException("memo cannot be used if accountId is a muxed account");
         }
@@ -734,9 +734,7 @@ class WebAuth
         if ($memo !== null) {
             $requestBuilder = $requestBuilder->forMemo($memo);
         }
-        if ($homeDomain !== null && $homeDomain !== '') {
-            $requestBuilder = $requestBuilder->forHomeDomain($homeDomain);
-        }
+        $requestBuilder = $requestBuilder->forHomeDomain($homeDomain);
         if ($clientDomain !== null) {
             $requestBuilder = $requestBuilder->forClientDomain($clientDomain);
         }
