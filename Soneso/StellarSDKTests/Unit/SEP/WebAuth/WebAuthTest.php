@@ -214,9 +214,7 @@ class WebAuthTest extends TestCase
         if ($memo !== null) {
             $expected['memo'] = (string)$memo;
         }
-        if ($homeDomain !== null && $homeDomain !== '') {
-            $expected['home_domain'] = $homeDomain;
-        }
+        $expected['home_domain'] = $homeDomain === null || $homeDomain === '' ? $this->domain : $homeDomain;
         if ($clientDomain !== null) {
             $expected['client_domain'] = $clientDomain;
         }
@@ -284,7 +282,8 @@ class WebAuthTest extends TestCase
         $this->assertSame($received['iat'] + 900, $received['exp']);
         unset($received['iat'], $received['exp']);
         $this->assertSame(['web_auth_endpoint' => $this->authServer,
-            'account' => $user->getAccountId(), 'client_domain' => 'place.client.com'], $received);
+            'account' => $user->getAccountId(), 'home_domain' => $this->domain,
+            'client_domain' => 'place.client.com'], $received);
         $webAuth->jwtToken($user->getAccountId(), [$user]);
         $this->assertRequestMethods($history, ['GET', 'GET', 'GET', 'POST', 'GET', 'POST']);
         $defaultAuthorization = $basicAuth ? 'Basic ' . base64_encode('test-user:test-password') : 'caller-authorization';
@@ -1697,15 +1696,29 @@ class WebAuthTest extends TestCase
 
         $this->assertSame($this->successJWTToken,
             $webAuth->jwtToken($this->clientAccountId, [$userKeyPair], homeDomain: $homeDomain));
-        $query = $this->challengeRequestQuery($history);
-        if ($homeDomain === 'place.domain.com') {
-            $this->assertSame('place.domain.com', $query['home_domain']);
-        } else {
-            $this->assertArrayNotHasKey('home_domain', $query);
-        }
+        $this->assertSame('place.domain.com', $this->challengeRequestQuery($history)['home_domain'] ?? null);
         $this->assertCount(2, $history);
         $this->assertSame('GET', $history[0]['request']->getMethod());
         $this->assertSame('POST', $history[1]['request']->getMethod());
+    }
+
+    public function testFromDomainLoginAtServerWithSeveralHomeDomains(): void {
+        $history = [];
+        $stack = HandlerStack::create(new MockHandler([
+            new Response(200, [], 'WEB_AUTH_ENDPOINT="' . $this->authServer . '"' . "\n" . 'SIGNING_KEY="' . $this->serverAccountId . '"'),
+            function (Request $request): Response {
+                parse_str($request->getUri()->getQuery(), $query);
+                $servedDomain = $query['home_domain'] ?? 'default.domain.com';
+                return new Response(200, [], $this->requestChallengeSuccess($this->clientAccountId, homeDomain: $servedDomain));
+            },
+            new Response(200, [], $this->requestJWTSuccess()),
+        ]));
+        $stack->push(Middleware::history($history));
+        $webAuth = WebAuth::fromDomain($this->domain, Network::testnet(), new Client(['handler' => $stack]));
+
+        $this->assertSame($this->successJWTToken,
+            $webAuth->jwtToken($this->clientAccountId, [KeyPair::fromSeed($this->clientSecretSeed)]));
+        $this->assertRequestMethods($history, ['GET', 'GET', 'POST']);
     }
 
     public function testMemoSuccess(): void {
@@ -3521,7 +3534,8 @@ class WebAuthTest extends TestCase
             $webAuth->jwtToken($this->clientAccountId, [KeyPair::fromSeed($this->clientSecretSeed)]));
         $this->assertRequestMethods($history, ['GET', 'GET', 'GET', 'GET', 'POST', 'POST']);
         $this->assertSame('https://place.domain.com/.well-known/stellar.toml', (string)$history[0]['request']->getUri());
-        $this->assertSame($this->authServer . '?account=' . $this->clientAccountId, (string)$history[2]['request']->getUri());
+        $this->assertSame($this->authServer . '?account=' . $this->clientAccountId . '&home_domain=' . $this->domain,
+            (string)$history[2]['request']->getUri());
         $this->assertSame($this->authServer, (string)$history[4]['request']->getUri());
         $this->assertSame((string)$history[4]['request']->getBody(), (string)$history[5]['request']->getBody());
     }
@@ -3583,7 +3597,8 @@ class WebAuthTest extends TestCase
                 $webAuth->jwtToken($this->clientAccountId, [KeyPair::fromSeed($this->clientSecretSeed)]));
             $this->assertRequestMethods($history, ['GET', 'GET', 'POST']);
             foreach ($history as $exchange) $this->assertFalse($exchange['options']['allow_redirects']);
-            $this->assertSame($endpoint . '?account=' . $this->clientAccountId, (string)$history[1]['request']->getUri());
+            $this->assertSame($endpoint . '?account=' . $this->clientAccountId . '&home_domain=' . $this->domain,
+                (string)$history[1]['request']->getUri());
             $this->assertSame($endpoint, (string)$history[2]['request']->getUri());
         }
     }
