@@ -410,22 +410,6 @@ $sdk->submitTransaction($transaction);
 $sdk->submitTransaction($paymentToOwnHotWallet, skipMemoRequiredCheck: true);
 ```
 
-**Wrong: checking the return value of `checkMemoRequired()` with `==` against the string `"false"`, or with a truthy check:**
-
-```php
-// WRONG: non-empty string is truthy; "false" never equals false
-if ($sdk->checkMemoRequired($transaction)) {
-    // This branch fires even when a G-address string is returned
-    // AND when testing against a string "false". Use strict comparison
-}
-
-// CORRECT: use strict identity check
-$result = $sdk->checkMemoRequired($transaction);
-if ($result !== false) {
-    echo "Memo required by: {$result}";
-}
-```
-
 **Wrong: not reloading the account after the first `TransactionBuilder::build()` call:**
 
 ```php

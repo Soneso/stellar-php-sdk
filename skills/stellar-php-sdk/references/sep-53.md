@@ -3,7 +3,6 @@
 **Purpose:** Sign arbitrary messages with a Stellar private key and verify those signatures using only the public key.
 **Prerequisites:** None
 **SDK Namespace:** `Soneso\StellarSDK\Crypto`
-**Note:** SEP-53 is currently Draft status (v0.0.1).
 
 ## Table of Contents
 
@@ -191,7 +190,8 @@ Server generates a challenge; client signs it; server verifies key ownership:
 use Soneso\StellarSDK\Crypto\KeyPair;
 
 // === SERVER: generate a time-bound challenge ===
-$challenge = "authenticate:" . bin2hex(random_bytes(16)) . ":" . time();
+$issuedAt = time();
+$challenge = "authenticate:" . bin2hex(random_bytes(16)) . ":" . $issuedAt;
 
 // === CLIENT: sign the challenge ===
 $clientKeyPair = KeyPair::fromSeed(getenv('STELLAR_SECRET_SEED'));
@@ -199,16 +199,16 @@ $signature     = $clientKeyPair->signMessage($challenge);
 
 $response = [
     'account_id' => $clientKeyPair->getAccountId(),
-    'challenge'  => $challenge,
     'signature'  => base64_encode($signature),
 ];
 
 // === SERVER: verify the response ===
+// Delete the stored challenge with the first response, so it is valid only once
 $publicKeyPair = KeyPair::fromAccountId($response['account_id']);
 $rawSignature  = base64_decode($response['signature']);
 
-if ($publicKeyPair->verifyMessage($response['challenge'], $rawSignature)) {
-    echo "User authenticated as " . $response['account_id'] . PHP_EOL;
+if (time() - $issuedAt <= 300 && $publicKeyPair->verifyMessage($challenge, $rawSignature)) {
+    echo "User holds the key of " . $response['account_id'] . PHP_EOL;
 } else {
     echo "Authentication failed\n";
 }

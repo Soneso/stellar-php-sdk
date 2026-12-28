@@ -56,7 +56,7 @@ foreach ($account->getBalances() as $balance) {
     if ($balance->getAssetType() === 'native') {
         echo "XLM: " . $balance->getBalance();
     } else {
-        echo $balance->getAssetCode() . ": " . $balance->getBalance();
+        echo ($balance->getAssetCode() ?? "pool shares") . ": " . $balance->getBalance();
     }
 }
 
@@ -358,8 +358,8 @@ $innerTransaction->sign($userKeyPair, Network::testnet());
 $feePayerKeyPair = KeyPair::fromSeed("SFEEPAYER...");
 
 // Build fee bump transaction
-// Base fee must be >= (inner tx base fee * number of operations) + 100
-// Inner tx: 100 * 2 ops = 200, plus 100 for fee bump = 300 minimum
+// Base fee per operation, at least the base fee of the inner transaction (100)
+// The fee bump counts as one more operation: 300 * 3 = 900 stroops maximum
 $feeBumpTx = (new FeeBumpTransactionBuilder($innerTransaction))
     ->setBaseFee(300)
     ->setFeeAccount($feePayerKeyPair->getAccountId())
@@ -464,7 +464,7 @@ For strict receive (recipient gets exact amount, you pay variable):
 ```php
 // Find paths: "If recipient needs exactly 100 USD, how much XLM do I send?"
 $pathsResponse = $sdk->findStrictReceivePaths()
-    ->forSourceAccount("GSENDER...")
+    ->forSourceAssets([$xlm])
     ->forDestinationAsset($usdAsset)
     ->forDestinationAmount("100")
     ->execute();
@@ -506,17 +506,17 @@ use Soneso\StellarSDK\CreateAccountOperationBuilder;
 
 $createOp = (new CreateAccountOperationBuilder(
     "GNEWACCOUNT...", // new account ID
-    "10"              // starting balance in XLM (minimum ~1 XLM for base reserve)
+    "10"              // starting balance in XLM (minimum 1 XLM, two base reserves)
 ))->build();
 ```
 
 #### Merge Account
 
-Close an account and transfer all its assets to another account. The merged account is removed from the ledger.
+Close an account and transfer its XLM balance to another account. The merged account is removed from the ledger.
 
 The account being merged is the operation's source account. If not set, it defaults to the transaction's source account.
 
-The destination account must have trustlines for all non-XLM assets the account to be merged holds, otherwise the operation fails.
+The account being merged must have no trustlines, offers, or data entries, must not sponsor reserves, and must not have the `AUTH_IMMUTABLE_FLAG` set, otherwise the operation fails.
 
 ```php
 <?php
@@ -524,7 +524,7 @@ use Soneso\StellarSDK\AccountMergeOperationBuilder;
 
 // Merge the transaction's source account into destination
 $mergeOp = (new AccountMergeOperationBuilder(
-    "GDEST..." // destination receives all XLM and other assets
+    "GDEST..." // destination receives all XLM
 ))->build();
 
 // Or merge a different account (must also sign the transaction)
@@ -591,7 +591,7 @@ Operations require signatures with combined weight >= the operation's threshold.
 use Soneso\StellarSDK\SetOptionsOperationBuilder;
 
 $setThresholdsOp = (new SetOptionsOperationBuilder())
-    ->setMasterKeyWeight(10) // weight of the master key
+    ->setMasterKeyWeight(30) // weight of the master key
     ->setLowThreshold(10)    // e.g., bump sequence
     ->setMediumThreshold(20) // e.g., payments
     ->setHighThreshold(30)   // e.g., account merge, adding signers
@@ -749,7 +749,7 @@ $authorizeOp = (new SetTrustLineFlagsOperationBuilder(
     XdrTrustLineFlags::AUTHORIZED_FLAG  // flags to set
 ))->build();
 
-// Revoke authorization (holder can no longer receive, but can send)
+// Revoke authorization (holder can no longer receive or send the asset)
 $revokeOp = (new SetTrustLineFlagsOperationBuilder(
     "GTRUSTOR...",
     $usdAsset,
@@ -795,12 +795,12 @@ use Soneso\StellarSDK\AssetTypeCreditAlphanum4;
 
 $usdAsset = new AssetTypeCreditAlphanum4("USD", "GISSUER...");
 
-// Buy 50 USD at 0.20 USD per XLM (spend 250 XLM total)
+// Buy 50 USD at 0.20 XLM per USD (spend 10 XLM total)
 $buyOp = (new ManageBuyOfferOperationBuilder(
     Asset::native(), // selling asset (what you pay with)
     $usdAsset,       // buying asset (what you receive)
     "50",            // amount to buy
-    "0.20"           // price (buying asset per selling asset)
+    "0.20"           // price (selling asset per buying asset)
 ))->build();
 ```
 
@@ -834,20 +834,17 @@ You can get the offer ID from the transaction response after creating an offer:
 ```php
 <?php
 use Soneso\StellarSDK\StellarSDK;
-use Soneso\StellarSDK\Responses\Operations\ManageSellOfferOperationResponse;
 
 $sdk = StellarSDK::getTestNetInstance();
 
 // After submitting a transaction that creates an offer
 $response = $sdk->submitTransaction($transaction);
 
-// Query the operations from the transaction to get the offer ID
-$operationsPage = $sdk->operations()->forTransaction($response->getHash())->execute();
-foreach ($operationsPage->getOperations()->toArray() as $op) {
-    if ($op instanceof ManageSellOfferOperationResponse) {
-        $offerId = $op->getOfferId();
-        echo "Created offer ID: " . $offerId . "\n";
-    }
+// Read the result of the first operation (getManageBuyOfferResult() for a buy offer)
+$operationResult = $response->getResultXdr()->getResult()->getResults()[0]->getResultTr();
+$offer = $operationResult->getManageOfferResult()->getSuccess()->getOffer()->getOffer();
+if ($offer !== null) { // null if the offer was filled completely
+    echo "Created offer ID: " . $offer->getOfferId() . "\n";
 }
 ```
 
@@ -903,7 +900,7 @@ use Soneso\StellarSDK\Price;
 $usdAsset = new AssetTypeCreditAlphanum4("USD", "GISSUER...");
 
 // Passive offer: sell 100 XLM at 0.20 USD per XLM
-// Won't match existing offers, waits for a counterparty
+// Won't match existing offers at the same price, waits for a counterparty
 $passiveOp = (new CreatePassiveSellOfferOperationBuilder(
     Asset::native(),          // selling asset
     $usdAsset,                // buying asset
@@ -1115,7 +1112,7 @@ Sponsorship lets one account pay base reserves for another account's ledger entr
 
 #### Sponsor Account Creation
 
-Create a new account where the sponsor pays the base reserve. The new account can start with 0 XLM.
+Create a new account where the sponsor pays the two base reserves. The new account can start with 0 XLM.
 
 ```php
 <?php
@@ -1345,7 +1342,7 @@ use Soneso\StellarSDK\StellarSDK;
 $sdk = StellarSDK::getTestNetInstance();
 
 $dataValue = $sdk->accounts()->accountData("GABC...", "config");
-echo "Value: " . $dataValue->getValue() . "\n";
+echo "Value: " . $dataValue->getDecodedValue() . "\n";
 ```
 
 ### Transaction Queries
@@ -1517,7 +1514,7 @@ foreach ($opsPage->getOperations()->toArray() as $op) {
     } elseif ($op instanceof CreateAccountOperationResponse) {
         echo "Account created: " . $op->getAccount() . "\n";
     } elseif ($op instanceof ChangeTrustOperationResponse) {
-        echo "Trustline changed for: " . $op->getAssetCode() . "\n";
+        echo "Trustline changed for: " . ($op->getAssetCode() ?? "pool shares") . "\n";
     } elseif ($op instanceof ManageSellOfferOperationResponse) {
         echo "Offer: " . $op->getAmount() . " at " . $op->getPrice() . "\n";
     } elseif ($op instanceof PathPaymentStrictReceiveOperationResponse) {
@@ -1679,8 +1676,8 @@ $tradesPage = $sdk->trades()
     ->execute();
 
 foreach ($tradesPage->getTrades()->toArray() as $trade) {
-    echo $trade->getBaseAmount() . " " . $trade->getBaseAssetCode();
-    echo " for " . $trade->getCounterAmount() . " " . $trade->getCounterAssetCode() . "\n";
+    echo $trade->getBaseAmount() . " " . ($trade->getBaseAssetCode() ?? "XLM");
+    echo " for " . $trade->getCounterAmount() . " " . ($trade->getCounterAssetCode() ?? "XLM") . "\n";
 }
 ```
 
@@ -1740,11 +1737,12 @@ use Soneso\StellarSDK\Asset;
 $sdk = StellarSDK::getTestNetInstance();
 $usdAsset = Asset::createNonNativeAsset("USD", "GISSUER...");
 
-// Get hourly candles for the last 24 hours
+// Get the 24 most recent hourly candles, newest first
 $aggregations = $sdk->tradeAggregations()
     ->forBaseAsset(Asset::native())
     ->forCounterAsset($usdAsset)
     ->forResolution("3600000")  // 1 hour in milliseconds
+    ->order("desc")
     ->limit(24)
     ->execute();
 
@@ -1809,8 +1807,8 @@ $assetsPage = $sdk->assets()
     ->execute();
 
 foreach ($assetsPage->getAssets()->toArray() as $asset) {
-    $totalSupply = $asset->getBalances()->getAuthorized();
-    echo $asset->getAssetCode() . ": " . $totalSupply . " total\n";
+    $authorized = $asset->getBalances()->getAuthorized();
+    echo $asset->getAssetCode() . ": " . $authorized . " authorized\n";
 }
 ```
 
@@ -1834,7 +1832,7 @@ $orderBook = $sdk->orderBook()
 
 // Bids: offers to buy the base asset (XLM)
 foreach ($orderBook->getBids() as $bid) {
-    echo "Bid: " . $bid->getAmount() . " XLM at " . $bid->getPrice() . " USD\n";
+    echo "Bid: " . $bid->getAmount() . " USD at " . $bid->getPrice() . " USD per XLM\n";
 }
 
 // Asks: offers to sell the base asset (XLM)
@@ -1885,7 +1883,7 @@ $usdAsset = Asset::createNonNativeAsset("USD", "GISSUER...");
 
 // "If recipient needs 100 USD, how much XLM do I send?"
 $pathsPage = $sdk->findStrictReceivePaths()
-    ->forSourceAccount("GSENDER...")
+    ->forSourceAssets([Asset::native()])
     ->forDestinationAsset($usdAsset)
     ->forDestinationAmount("100")
     ->execute();
@@ -2077,7 +2075,7 @@ if (!empty($transactions)) {
 
 ## Streaming (SSE)
 
-Get real-time updates via Server-Sent Events. The connection stays open and calls your callback whenever new data arrives. Use `cursor("now")` to start from the current position rather than replaying historical data.
+Get real-time updates via Server-Sent Events. The connection stays open and calls your callback whenever new data arrives. Use `cursor("now")` to start from the current position rather than replaying historical data; the `offers()` stream delivers nothing with it.
 
 Streaming runs indefinitely until the process is interrupted. To stop streaming, you'll need to terminate the process or throw an exception from within the callback.
 
@@ -2224,7 +2222,7 @@ $sdk->orderBook()
 
 ### Stream Offers
 
-Stream offer updates for an account.
+Stream an account's existing offers, then each new one.
 
 ```php
 <?php
@@ -2233,7 +2231,7 @@ use Soneso\StellarSDK\Responses\Offers\OfferResponse;
 
 $sdk = StellarSDK::getTestNetInstance();
 
-$sdk->offers()->forAccount("GABC...")->cursor("now")->stream(function(OfferResponse $offer) {
+$sdk->offers()->forAccount("GABC...")->stream(function(OfferResponse $offer) {
     echo "Offer " . $offer->getOfferId() . ": " . $offer->getAmount() . " at " . $offer->getPrice() . "\n";
 });
 ```

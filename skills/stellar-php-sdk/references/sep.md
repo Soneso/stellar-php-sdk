@@ -53,6 +53,7 @@ $jwt = $webAuth->jwtToken($clientKeyPair->getAccountId(), [$clientKeyPair]);
 **SEP-24: Start interactive deposit**
 ```php
 use Soneso\StellarSDK\SEP\Interactive\InteractiveService;
+use Soneso\StellarSDK\SEP\Interactive\SEP24DepositRequest;
 
 $service = InteractiveService::fromDomain('anchor.example.com');
 $request = new SEP24DepositRequest();

@@ -658,6 +658,8 @@ The anchor signs callback requests using their `SIGNING_KEY`. Verify the `Signat
 ```php
 <?php
 
+use Soneso\StellarSDK\Crypto\KeyPair;
+
 // In your callback endpoint handler:
 
 // 1. Parse the Signature header: "t=<timestamp>, s=<base64 signature>"
@@ -676,11 +678,15 @@ if (time() - (int)$timestamp > 120) {
 $body = file_get_contents('php://input');
 
 // 4. Reconstruct signed payload: timestamp.host.body
-$host = $_SERVER['HTTP_HOST'];
+$host = 'myapp.com'; // Host of your callback URL
 $payload = "$timestamp.$host.$body";
 
 // 5. Verify signature using anchor's SIGNING_KEY from stellar.toml
-// (Use Stellar SDK's signature verification)
+$signingKey = 'GABC...';
+if (!KeyPair::fromAccountId($signingKey)->verifySignature($signature, $payload)) {
+    http_response_code(400);
+    exit('Invalid signature');
+}
 ```
 
 ## Deleting customer data
@@ -696,20 +702,9 @@ $kycService = KYCService::fromDomain("testanchor.stellar.org");
 
 $accountId = "GXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX";
 
-// Delete customer data
+// Delete customer data, throws GuzzleHttp\Exception\ClientException on 401 or 404
 $response = $kycService->deleteCustomer($accountId, $jwtToken);
-
-switch ($response->getStatusCode()) {
-    case 200:
-        echo "Customer data deleted successfully\n";
-        break;
-    case 401:
-        echo "Authentication failed\n";
-        break;
-    case 404:
-        echo "Customer not found\n";
-        break;
-}
+echo "Customer data deleted successfully\n";
 
 // For shared accounts, include memo
 $response = $kycService->deleteCustomer(

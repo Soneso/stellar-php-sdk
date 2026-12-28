@@ -39,9 +39,8 @@ $request = new DepositRequest(
 
 $response = $transferService->deposit($request);
 
-// "how" is optional; anchors can send structured $response->instructions instead
-if (isset($response->how)) {
-    echo "Deposit instructions: " . $response->how . PHP_EOL;
+foreach ($response->instructions ?? [] as $key => $instruction) {
+    echo "$key: " . $instruction->value . PHP_EOL;
 }
 echo "Fee: " . $response->feeFixed . PHP_EOL;
 ```
@@ -169,11 +168,6 @@ $request = new DepositRequest(
 $response = $transferService->deposit($request);
 
 // Display deposit instructions to user
-if (isset($response->how)) {
-    echo "How to deposit: " . $response->how . PHP_EOL;
-}
-
-// Structured deposit instructions (preferred over 'how')
 if (isset($response->instructions)) {
     foreach ($response->instructions as $key => $instruction) {
         echo "$key: " . $instruction->value . PHP_EOL;
@@ -566,7 +560,9 @@ $response = $transferService->transaction($request);
 
 ## Updating pending transactions
 
-When an anchor requests more info via `pending_transaction_info_update` status, use this endpoint to provide the missing information.
+When the status is `pending_customer_info_update`, the anchor needs other customer data. Get the fields and submit them via SEP-12 with the transaction ID, see [Transaction-based KYC](sep-12.md#transaction-based-kyc).
+
+When the status is `pending_transaction_info_update`, send the missing values with `patchTransaction()`. This status comes from anchors that still use the deprecated `fields` of `/info`.
 
 ```php
 <?php
@@ -673,11 +669,12 @@ try {
 | `pending_trust` | User must add trustline for the asset |
 | `pending_customer_info_update` | Anchor needs more KYC info. Get the fields via [SEP-12](sep-12.md#transaction-based-kyc) with the transaction ID |
 | `pending_transaction_info_update` | Anchor needs more transaction info. Query `/transaction` for `required_info_updates`, then use PATCH |
+| `pending_user` | User must take additional action before the deposit or withdrawal can complete |
 | `on_hold` | Transaction is on hold (e.g., compliance review) |
 | `completed` | Transaction successfully completed |
 | `refunded` | Transaction refunded to user |
 | `expired` | Transaction timed out without completion |
-| `no_market` | No market available for requested conversion |
+| `no_market` | No satisfactory asset/XLM market was available to create the account (deposits only) |
 | `too_small` | Transaction amount below minimum |
 | `too_large` | Transaction amount exceeds maximum |
 | `error` | Unrecoverable error occurred |
@@ -779,6 +776,10 @@ while ($attempt < $maxAttempts) {
             
         case "error":
         case "expired":
+        case "refunded":
+        case "no_market":
+        case "too_small":
+        case "too_large":
             echo "Transaction failed: " . ($txResponse->transaction->message ?? $status) . PHP_EOL;
             exit(1);
     }

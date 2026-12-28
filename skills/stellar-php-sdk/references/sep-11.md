@@ -47,10 +47,12 @@ Convert a base64-encoded XDR transaction envelope to Txrep for display or inspec
 
 use Soneso\StellarSDK\SEP\TxRep\TxRep;
 
-$xdrBase64 = 'AAAAAgAAAAArFkuQQ4QuQY6SkLc5xxSdwpFOvl7VqKVvrfkPSqB+0AAAAGQApSmN'
-           . 'AAAAAQAAAAEAAAAAXblJgAAAAABdav0AAAAAAQAAABZFbmpveSB0aGlzIHRyYW5zYWN0aW9u'
-           . 'AAAAAAABAAAAAAAAAAEAAAAARkJ2d/pBOUg+c8ByqAYt+EAhKGAmO4GgShY7pPSVG94AAAAB'
-           . 'VVNEAAAAAAAAAAAAAAAAAAAAAAAF9eToAAAAAAAAAAA=';
+$xdrBase64 = 'AAAAAgAAAAArFkuQQ4QuQY6SkLc5xxSdwpFOvl7VqKVvrfkPSqB+0AAAAGQApSmNAAAAAQAA'
+           . 'AAEAAAAAW4nJgAAAAABdav0AAAAAAQAAABZFbmpveSB0aGlzIHRyYW5zYWN0aW9uAAAAAAAB'
+           . 'AAAAAAAAAAEAAAAAQF827djPIu+/gHK5hbakwBVRw03TjBN6yNQNQCzR97QAAAABVVNEAAAA'
+           . 'AAAyUlQyIZKfbs+tUWuvK7N0nGSCII0/Go1/CpHXNW3tCwAAAAAX15OgAAAAAAAAAAFKoH7Q'
+           . 'AAAAQN77Tx+tHCeTJ7Va8YT9zd9z9Peoy0Dn5TSnHXOgUSS6Np23ptMbR8r9EYWSJGqFdebC'
+           . 'SauU7Ddo3ttikiIc5Qw=';
 
 $txRep = TxRep::fromTransactionEnvelopeXdrBase64($xdrBase64);
 echo $txRep;
@@ -102,6 +104,7 @@ Parse a Txrep string back into an XDR base64 string that can be submitted:
 <?php declare(strict_types=1);
 
 use Soneso\StellarSDK\SEP\TxRep\TxRep;
+use Soneso\StellarSDK\StellarSDK;
 
 $txRep = 'type: ENVELOPE_TYPE_TX
 tx.sourceAccount: GAVRMS4QIOCC4QMOSKILOOOHCSO4FEKOXZPNLKFFN6W7SD2KUB7NBPLN
@@ -900,10 +903,12 @@ echo 'Hash: ' . $response->getHash() . PHP_EOL;
 
 use Soneso\StellarSDK\SEP\TxRep\TxRep;
 
-$originalXdr = 'AAAAAgAAAAArFkuQQ4QuQY6SkLc5xxSdwpFOvl7VqKVvrfkPSqB+0AAAAGQApSmN'
-             . 'AAAAAQAAAAEAAAAAXblJgAAAAABdav0AAAAAAQAAABZFbmpveSB0aGlzIHRyYW5zYWN0aW9u'
-             . 'AAAAAAABAAAAAAAAAAEAAAAARkJ2d/pBOUg+c8ByqAYt+EAhKGAmO4GgShY7pPSVG94AAAAB'
-             . 'VVNEAAAAAAAAAAAAAAAAAAAAAAAF9eToAAAAAAAAAAA=';
+$originalXdr = 'AAAAAgAAAAArFkuQQ4QuQY6SkLc5xxSdwpFOvl7VqKVvrfkPSqB+0AAAAGQApSmNAAAAAQAA'
+             . 'AAEAAAAAW4nJgAAAAABdav0AAAAAAQAAABZFbmpveSB0aGlzIHRyYW5zYWN0aW9uAAAAAAAB'
+             . 'AAAAAAAAAAEAAAAAQF827djPIu+/gHK5hbakwBVRw03TjBN6yNQNQCzR97QAAAABVVNEAAAA'
+             . 'AAAyUlQyIZKfbs+tUWuvK7N0nGSCII0/Go1/CpHXNW3tCwAAAAAX15OgAAAAAAAAAAFKoH7Q'
+             . 'AAAAQN77Tx+tHCeTJ7Va8YT9zd9z9Peoy0Dn5TSnHXOgUSS6Np23ptMbR8r9EYWSJGqFdebC'
+             . 'SauU7Ddo3ttikiIc5Qw=';
 
 $txRep          = TxRep::fromTransactionEnvelopeXdrBase64($originalXdr);
 $reconstructed  = TxRep::transactionEnvelopeXdrBase64FromTxRep($txRep);

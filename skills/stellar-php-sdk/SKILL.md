@@ -69,7 +69,7 @@ foreach ($account->getBalances() as $balance) {
     if ($balance->getAssetType() === 'native') {
         echo 'XLM: ' . $balance->getBalance() . PHP_EOL;
     } else {
-        echo $balance->getAssetCode() . ': ' . $balance->getBalance() . PHP_EOL;
+        echo ($balance->getAssetCode() ?? 'pool shares') . ': ' . $balance->getBalance() . PHP_EOL;
     }
 }
 
@@ -102,7 +102,7 @@ use Soneso\StellarSDK\StellarSDK;
 $network = Network::testnet();
 $sdk     = StellarSDK::getTestNetInstance();
 
-// Custom Horizon (HTTPS required — HTTP URLs throw InvalidArgumentException)
+// Custom Horizon (HTTPS required except on localhost, other HTTP URLs throw InvalidArgumentException)
 $network = new Network('My Custom Network ; Passphrase');
 $sdk     = new StellarSDK('https://my-horizon.example.com');
 ```
@@ -180,10 +180,10 @@ $sdk->payments()
         }
     });
 // WRONG: return false to stop streaming -- return values are IGNORED
-// CORRECT: throw an exception to break out, or use exit() in a forked child process
+// CORRECT: throw an exception to break out, or end a forked child process with posix_kill(posix_getpid(), SIGKILL)
 ```
 
-The same pattern applies to all streamable resources (`transactions()`, `ledgers()`, `operations()`, etc.). Auto-reconnects on server errors with a 10-second delay. **Streams block indefinitely** — use `pcntl_fork()` to run a stream alongside other operations (see streaming guide).
+The same pattern applies to all streamable resources (`transactions()`, `ledgers()`, `operations()`, etc.); the `offers()` stream delivers nothing with `cursor('now')`. Auto-reconnects on server errors with a 10-second delay. **Streams block indefinitely** — use `pcntl_fork()` to run a stream alongside other operations (see streaming guide).
 
 For reconnection patterns and all 31 streaming endpoints:
 [Horizon Streaming Guide](./references/horizon_streaming.md)
@@ -200,6 +200,8 @@ use Soneso\StellarSDK\TransactionBuilder;
 use Soneso\StellarSDK\PaymentOperationBuilder;
 use Soneso\StellarSDK\Asset;
 use Soneso\StellarSDK\Memo;
+use Soneso\StellarSDK\Network;
+use Soneso\StellarSDK\StellarSDK;
 
 $sdk     = StellarSDK::getTestNetInstance();
 $network = Network::testnet();
@@ -230,14 +232,8 @@ $transaction->sign($sourceKeyPair, $network);
 
 // 5. Submit to Horizon
 $response = $sdk->submitTransaction($transaction);
-if ($response->isSuccessful()) {
-    echo 'Success! Hash: ' . $response->getHash() . PHP_EOL;
-} else {
-    $codes = $response->getExtras()->getResultCodes();
-    echo 'Failed: ' . $codes->getTransactionResultCode() . PHP_EOL;
-    echo 'Op codes: ' . json_encode($codes->getOperationsResultCodes()) . PHP_EOL;
-}
-// For HorizonRequestException handling, see Error Handling section
+echo 'Success! Hash: ' . $response->getHash() . PHP_EOL;
+// A failed transaction throws HorizonRequestException, see Error Handling section
 ```
 
 Each operation has its own builder (`PaymentOperationBuilder`, `ChangeTrustOperationBuilder`, `ManageSellOfferOperationBuilder`, ...) that takes the operation's parameters and returns the operation from `build()`. For all 26 operations with parameters and examples:
@@ -395,7 +391,7 @@ try {
 }
 ```
 
-Transaction submission error handling (non-exception path) is shown in the [Transaction Lifecycle](#transaction-lifecycle) example above.
+`submitTransaction()` throws the same exception for a failed transaction.
 
 ### Soroban RPC Errors
 
@@ -486,7 +482,7 @@ $tx = (new TransactionBuilder($account))->addOperation($op)->build(); // seq N+2
 
 **Sequence numbers are `BigInteger` objects:** PHP's arithmetic operators raise a `TypeError` on them. Use the `BigInteger` methods (`add()`, `subtract()`) — see [Troubleshooting Guide](./references/troubleshooting.md).
 
-**Insufficient signatures return `op_bad_auth`, not `tx_bad_auth`:** When a multi-sig transaction lacks enough signature weight, the transaction-level code is `tx_failed` and the auth failure is in the operation codes. Both codes come off the `HorizonRequestException` extras (`$e->getHorizonErrorResponse()->getExtras()`).
+**Insufficient signatures return `op_bad_auth` or `tx_bad_auth`:** When no signature is valid or the signature weight is below the account's low threshold, the transaction-level code is `tx_bad_auth`. When it only misses the operation's threshold, the transaction-level code is `tx_failed` and the auth failure is in the operation codes. Both codes come off the `HorizonRequestException` extras (`$e->getHorizonErrorResponse()->getExtras()`).
 
 ```php
 use Soneso\StellarSDK\Responses\Errors\HorizonErrorResponseExtras;
@@ -494,12 +490,12 @@ use Soneso\StellarSDK\Responses\Errors\HorizonErrorResponseExtras;
 // $extras is $e->getHorizonErrorResponse()->getExtras() in a HorizonRequestException catch
 function isAuthFailure(HorizonErrorResponseExtras $extras): bool
 {
-    // WRONG: the transaction-level code is 'tx_failed', so this never fires
+    // No valid signature, or weight below the low threshold
     if ($extras->getResultCodesTransaction() === 'tx_bad_auth') {
         return true;
     }
 
-    // CORRECT: the auth failure is in the operation codes
+    // Weight below the operation's threshold: the transaction-level code is 'tx_failed'
     return in_array('op_bad_auth', $extras->getResultCodesOperation() ?? [], true);
 }
 ```

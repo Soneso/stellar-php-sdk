@@ -239,7 +239,7 @@ $jwtToken = $webAuth->jwtToken(
 
 ### Multiple home domains
 
-When an anchor serves multiple domains from the same authentication server, specify which domain the challenge should be issued for.
+The SDK requests the challenge for the domain you passed to `fromDomain()` or the constructor. When the authentication server serves multiple domains and you log in at another one, name it in `homeDomain`.
 
 ```php
 <?php
@@ -295,7 +295,7 @@ try {
     echo "Invalid parameters: " . $e->getMessage();
     
 } catch (ChallengeRequestErrorResponse $e) {
-    // Server rejected the challenge request (HTTP error from auth endpoint)
+    // Challenge request rejected by the server, no connection, or an invalid response
     echo "Challenge request failed: " . $e->getMessage();
     
 } catch (ChallengeValidationErrorInvalidSeqNr $e) {
@@ -362,7 +362,7 @@ try {
 | Exception | Cause | Solution |
 |-----------|-------|----------|
 | `InvalidArgumentException` | Invalid method parameters | Check parameters (no memo with M... account) |
-| `ChallengeRequestErrorResponse` | Server rejected challenge request | Check account ID format, server status |
+| `ChallengeRequestErrorResponse` | Challenge request rejected by the server, no connection, or an invalid response | Check account ID format, server status |
 | `ChallengeValidationErrorInvalidSeqNr` | Sequence number ≠ 0 | **Security risk** - do not proceed |
 | `ChallengeValidationErrorInvalidSignature` | Bad server signature | Verify stellar.toml SIGNING_KEY |
 | `ChallengeValidationErrorInvalidTimeBounds` | Challenge expired | Request a new challenge |

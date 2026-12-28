@@ -15,7 +15,7 @@ All streaming flows through `RequestBuilder::getAndStream()`:
 
 ## Streaming Endpoints
 
-Seven request builders expose a `stream()` method. Each parses raw JSON into a typed response object.
+Eight request builders expose a `stream()` method. Each parses raw JSON into a typed response object. The `offers()` stream delivers nothing with `cursor("now")`.
 
 | Builder | Method | Callback Type |
 |---------|--------|---------------|
@@ -226,7 +226,7 @@ $sdk->transactions()
 `getAndStream()` runs in `while(true)` and **ignores callback return values**. There is no `closeStream()` method. The only ways to stop:
 
 1. **Throw an exception** inside the callback — breaks the loop, propagates to caller
-2. **Call `exit()`** in a forked child process — terminates the child, parent continues
+2. **End a forked child process** with `posix_kill(posix_getpid(), SIGKILL)`: the parent continues
 3. **Kill the process** externally (SIGTERM, SIGINT)
 
 ```php
@@ -269,60 +269,71 @@ FriendBot::fundTestAccount($senderKp->getAccountId());
 FriendBot::fundTestAccount($receiverKp->getAccountId());
 
 $pid = pcntl_fork();
+if ($pid === -1) {
+    throw new \RuntimeException('Cannot fork the stream process.');
+}
 
-if ($pid == 0) {
+if ($pid === 0) {
     // === CHILD PROCESS: stream payments ===
-    $childSdk = StellarSDK::getTestNetInstance(); // New SDK instance for child
-    $childSdk->payments()
-        ->forAccount($receiverKp->getAccountId())
-        ->cursor("now")
-        ->stream(function ($payment) {
-            if ($payment instanceof PaymentOperationResponse) {
-                printf("Streamed payment: %s XLM from %s\n",
-                    $payment->getAmount(), $payment->getFrom());
-                exit(1); // Success — signal parent via exit code
-            }
-        });
-    exit(0); // Timeout / no matching payment
+    $childSdk = new StellarSDK(StellarSDK::$TEST_NET_HORIZON_URL); // New SDK instance for child
+    try {
+        $childSdk->payments()
+            ->forAccount($receiverKp->getAccountId())
+            ->cursor("now")
+            ->stream(function ($payment) {
+                if ($payment instanceof PaymentOperationResponse) {
+                    printf("Streamed payment: %s XLM from %s\n",
+                        $payment->getAmount(), $payment->getFrom());
+                    posix_kill(posix_getpid(), SIGUSR1); // Success: ends the child
+                }
+            });
+    } catch (\Throwable $e) {
+        echo 'Stream failed: ' . $e->getMessage() . PHP_EOL;
+    }
+    posix_kill(posix_getpid(), SIGKILL); // Failure: ends the child
 }
 
 // === PARENT PROCESS: send a payment ===
 sleep(3); // Give child time to connect to stream
 
-$sender = $sdk->requestAccount($senderKp->getAccountId());
-$tx = (new TransactionBuilder($sender))
-    ->addOperation(
-        (new PaymentOperationBuilder($receiverKp->getAccountId(), Asset::native(), "100"))->build()
-    )
-    ->build();
-$tx->sign($senderKp, Network::testnet());
-$sdk->submitTransaction($tx);
+$result = 0;
+try {
+    $sender = $sdk->requestAccount($senderKp->getAccountId());
+    $tx = (new TransactionBuilder($sender))
+        ->addOperation(
+            (new PaymentOperationBuilder($receiverKp->getAccountId(), Asset::native(), "100"))->build()
+        )
+        ->build();
+    $tx->sign($senderKp, Network::testnet());
+    $sdk->submitTransaction($tx);
 
-// Wait for child to finish (with timeout)
-$startTime = time();
-$timeout = 30; // seconds
-while (time() - $startTime < $timeout) {
-    $result = pcntl_waitpid($pid, $status, WNOHANG);
-    if ($result > 0) {
-        $exitCode = pcntl_wexitstatus($status);
-        echo $exitCode === 1 ? "Stream detected the payment!\n" : "Stream did not detect payment.\n";
-        break;
+    // Wait for child to finish (with timeout)
+    $startTime = time();
+    $timeout = 30; // seconds
+    while (time() - $startTime < $timeout) {
+        $result = pcntl_waitpid($pid, $status, WNOHANG);
+        if ($result > 0) {
+            echo pcntl_wtermsig($status) === SIGUSR1 ? "Stream detected the payment!\n" : "Stream did not detect payment.\n";
+            break;
+        }
+        usleep(500000); // 0.5s poll interval
     }
-    usleep(500000); // 0.5s poll interval
-}
-if (time() - $startTime >= $timeout) {
-    posix_kill($pid, SIGTERM); // Kill child on timeout
-    echo "Timed out waiting for stream.\n";
+} finally {
+    if ($result === 0) { // Timeout, or the payment failed
+        posix_kill($pid, SIGKILL);
+        pcntl_waitpid($pid, $status);
+        echo "Stopped waiting for stream.\n";
+    }
 }
 ```
 
 Key points for `pcntl_fork`:
-- **Create a new SDK instance in the child** — Guzzle HTTP clients are not fork-safe
-- **Use `exit(1)` for success, `exit(0)` for failure** in the child — parent reads via `pcntl_wexitstatus()`
+- **Create a new SDK instance in the child** with `new StellarSDK()`: Guzzle HTTP clients are not fork-safe, and `getTestNetInstance()` returns the instance of the parent
+- **End the child with a signal**, which the parent reads via `pcntl_wtermsig()`: `exit()` would run the shutdown functions and destructors inherited from the parent
 - **Use `cursor("now")`** to skip historical events and only stream new ones
 - **Sleep before sending** the triggering transaction — give the child time to establish the SSE connection
 - **Set a timeout in the parent** with `WNOHANG` polling and `posix_kill()` fallback
-- **Requires `pcntl` extension** — available on Unix CLI only (not Apache/FPM)
+- **Requires the `pcntl` and `posix` extensions** — available on Unix CLI only (not Apache/FPM)
 
 ## PHP Process Considerations
 
@@ -331,7 +342,7 @@ Streaming runs in a blocking infinite loop. Key considerations for production us
 - **Memory**: The loop itself is lightweight but long-running PHP processes can accumulate memory. Monitor `memory_get_usage()` and restart periodically if needed.
 - **Timeouts**: The SDK sets `'read_timeout' => null` to disable read timeouts. Ensure your PHP `max_execution_time` is set to `0` for CLI scripts.
 - **Error recovery**: `getAndStream()` automatically retries on `ServerException` with a 10-second delay. Non-server errors (network failures) will propagate as exceptions.
-- **Signal handling**: Use `pcntl_signal()` to handle `SIGTERM`/`SIGINT` for graceful shutdown in CLI workers.
+- **Signal handling**: Call `pcntl_async_signals(true)` and `pcntl_signal()` to handle `SIGTERM`/`SIGINT` for graceful shutdown in CLI workers. The handler runs when the stream next receives data.
 - **Supervisor**: Run streaming scripts under a process manager (Supervisor, systemd) to restart on crashes.
 
 ```php

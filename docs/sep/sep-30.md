@@ -113,7 +113,7 @@ foreach ($response->identities as $identity) {
 
 ### Adding the Recovery Signer to Your Account
 
-After registration, you must add the recovery server's signer key to your Stellar account. Configure account thresholds so the recovery server cannot unilaterally control your account.
+After registration, you must add the recovery server's signer key to your Stellar account. With a single server, set the account thresholds to 1; this server then controls the account. With two servers, set them to 2; the servers can then recover the account only together.
 
 ```php
 <?php
@@ -143,14 +143,13 @@ $transaction = (new TransactionBuilder($account))
             ->setSigner($signerXdrKey, 1)
             ->build()
     )
-    // Set thresholds so recovery requires multiple signers.
-    // With threshold=2, both your key (weight 10) and recovery server (weight 1)
-    // together can meet threshold, but recovery server alone cannot.
+    // A single server must reach the thresholds alone to recover the account.
+    // It can then sign every transaction and so controls the account.
     ->addOperation(
         (new SetOptionsOperationBuilder())
-            ->setHighThreshold(2)
-            ->setMediumThreshold(2)
-            ->setLowThreshold(2)
+            ->setHighThreshold(1)
+            ->setMediumThreshold(1)
+            ->setLowThreshold(1)
             ->build()
     )
     ->build();
@@ -215,6 +214,7 @@ $transaction = (new TransactionBuilder($account))
     // Set threshold to 2, requiring both recovery servers to sign
     ->addOperation(
         (new SetOptionsOperationBuilder())
+            ->setMasterKeyWeight(10)
             ->setHighThreshold(2)
             ->setMediumThreshold(2)
             ->setLowThreshold(2)
@@ -290,8 +290,8 @@ $transaction->addSignature($decoratedSignature);
 // Submit the signed transaction
 $sdk->submitTransaction($transaction);
 
-echo "Account recovered! New key: " . $newKeyPair->getSecretSeed() . "\n";
-echo "Store this seed securely!\n";
+echo "Account recovered! New key: " . $newKeyPair->getAccountId() . "\n";
+echo "Store its secret seed securely!\n";
 ```
 
 ## Updating Identity Information
@@ -590,7 +590,7 @@ Common role patterns:
 
 ### Signer Weights and Thresholds
 - Give each recovery server weight=1
-- Set account thresholds to require multiple signers (e.g., threshold=2 for two servers)
+- Set account thresholds to 2 for two servers, or to 1 for a single server that controls the account
 - Your own key should have higher weight (e.g., weight=10) for normal operations
 
 ### Authentication Security

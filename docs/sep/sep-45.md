@@ -434,7 +434,7 @@ try {
     echo "Simulation check failed: " . $e->getMessage() . "\n";
 
 } catch (ContractChallengeRequestErrorResponse $e) {
-    // Server returned an error for challenge request
+    // Challenge request rejected by the server, no connection, or an invalid response
     echo "Challenge request failed: " . $e->getMessage() . "\n";
     
 } catch (SubmitContractChallengeErrorResponseException $e) {

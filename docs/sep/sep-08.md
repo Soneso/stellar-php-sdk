@@ -52,8 +52,8 @@ Per SEP-08, regulated assets require a specific setup and workflow:
 3. **Transaction composition**: Transactions are structured with operations that authorize accounts, perform the transfer, and deauthorize accounts—all atomically. Wallets can either submit simple payment transactions and let the approval server add the authorization operations (returning a `revised` transaction), or build compliant transactions manually using `SetTrustLineFlags` operations.
 4. **Approval flow**: Wallet submits the signed transaction to the approval server (not the Stellar network). Note that approval servers must support CORS to allow browser-based wallets to interact with them directly.
 5. **Compliance check**: The server evaluates the transaction against its regulatory rules.
-6. **Signing**: If approved, the server signs and returns the transaction.
-7. **Network submission**: Wallet submits the fully-signed transaction to the Stellar network.
+6. **Signing**: If approved or revised, the server signs and returns the transaction.
+7. **Network submission**: If approved (`success`), submit the returned signed transaction to the Stellar network. If `revised`, review the returned transaction and sign it again before submitting.
 
 ## Creating the service
 
@@ -261,7 +261,7 @@ if ($response instanceof SEP08PostTransactionSuccess) {
     $result = $sdk->submitTransactionEnvelopeXdrBase64($response->tx);
     
 } elseif ($response instanceof SEP08PostTransactionRevised) {
-    // Transaction was modified for compliance - REVIEW CAREFULLY before submitting
+    // Transaction was modified for compliance - REVIEW CAREFULLY and sign it again before submitting
     echo "Revised for compliance: " . $response->message . PHP_EOL;
     // WARNING: Always inspect the revised transaction to ensure it matches your intent
     // The issuer may have added operations (fees, compliance ops) but should not change
@@ -292,7 +292,7 @@ if ($response instanceof SEP08PostTransactionSuccess) {
 | Response Class | Status | HTTP Code | Meaning |
 |---------------|--------|-----------|---------|
 | `SEP08PostTransactionSuccess` | `success` | 200 | Approved and signed—submit to network |
-| `SEP08PostTransactionRevised` | `revised` | 200 | Modified for compliance—review before submitting |
+| `SEP08PostTransactionRevised` | `revised` | 200 | Modified for compliance: review and sign again before submitting |
 | `SEP08PostTransactionPending` | `pending` | 200 | Check back after `timeout` milliseconds |
 | `SEP08PostTransactionActionRequired` | `action_required` | 200 | User must complete action at URL |
 | `SEP08PostTransactionRejected` | `rejected` | 400 | Denied—see error message |
@@ -361,6 +361,7 @@ This example shows the full approval flow for a regulated asset transfer, includ
 ```php
 <?php
 
+use Soneso\StellarSDK\AbstractTransaction;
 use Soneso\StellarSDK\Asset;
 use Soneso\StellarSDK\Crypto\KeyPair;
 use Soneso\StellarSDK\Network;
@@ -371,6 +372,7 @@ use Soneso\StellarSDK\SEP\RegulatedAssets\SEP08PostTransactionRevised;
 use Soneso\StellarSDK\SEP\RegulatedAssets\SEP08PostTransactionPending;
 use Soneso\StellarSDK\SEP\RegulatedAssets\SEP08PostTransactionActionRequired;
 use Soneso\StellarSDK\SEP\RegulatedAssets\SEP08PostTransactionRejected;
+use Soneso\StellarSDK\SEP\TxRep\TxRep;
 use Soneso\StellarSDK\StellarSDK;
 use Soneso\StellarSDK\TransactionBuilder;
 
@@ -413,7 +415,13 @@ if ($response instanceof SEP08PostTransactionSuccess) {
     // IMPORTANT: Review revised transaction before accepting
     // The message should explain what was modified
     echo "Transaction revised: " . $response->message . PHP_EOL;
-    $approvedTx = $response->tx;
+    // Sign only after the user has reviewed every operation
+    echo TxRep::fromTransactionEnvelopeXdrBase64($response->tx) . PHP_EOL;
+    if (readline("Sign this transaction? (yes/no) ") === "yes") {
+        $revisedTx = AbstractTransaction::fromEnvelopeBase64XdrString($response->tx);
+        $revisedTx->sign($senderKeyPair, Network::testnet());
+        $approvedTx = $revisedTx->toEnvelopeXdrBase64();
+    }
     
 } elseif ($response instanceof SEP08PostTransactionPending) {
     // Timeout is in milliseconds
@@ -496,7 +504,7 @@ try {
 
 ### Reviewing revised transactions
 
-When you receive a `revised` response, **always inspect the transaction before submitting**. Per SEP-08, the approval server should only add operations (like authorization ops), not modify your original operations' intent. However, malicious servers could attempt to:
+When you receive a `revised` response, **always inspect the transaction before signing it again**. The network accepts it only with your new signature. Per SEP-08, the approval server should only add operations (like authorization ops), not modify your original operations' intent. However, malicious servers could attempt to:
 
 - Add operations that spend funds from your account
 - Change payment destinations or amounts

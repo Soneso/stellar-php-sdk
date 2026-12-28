@@ -26,6 +26,7 @@ All query methods are accessed via the `StellarSDK` instance, which returns type
 ### Get Account Details
 
 ```php
+use Soneso\StellarSDK\Asset;
 use Soneso\StellarSDK\StellarSDK;
 
 $sdk = StellarSDK::getTestNetInstance();
@@ -39,7 +40,7 @@ foreach ($balances as $balance) {
     if ($balance->getAssetType() === Asset::TYPE_NATIVE) {
         echo 'XLM: ' . $balance->getBalance() . PHP_EOL;
     } else {
-        echo $balance->getAssetCode() . ' (' . $balance->getAssetIssuer() . '): ' . $balance->getBalance() . PHP_EOL;
+        echo ($balance->getAssetCode() ?? 'pool shares') . ' (' . ($balance->getAssetIssuer() ?? $balance->getLiquidityPoolId()) . '): ' . $balance->getBalance() . PHP_EOL;
     }
 }
 
@@ -117,7 +118,7 @@ foreach ($opsPage->getOperations() as $op) {
     } elseif ($op instanceof CreateAccountOperationResponse) {
         echo '  Created: ' . $op->getAccount() . ' with ' . $op->getStartingBalance() . ' XLM' . PHP_EOL;
     } elseif ($op instanceof ChangeTrustOperationResponse) {
-        echo '  Trustline: ' . $op->getAssetCode() . ' issuer ' . $op->getAssetIssuer() . PHP_EOL;
+        echo '  Trustline: ' . ($op->getAssetCode() ?? 'pool shares') . ' issuer ' . ($op->getAssetIssuer() ?? 'none') . PHP_EOL;
     }
 }
 
@@ -692,26 +693,20 @@ When receiving HTTP 429, use exponential backoff before retrying.
 ```php
 use Soneso\StellarSDK\StellarSDK;
 use Soneso\StellarSDK\Exceptions\HorizonRequestException;
+use Soneso\StellarSDK\Responses\Transaction\SubmitAsyncTransactionResponse;
 
 $sdk = StellarSDK::getTestNetInstance();
 
 try {
     // Synchronous submission (waits for ledger inclusion)
     $response = $sdk->submitTransaction($transaction);
-
-    if ($response->isSuccessful()) {
-        $hash = $response->getHash();
-        $ledger = $response->getLedger();
-    } else {
-        $extras = $response->getExtras();
-        if ($extras !== null) {
-            $resultCodes = $extras->getResultCodes();
-            $txCode = $resultCodes->getTransactionResultCode();
-            $opCodes = $resultCodes->getOperationsResultCodes();
-        }
-    }
+    $hash = $response->getHash();
+    $ledger = $response->getLedger();
 } catch (HorizonRequestException $e) {
-    // Network or server error during submission
+    // Failed transaction, or network or server error (no result codes)
+    $extras = $e->getHorizonErrorResponse()?->getExtras();
+    $txCode = $extras?->getResultCodesTransaction();
+    $opCodes = $extras?->getResultCodesOperation();
 }
 
 // Async submission (returns immediately, does not wait for ingestion)

@@ -708,6 +708,7 @@ Build a transaction to inspect it before submission.
 <?php
 use Soneso\StellarSDK\Crypto\KeyPair;
 use Soneso\StellarSDK\Network;
+use Soneso\StellarSDK\Soroban\Address;
 use Soneso\StellarSDK\Soroban\Contract\ClientOptions;
 use Soneso\StellarSDK\Soroban\Contract\SorobanClient;
 use Soneso\StellarSDK\Xdr\XdrSCVal;
@@ -720,7 +721,11 @@ $client = SorobanClient::forClientOptions(new ClientOptions(
 ));
 
 // Build without submitting
-$tx = $client->buildInvokeMethodTx('transfer', [XdrSCVal::forSymbol('test')]);
+$tx = $client->buildInvokeMethodTx('transfer', [
+    Address::fromAccountId('GAS352EOY437UJGADYGB4BQDMQ6YYMPP6C4XUZA2H5CDDRUSGYIKEQOJ')->toXdrSCVal(), // from
+    Address::fromAccountId('GB342ZKLPOH2VP2N5IUFKJ7E7LBGH5AY2FAI2I7MFPEAGFZCDVPFIHXC')->toXdrSCVal(), // to
+    XdrSCVal::forI128BigInt(1000)
+]);
 ```
 
 ### Accessing Simulation Results
@@ -805,8 +810,12 @@ $client = SorobanClient::forClientOptions(new ClientOptions(
 $tx = $client->buildInvokeMethodTx('swap', [
     Address::fromAccountId($alice->getAccountId())->toXdrSCVal(),
     Address::fromAccountId($bob->getAccountId())->toXdrSCVal(),
-    XdrSCVal::forI128BigInt(1000),
-    XdrSCVal::forI128BigInt(500)
+    Address::fromContractId('CTOKEN1...')->toXdrSCVal(),
+    Address::fromContractId('CTOKEN2...')->toXdrSCVal(),
+    XdrSCVal::forI128BigInt(1000), // amount_a
+    XdrSCVal::forI128BigInt(450),  // min_b_for_a
+    XdrSCVal::forI128BigInt(500),  // amount_b
+    XdrSCVal::forI128BigInt(950)   // min_a_for_b
 ]);
 
 // Check who needs to sign (returns array of account IDs)
@@ -1105,8 +1114,8 @@ use Soneso\StellarSDK\MuxedContract;
 // Account address (G...)
 $account = Address::fromAccountId('GB3ARMCOZUG5BFMVS7WWR5AAV42FVQDLRCUOJRN5MDGSXMKUTSFF3VMX')->toXdrSCVal();
 
-// Contract address (C...) - use fromAnyId for strkey format
-$contract = Address::fromAnyId('CA3D5KRYM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY6YQGAXE')->toXdrSCVal();
+// Contract address (C...)
+$contract = Address::fromContractId('CA3D5KRYM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY6YQGAXE')->toXdrSCVal();
 
 // Stellar Asset Contract transfer recipient (MuxedAddress)
 $to = (new MuxedContract('CA3D5KRYM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY6YQGAXE', 123456))->toAddress()->toXdrSCVal();
@@ -1154,9 +1163,9 @@ $args = $spec->funcArgsToXdrSCValues('swap', [
     'token_a' => 'CTOKEN1...',
     'token_b' => 'CTOKEN2...',
     'amount_a' => 1000,       // Auto-converts to i128
-    'min_b_for_a' => 950,
+    'min_b_for_a' => 450,
     'amount_b' => 500,
-    'min_a_for_b' => 450
+    'min_a_for_b' => 950
 ]);
 
 // Explore contract functions
@@ -1449,8 +1458,9 @@ use Soneso\StellarSDK\Soroban\SorobanServer;
 
 $server = new SorobanServer('https://soroban-testnet.stellar.org');
 
-// Get events starting from ledger 12345
-$response = $server->getEvents(new GetEventsRequest(startLedger: 12345));
+// Get events starting 1000 ledgers back
+$startLedger = $server->getLatestLedger()->sequence - 1000;
+$response = $server->getEvents(new GetEventsRequest(startLedger: $startLedger));
 
 foreach ($response->events as $event) {
     echo "Ledger: {$event->ledger}\n";
@@ -1479,10 +1489,10 @@ $server = new SorobanServer('https://soroban-testnet.stellar.org');
 // Contract ID must be C-prefixed strkey
 $contractId = 'CA3D5KRYM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY6YQGAXE';
 
-// Filter: any first topic, "transfer" as second topic
+// Filter: "transfer" as first topic, any further topics
 $topicFilter = new TopicFilter([
-    '*',  // Wildcard for first topic
-    XdrSCVal::forSymbol('transfer')->toBase64Xdr()
+    XdrSCVal::forSymbol('transfer')->toBase64Xdr(),
+    '**'  // Wildcard for all further topics
 ]);
 
 $eventFilter = new EventFilter(
@@ -1495,7 +1505,7 @@ $filters = new EventFilters();
 $filters->add($eventFilter);
 
 $response = $server->getEvents(new GetEventsRequest(
-    startLedger: 12345,
+    startLedger: $server->getLatestLedger()->sequence - 1000,
     filters: $filters
 ));
 
@@ -1600,7 +1610,7 @@ $result = $client->invokeMethod(
 
 ## Contract Bindings
 
-Generate type-safe PHP classes from contract specifications. This provides IDE autocompletion and compile-time type checking.
+Generate type-safe PHP classes from contract specifications. This provides IDE autocompletion and type checking.
 
 ### Generate Bindings
 
@@ -1688,7 +1698,7 @@ $tx->sign($keyPair, Network::testnet());
 // Submit
 $sendResponse = $server->sendTransaction($tx);
 
-// Poll for result
+// Get the result; repeat while the status is NOT_FOUND
 $txResponse = $server->getTransaction($sendResponse->hash);
 if ($txResponse->status === GetTransactionResponse::STATUS_SUCCESS) {
     $wasmHash = $txResponse->getWasmId();

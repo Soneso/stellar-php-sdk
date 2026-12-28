@@ -264,5 +264,5 @@ $asyncResponse = $sdk->submitAsyncTransaction($transaction);
 echo 'Hash: ' . $asyncResponse->hash . PHP_EOL;
 echo 'Status: ' . $asyncResponse->txStatus . PHP_EOL;
 // Possible statuses: PENDING, DUPLICATE, TRY_AGAIN_LATER, ERROR
-// Poll getTransaction() later to check final result
+// Poll requestTransaction() later to check final result
 ```

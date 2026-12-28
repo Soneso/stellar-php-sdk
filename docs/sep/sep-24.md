@@ -592,7 +592,7 @@ if ($tx->status === "pending_user_transfer_start" && $tx->withdrawMemo !== null)
         // No (int) cast: it changes ids above PHP_INT_MAX
         "id" => Memo::id($withdrawMemo),
         // Hash memos arrive base64-encoded
-        "hash" => Memo::hash(base64_decode($withdrawMemo)),
+        "hash" => Memo::hash(base64_decode($withdrawMemo, true)),
     });
     
     $transaction = $txBuilder->build();
@@ -635,8 +635,9 @@ if ($tx->amountIn !== null) {
 if ($tx->amountOut !== null) {
     echo "Amount out: " . $tx->amountOut . "\n";
 }
-if ($tx->amountFee !== null) {
-    echo "Fee: " . $tx->amountFee . "\n";
+$fee = $tx->feeDetails->total ?? $tx->amountFee;
+if ($fee !== null) {
+    echo "Fee: " . $fee . "\n";
 }
 if ($tx->message !== null) {
     echo "Message: " . $tx->message . "\n";
@@ -854,7 +855,7 @@ The `status` field indicates the current state of the transaction:
 | `completed` | Transaction finished successfully |
 | `refunded` | Transaction was refunded (see refunds object) |
 | `expired` | Transaction expired before completion |
-| `no_market` | No market available for the asset exchange |
+| `no_market` | No satisfactory asset/XLM market was available to create the account (deposits only) |
 | `too_small` | Amount below minimum threshold |
 | `too_large` | Amount above maximum threshold |
 | `error` | Transaction failed due to an error |
@@ -929,14 +930,14 @@ try {
     echo "Authentication required: " . $e->getMessage() . "\n";
     
 } catch (RequestErrorException $e) {
-    // HTTP 400 or other error: Invalid parameters, unsupported asset, etc.
+    // HTTP 400 or other error: Invalid parameters, unsupported asset, etc.; code 0: no connection
     // Check the error message for details from the anchor
     echo "Request error: " . $e->getMessage() . "\n";
     echo "HTTP code: " . $e->getCode() . "\n";
     
 } catch (GuzzleException $e) {
-    // Network or HTTP connection error
-    echo "Network error: " . $e->getMessage() . "\n";
+    // HTTP error without an error text from the anchor
+    echo "HTTP error: " . $e->getMessage() . "\n";
     
 } catch (\Exception $e) {
     // Other unexpected errors
@@ -1012,7 +1013,7 @@ function pollTransaction(
     InteractiveService $service,
     string $jwt,
     string $transactionId,
-    array $terminalStatuses = ['completed', 'refunded', 'expired', 'error']
+    array $terminalStatuses = ['completed', 'refunded', 'expired', 'no_market', 'too_small', 'too_large', 'error']
 ): ?object {
     $request = new SEP24TransactionRequest();
     $request->jwt = $jwt;
