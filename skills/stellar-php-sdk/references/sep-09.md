@@ -3,7 +3,7 @@
 **Purpose:** Standard vocabulary for KYC (Know Your Customer) and AML (Anti-Money Laundering) data fields.
 **Prerequisites:** None
 **SDK Namespace:** `Soneso\StellarSDK\SEP\StandardKYCFields`
-**Standard:** [SEP-0009 v1.18.0](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0009.md)
+**Standard:** [SEP-0009](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0009.md)
 
 SEP-09 fields are used by [SEP-12](sep-12.md) (`PutCustomerInfoRequest::$KYCFields`), SEP-24, and SEP-31.
 

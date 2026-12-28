@@ -368,6 +368,7 @@ KeyPair::fromBip39SeedHex(string $bip39SeedHex, int $index): KeyPair
 <?php declare(strict_types=1);
 
 use Soneso\StellarSDK\Crypto\KeyPair;
+use Soneso\StellarSDK\SEP\Derivation\Mnemonic;
 
 // 128-character hex string (512 bits)
 $bip39SeedHex = 'e4a5a632e70943ae7f07659df1332160937fad82587216a4c64315a0fb39497e' .
@@ -527,7 +528,7 @@ try {
 }
 
 // --- Unsupported language ---
-// Throws: 'BIP39 wordlist for "Klingon" not found or is not readable'
+// Throws: 'Unsupported BIP39 language: "klingon"'
 try {
     Mnemonic::generate12WordsMnemonic('klingon');
 } catch (\Exception $e) {
@@ -653,7 +654,7 @@ $node = $masterNode->derivePath("m/44'/148'/0'");
 
 ```php
 // WRONG: no passphrase parameter exists on fromBip39SeedHex()
-$kp = KeyPair::fromBip39SeedHex($seedHex, 0, 'p4ssphr4se'); // TypeError
+$kp = KeyPair::fromBip39SeedHex($seedHex, 0, 'p4ssphr4se'); // PHP ignores it: the account without the passphrase
 
 // CORRECT: incorporate the passphrase when generating the seed hex
 $seedHex = $mnemonic->bip39SeedHex('p4ssphr4se');

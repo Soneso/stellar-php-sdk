@@ -293,7 +293,7 @@ $paymentOp = (new PaymentOperationBuilder(
     $muxedDestination->getAccountId(), // pass M-address string directly
     Asset::native(),
     '10.0'
-))->build();
+))->setMuxedSourceAccount($muxedSource)->build();
 
 $transaction = (new TransactionBuilder($sourceAccount))
     ->addOperation($paymentOp)

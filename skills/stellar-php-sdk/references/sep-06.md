@@ -131,7 +131,7 @@ foreach ($info->withdrawAssets ?? [] as $code => $asset) {
     echo "  min: " . ($asset->minAmount ?? 'none') . PHP_EOL;
     echo "  funding methods: " . implode(', ', $asset->fundingMethods ?? []) . PHP_EOL; // e.g. bank_account, cash
 
-    // types: keyed by type name (e.g. 'bank_account', 'cash')
+    // types: deprecated, keyed by type name (e.g. 'bank_account', 'cash')
     // each value is array<string, AnchorField>|null
     if ($asset->types) {
         foreach ($asset->types as $typeName => $fields) {
@@ -195,7 +195,7 @@ if ($info->featureFlags) {
 
 | Property | Type | Description |
 |----------|------|-------------|
-| `$types` | `array<string, array<string, AnchorField>\|null>\|null` | Withdrawal methods with field requirements |
+| `$types` | `array<string, array<string, AnchorField>\|null>\|null` | Deprecated: withdrawal methods with field requirements |
 
 **AnchorField** (individual field descriptor):
 
@@ -259,12 +259,7 @@ $response = $transferService->deposit($request);
 
 // $response is DepositResponse
 
-// how: deprecated terse instructions string
-if (isset($response->how)) {
-    echo 'How: ' . $response->how . PHP_EOL;
-}
-
-// instructions: structured key-value deposit instructions (preferred over 'how')
+// instructions: structured key-value deposit instructions
 // keys are SEP-9 field names; values are DepositInstruction objects
 if (isset($response->instructions)) {
     foreach ($response->instructions as $key => $instruction) {
@@ -888,7 +883,9 @@ $tx->claimableBalanceId;    // ?string — Claimable Balance ID for deposit (if 
 
 ## Patch Transaction
 
-When a transaction reaches `pending_transaction_info_update` status, use PATCH to supply the requested fields.
+When the status is `pending_customer_info_update`, the anchor needs other customer data. Get the fields and submit them via SEP-12 with the transaction ID, see [Customer data for a transaction](#customer-data-for-a-transaction).
+
+When the status is `pending_transaction_info_update`, send the missing values with `patchTransaction()`. This status comes from anchors that still use the deprecated `fields` of `/info`.
 
 ### PatchTransactionRequest constructor
 
@@ -1008,11 +1005,12 @@ try {
 | `pending_trust` | User must add trustline for the asset |
 | `pending_customer_info_update` | Anchor needs more KYC info via SEP-12, see [below](#customer-data-for-a-transaction) |
 | `pending_transaction_info_update` | Anchor needs more transaction info — check `requiredInfoUpdates`, then PATCH |
+| `pending_user` | User must take additional action before the deposit or withdrawal can complete |
 | `on_hold` | On hold (e.g., compliance review) |
 | `completed` | Successfully completed |
 | `refunded` | Refunded to user |
 | `expired` | Timed out without completion |
-| `no_market` | No market available for conversion |
+| `no_market` | No satisfactory asset/XLM market was available to create the account (deposits only) |
 | `too_small` | Amount below minimum |
 | `too_large` | Amount exceeds maximum |
 | `error` | Unrecoverable error |
@@ -1061,7 +1059,7 @@ $anchor = $response->accountId;
 ```php
 // WRONG: treating each type value as AnchorField
 foreach ($asset->types as $typeName => $field) {
-    echo $field->description; // TypeError — $field is array or null, not AnchorField
+    echo $field->description; // PHP warning and null: $field is array or null, not AnchorField
 }
 
 // CORRECT: each type value is an array of AnchorField objects (or null)

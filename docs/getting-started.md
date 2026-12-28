@@ -25,7 +25,7 @@ Install via Composer:
 composer require soneso/stellar-php-sdk
 ```
 
-**Requirements:** PHP 8.1+, ext-gmp, ext-mbstring, ext-sodium. **Optional:** ext-pcntl (Unix only, used for process forking in integration tests).
+**Requirements:** PHP 8.1+, ext-gmp, ext-mbstring, ext-sodium. **Optional:** ext-pcntl and ext-posix (Unix only, used to run a stream in a child process).
 
 ## Basic Concepts
 
@@ -49,7 +49,7 @@ Every Stellar account has:
 - **Account ID** (public key): Starts with `G`. Safe to share.
 - **Secret Seed** (private key): Starts with `S`. Keep secret!
 
-An account must hold at least 1 XLM to exist (the base reserve).
+An account must hold at least 1 XLM to exist (two base reserves of 0.5 XLM).
 
 ### Assets
 
@@ -236,7 +236,7 @@ foreach ($account->getBalances() as $balance) {
     if ($balance->getAssetType() === Asset::TYPE_NATIVE) {
         echo "XLM: " . $balance->getBalance() . "\n";
     } else {
-        echo $balance->getAssetCode() . ": " . $balance->getBalance() . "\n";
+        echo ($balance->getAssetCode() ?? "pool shares") . ": " . $balance->getBalance() . "\n";
     }
 }
 
@@ -507,7 +507,7 @@ try {
 |------|---------|
 | `tx_bad_seq` | Wrong sequence number. Reload account and retry. |
 | `tx_insufficient_fee` | Fee too low. Increase `setMaxOperationFee()`. |
-| `tx_insufficient_balance` | Not enough XLM for operation + fees + reserves. |
+| `tx_insufficient_balance` | Not enough XLM for fee + reserves. |
 | `op_underfunded` | Source lacks funds for payment amount. |
 | `op_no_trust` | Destination lacks trustline for asset. |
 | `op_line_full` | Destination trustline limit exceeded. |

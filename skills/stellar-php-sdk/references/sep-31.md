@@ -437,6 +437,8 @@ putTransactionCallback(string $id, string $callbackUrl, string $jwt): void
 The Receiving Anchor signs each callback POST with their `SIGNING_KEY`. Verify it:
 
 ```php
+use Soneso\StellarSDK\Crypto\KeyPair;
+
 // In your callback endpoint handler:
 $signatureHeader = $_SERVER['HTTP_SIGNATURE'] ?? $_SERVER['HTTP_X_STELLAR_SIGNATURE'] ?? '';
 
@@ -445,18 +447,22 @@ preg_match('/t=(\d+),\s*s=(.+)/', $signatureHeader, $matches);
 $timestamp = $matches[1] ?? null;
 $signature  = base64_decode($matches[2] ?? '');
 
-// Reject stale requests (older than 5 minutes)
-if ($timestamp === null || (time() - (int)$timestamp) > 300) {
+// Reject stale requests (older than 2 minutes)
+if ($timestamp === null || (time() - (int)$timestamp) > 120) {
     http_response_code(400);
     exit('Request too old or missing timestamp');
 }
 
-// Signed payload: timestamp + "." + request_hostname + "." + raw_request_body
+// Signed payload: timestamp + "." + host of your callback URL + "." + raw_request_body
 $body    = file_get_contents('php://input');
-$payload = $timestamp . '.' . $_SERVER['HTTP_HOST'] . '.' . $body;
+$payload = $timestamp . '.myanchor.com.' . $body;
 
 // Verify using the anchor's SIGNING_KEY from their stellar.toml
-// Use sodium_crypto_sign_verify_detached() or Soneso\StellarSDK\Crypto\KeyPair::verifySignature()
+$signingKey = 'GABC...';
+if (!KeyPair::fromAccountId($signingKey)->verifySignature($signature, $payload)) {
+    http_response_code(400);
+    exit('Invalid signature');
+}
 
 http_response_code(204); // Acknowledge receipt — no content
 ```
@@ -629,21 +635,15 @@ if ($memo !== null) {
     $txBuilder->addMemo(match ($memoType) {
         'id'   => Memo::id($memo), // no (int) cast: it changes ids above PHP_INT_MAX
         'text' => Memo::text($memo),
-        'hash' => Memo::hash(base64_decode($memo)), // hash memos arrive base64-encoded
+        'hash' => Memo::hash(base64_decode($memo, true)), // hash memos arrive base64-encoded
         default => throw new Exception("Unknown memo type: $memoType"),
     });
 }
 
 $transaction = $txBuilder->build();
 $transaction->sign($senderKeyPair, Network::testnet());
-$submitResponse = $sdk->submitTransaction($transaction);
-
-if ($submitResponse->isSuccessful()) {
-    echo 'Payment submitted: ' . $submitResponse->getHash() . PHP_EOL;
-} else {
-    $codes = $submitResponse->getExtras()->getResultCodes();
-    throw new Exception('Payment failed: ' . $codes->getTransactionResultCode());
-}
+$submitResponse = $sdk->submitTransaction($transaction); // throws HorizonRequestException if the payment fails
+echo 'Payment submitted: ' . $submitResponse->getHash() . PHP_EOL;
 
 // Step 8: Track until completed
 do {
@@ -835,7 +835,7 @@ if ($memo !== null) { // null only when the anchor sent no memo
     $txBuilder->addMemo(match ($memoType) {
         'id'   => Memo::id($memo),
         'text' => Memo::text($memo),
-        'hash' => Memo::hash(base64_decode($memo)),
+        'hash' => Memo::hash(base64_decode($memo, true)),
     });
 }
 $transaction = $txBuilder->build();

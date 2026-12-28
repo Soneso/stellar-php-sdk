@@ -218,17 +218,16 @@ use Soneso\StellarSDK\PaymentOperation;
 use Soneso\StellarSDK\CreateAccountOperation;
 
 /**
- * Verifies a transaction envelope is safe to sign.
+ * Checks source accounts, operation types, and fee of a transaction envelope.
+ * Before signing, the user must confirm destination, asset, and amount of each operation, and the memo.
  *
  * @param string $envelopeXdrBase64 Base64-encoded transaction envelope
  * @param string $expectedSourceAccountId Expected source account G-address
- * @param string $expectedNetwork Expected network passphrase
- * @return Transaction The verified transaction
+ * @return Transaction The checked transaction
  */
 function verifyTransactionBeforeSigning(
     string $envelopeXdrBase64,
     string $expectedSourceAccountId,
-    string $expectedNetwork,
 ): Transaction {
     $decoded = AbstractTransaction::fromEnvelopeBase64XdrString($envelopeXdrBase64);
 
@@ -244,21 +243,21 @@ function verifyTransactionBeforeSigning(
         );
     }
 
-    // Verify operations are expected types
+    // Verify operations have the same source account and expected types
     $operations = $decoded->getOperations();
     foreach ($operations as $op) {
+        $opSourceAccountId = $op->getSourceAccount()?->getAccountId() ?? $sourceAccountId;
+        if ($opSourceAccountId !== $sourceAccountId) {
+            throw new \RuntimeException("Unexpected operation source account: {$opSourceAccountId}");
+        }
         if ($op instanceof PaymentOperation || $op instanceof CreateAccountOperation) {
-            // Known safe operation types
+            // Expected operation types
             continue;
         }
         throw new \RuntimeException(
             'Unexpected operation type: ' . get_class($op)
         );
     }
-
-    // Verify memo is not malicious (no unexpected data)
-    $memo = $decoded->getMemo();
-    // Log memo type and value for audit trail
 
     // Verify fee is reasonable
     $fee = $decoded->getFee();
@@ -519,7 +518,7 @@ use Soneso\StellarSDK\Crypto\KeyPair;
 
 /**
  * Creates an SDK instance with validated network configuration.
- * Prevents signing testnet transactions with mainnet keys and vice versa.
+ * Prevents signing for another network than the one of the Horizon server.
  */
 function createValidatedSdk(string $horizonUrl, Network $network): StellarSDK
 {
@@ -659,32 +658,35 @@ use Soneso\StellarSDK\Crypto\KeyPair;
 /**
  * Verifies a webhook payload was signed by the expected Stellar account.
  *
- * @param string $payload Raw request body
- * @param string $signatureBase64 Base64-encoded Ed25519 signature from the request header
+ * @param string $body Raw request body
+ * @param string $signatureHeader Signature header: "t=<timestamp>, s=<base64 signature>"
+ * @param string $host Host of your callback URL
  * @param string $signerAccountId G-address of the expected signer
- * @return bool True if the signature is valid
+ * @return bool True if the signature is valid and at most two minutes old
  */
 function verifyWebhookSignature(
-    string $payload,
-    string $signatureBase64,
+    string $body,
+    string $signatureHeader,
+    string $host,
     string $signerAccountId,
 ): bool {
-    $keyPair = KeyPair::fromAccountId($signerAccountId);
-    $signature = base64_decode($signatureBase64, true);
-
-    if ($signature === false) {
+    if (preg_match('/^t=(\d+),\s*s=(.+)$/', $signatureHeader, $matches) !== 1
+        || abs(time() - (int) $matches[1]) > 120) {
         return false;
     }
 
-    return $keyPair->verifySignature($signature, $payload);
+    $signature = base64_decode($matches[2], true);
+
+    return $signature !== false && KeyPair::fromAccountId($signerAccountId)
+        ->verifySignature($signature, "{$matches[1]}.{$host}.{$body}");
 }
 
 // Usage in a webhook handler
 $body = file_get_contents('php://input');
-$signature = $_SERVER['HTTP_X_STELLAR_SIGNATURE'] ?? '';
+$signatureHeader = $_SERVER['HTTP_SIGNATURE'] ?? $_SERVER['HTTP_X_STELLAR_SIGNATURE'] ?? '';
 $signerAccountId = 'GABC...'; // Anchor's signing key from stellar.toml
 
-if (!verifyWebhookSignature($body, $signature, $signerAccountId)) {
+if (!verifyWebhookSignature($body, $signatureHeader, 'wallet.example.com', $signerAccountId)) {
     http_response_code(401);
     exit('Invalid signature');
 }

@@ -70,7 +70,7 @@ Per SEP-08, regulated assets require this setup and workflow:
 2. **stellar.toml discovery**: The issuer's `stellar.toml` (SEP-01) defines assets as `regulated=true` and includes an `approval_server` URL. The toml **must** include `NETWORK_PASSPHRASE` for the SDK to initialize.
 3. **Transaction composition**: Build and sign the transaction normally using the regulated asset. You do not need to add authorization operations yourself — the approval server handles that.
 4. **Approval**: POST the signed transaction XDR to the approval server (not to Stellar network). The server evaluates compliance rules and responds with one of five statuses.
-5. **Network submission**: If approved (`success` or `revised`), submit the returned signed transaction to the Stellar network.
+5. **Network submission**: If approved (`success`), submit the returned signed transaction to the Stellar network. If `revised`, review the returned transaction and sign it again before submitting.
 
 ---
 
@@ -291,11 +291,14 @@ The approval server returns one of five response types. Use `instanceof` checks 
 ```php
 <?php declare(strict_types=1);
 
+use Soneso\StellarSDK\AbstractTransaction;
+use Soneso\StellarSDK\Network;
 use Soneso\StellarSDK\SEP\RegulatedAssets\SEP08PostTransactionActionRequired;
 use Soneso\StellarSDK\SEP\RegulatedAssets\SEP08PostTransactionPending;
 use Soneso\StellarSDK\SEP\RegulatedAssets\SEP08PostTransactionRejected;
 use Soneso\StellarSDK\SEP\RegulatedAssets\SEP08PostTransactionRevised;
 use Soneso\StellarSDK\SEP\RegulatedAssets\SEP08PostTransactionSuccess;
+use Soneso\StellarSDK\SEP\TxRep\TxRep;
 use Soneso\StellarSDK\StellarSDK;
 
 $response = $service->postTransaction($txXdr, $approvalServer);
@@ -309,11 +312,17 @@ if ($response instanceof SEP08PostTransactionSuccess) {
     $result = $sdk->submitTransactionEnvelopeXdrBase64($response->tx); // string tx
 
 } elseif ($response instanceof SEP08PostTransactionRevised) {
-    // Transaction was modified for compliance — review before submitting
+    // Transaction was modified for compliance: review and sign it again before submitting
     // $response->message is REQUIRED (string, never null) for revised
     echo 'Revised: ' . $response->message . PHP_EOL;
     // WARNING: Inspect $response->tx vs original — server may have added operations
-    $result = $sdk->submitTransactionEnvelopeXdrBase64($response->tx);
+    // Sign only after the user has reviewed every operation
+    echo TxRep::fromTransactionEnvelopeXdrBase64($response->tx) . PHP_EOL;
+    if (readline('Sign this transaction? (yes/no) ') === 'yes') {
+        $revisedTx = AbstractTransaction::fromEnvelopeBase64XdrString($response->tx);
+        $revisedTx->sign($senderKeyPair, Network::testnet());
+        $result = $sdk->submitTransaction($revisedTx);
+    }
 
 } elseif ($response instanceof SEP08PostTransactionPending) {
     // Approval delayed — retry after $timeout milliseconds
@@ -434,6 +443,7 @@ Full flow including all response type handling and error recovery:
 <?php declare(strict_types=1);
 
 use GuzzleHttp\Exception\GuzzleException;
+use Soneso\StellarSDK\AbstractTransaction;
 use Soneso\StellarSDK\Asset;
 use Soneso\StellarSDK\Crypto\KeyPair;
 use Soneso\StellarSDK\Exceptions\HorizonRequestException;
@@ -449,6 +459,7 @@ use Soneso\StellarSDK\SEP\RegulatedAssets\SEP08PostTransactionPending;
 use Soneso\StellarSDK\SEP\RegulatedAssets\SEP08PostTransactionRejected;
 use Soneso\StellarSDK\SEP\RegulatedAssets\SEP08PostTransactionRevised;
 use Soneso\StellarSDK\SEP\RegulatedAssets\SEP08PostTransactionSuccess;
+use Soneso\StellarSDK\SEP\TxRep\TxRep;
 use Soneso\StellarSDK\StellarSDK;
 use Soneso\StellarSDK\TransactionBuilder;
 
@@ -507,7 +518,13 @@ if ($response instanceof SEP08PostTransactionSuccess) {
 } elseif ($response instanceof SEP08PostTransactionRevised) {
     // Review what changed before accepting
     echo 'Revised: ' . $response->message . PHP_EOL;
-    $approvedTx = $response->tx;
+    // Sign only after the user has reviewed every operation
+    echo TxRep::fromTransactionEnvelopeXdrBase64($response->tx) . PHP_EOL;
+    if (readline('Sign this transaction? (yes/no) ') === 'yes') {
+        $revisedTx = AbstractTransaction::fromEnvelopeBase64XdrString($response->tx);
+        $revisedTx->sign($senderKeyPair, Network::testnet());
+        $approvedTx = $revisedTx->toEnvelopeXdrBase64();
+    }
 
 } elseif ($response instanceof SEP08PostTransactionPending) {
     $waitMs = $response->timeout; // int, 0 = unknown
@@ -695,8 +712,6 @@ use Soneso\StellarSDK\Network;
 use Soneso\StellarSDK\SEP\RegulatedAssets\RegulatedAssetsService;
 use Soneso\StellarSDK\SEP\Toml\StellarToml;
 
-// WRONG (pre-v1.9.4): $network was broken — passing it would throw unconditionally
-// CORRECT (v1.9.4+): $network overrides toml NETWORK_PASSPHRASE
 $service = new RegulatedAssetsService($toml);                              // uses NETWORK_PASSPHRASE from toml
 $service = new RegulatedAssetsService($toml, network: Network::testnet()); // explicit override
 ```
@@ -731,7 +746,7 @@ $pending = $response; // SEP08PostTransactionPending
 sleep($pending->timeout); // sleeps for 5000 seconds if timeout=5000!
 
 // CORRECT: convert from milliseconds
-sleep((int) ($pending->timeout / 1000));
+sleep((int) ceil($pending->timeout / 1000));
 ```
 
 **Wrong: `SEP08PostTransactionPending::$timeout` type — it is `int`, not `?int`**
@@ -744,7 +759,7 @@ if ($response->timeout === null) { ... } // never true
 if ($response->timeout === 0) {
     // Server did not specify wait time — use your own retry strategy
 } else {
-    sleep((int) ($response->timeout / 1000));
+    sleep((int) ceil($response->timeout / 1000));
 }
 ```
 
@@ -825,7 +840,7 @@ if (empty($service->regulatedAssets)) {
 **Accessing `$service->tomlData` after construction**
 
 ```php
-// tomlData is assigned in the constructor (v1.9.4+; was null in earlier versions)
+// tomlData is assigned in the constructor
 $service = RegulatedAssetsService::fromDomain('example.com');
 $currencies = $service->tomlData->currencies; // works
 ```

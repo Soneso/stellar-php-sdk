@@ -8,7 +8,7 @@ SEP-09 defines a standard vocabulary for KYC (Know Your Customer) and AML (Anti-
 - Sending receiver details for SEP-31 cross-border payments
 - Building anchor services that collect customer information
 
-**Spec:** [SEP-0009 v1.18.0](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0009.md)
+**Spec:** [SEP-0009](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0009.md)
 
 ## Quick Example
 
@@ -121,7 +121,7 @@ $textFields = $person->fields();
 $fileFields = $person->files();
 ```
 
-> **Note:** Do not base64-encode file contents. The SDK sends file data as raw bytes via multipart/form-data. If you were previously wrapping file contents in `base64_encode()`, remove that call.
+> **Note:** Do not base64-encode file contents. The SDK sends file data as raw bytes via multipart/form-data.
 
 ### Organization Fields
 
@@ -175,9 +175,9 @@ use Soneso\StellarSDK\SEP\StandardKYCFields\OrganizationKYCFields;
 $org = new OrganizationKYCFields();
 $org->name = 'Acme Corporation S.L.';
 
-// Documents (base64 encoded)
-$org->photoIncorporationDoc = base64_encode(file_get_contents('/path/to/incorporation.pdf'));
-$org->photoProofAddress = base64_encode(file_get_contents('/path/to/business-utility-bill.pdf'));
+// Documents (raw bytes)
+$org->photoIncorporationDoc = file_get_contents('/path/to/incorporation.pdf');
+$org->photoProofAddress = file_get_contents('/path/to/business-utility-bill.pdf');
 
 // Get text fields and file fields separately
 $textFields = $org->fields();
@@ -405,7 +405,7 @@ try {
 | `ip_address` | string | Customer's IP address |
 | `referral_id` | string | Origin or referral code |
 
-**File fields** (base64 encoded):
+**File fields** (raw bytes):
 
 | Field | Description |
 |-------|-------------|
@@ -432,7 +432,7 @@ All prefixed with `organization.`:
 | `state_or_province`, `city`, `postal_code` | string | Address fields |
 | `website`, `email`, `phone` | string | Contact info |
 
-**File fields** (base64 encoded, prefixed with `organization.`):
+**File fields** (raw bytes, prefixed with `organization.`):
 
 | Field | Description |
 |-------|-------------|

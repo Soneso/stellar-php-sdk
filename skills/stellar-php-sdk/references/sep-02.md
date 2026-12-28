@@ -236,7 +236,7 @@ if ($fedResponse->getMemo() !== null) {
         // No (int) cast: it changes ids above PHP_INT_MAX
         'id' => Memo::id($fedResponse->getMemo()),
         // hash memo is base64-encoded in the federation response
-        'hash' => Memo::hash(base64_decode($fedResponse->getMemo())),
+        'hash' => Memo::hash(base64_decode($fedResponse->getMemo(), true)),
     });
 }
 
@@ -418,7 +418,7 @@ try {
 | Exception | When thrown |
 |-----------|-------------|
 | `InvalidArgumentException` | Address does not contain `*` |
-| `Exception` | Domain's `stellar.toml` has no `FEDERATION_SERVER` |
+| `Exception` | Domain's `stellar.toml` cannot be loaded or has no `FEDERATION_SERVER` |
 | `HorizonRequestException` | Federation server returns an HTTP error (404, 500, etc.) |
 
 ## Common Pitfalls
@@ -437,7 +437,7 @@ if ($fedResponse->getMemo() !== null) {
     $txBuilder->addMemo(match ($fedResponse->getMemoType()) {
         'text' => Memo::text($fedResponse->getMemo()),
         'id'   => Memo::id($fedResponse->getMemo()),
-        'hash' => Memo::hash(base64_decode($fedResponse->getMemo())),
+        'hash' => Memo::hash(base64_decode($fedResponse->getMemo(), true)),
     });
 }
 ```
@@ -449,7 +449,7 @@ if ($fedResponse->getMemo() !== null) {
 $txBuilder->addMemo(Memo::hash($fedResponse->getMemo()));
 
 // CORRECT: decode first; federation servers base64-encode hash memo values
-$txBuilder->addMemo(Memo::hash(base64_decode($fedResponse->getMemo())));
+$txBuilder->addMemo(Memo::hash(base64_decode($fedResponse->getMemo(), true)));
 ```
 
 **Using `resolveStellarAddress` for reverse lookups:**

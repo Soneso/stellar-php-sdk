@@ -502,7 +502,7 @@ if ($tx->status === "pending_user_transfer_start" && $tx->withdrawMemo !== null)
     $txBuilder->addMemo(match ($memoType) {
         "text" => Memo::text($memo),
         "id"   => Memo::id($memo), // no (int) cast: it changes ids above PHP_INT_MAX
-        "hash" => Memo::hash(base64_decode($memo)), // hash memos arrive base64-encoded
+        "hash" => Memo::hash(base64_decode($memo, true)), // hash memos arrive base64-encoded
     });
 
     $transaction = $txBuilder->build();
@@ -775,9 +775,9 @@ The `$status` field on `SEP24Transaction`:
 | `pending_trust` | User must add a trustline for the asset before funds can be sent |
 | `pending_user` | User must take an action; see `$message` or `$moreInfoUrl` |
 | `completed` | Transaction finished successfully |
-| `refunded` | Transaction was fully or partially refunded; see `$refunds` |
+| `refunded` | Transaction was fully refunded; see `$refunds` |
 | `expired` | Transaction expired before completion |
-| `no_market` | No market available for the asset pair (SEP-38 exchange) |
+| `no_market` | No satisfactory asset/XLM market was available to create the account (deposits only) |
 | `too_small` | Amount is below the anchor's minimum threshold |
 | `too_large` | Amount exceeds the anchor's maximum threshold |
 | `error` | Transaction failed due to an error |
@@ -895,7 +895,7 @@ All three exceptions extend `Exception` from `Soneso\StellarSDK\SEP\Interactive`
 | Exception | HTTP status | Trigger | Action |
 |-----------|-------------|---------|--------|
 | `SEP24AuthenticationRequiredException` | 403 | JWT missing, expired, or invalid | Re-authenticate with SEP-10/45 and retry |
-| `RequestErrorException` | 400 / 5xx | Invalid parameters, unsupported asset, server error | Check `getMessage()` for anchor error details; do not retry 400s without fixing the request |
+| `RequestErrorException` | 400 / 5xx (code 0: no connection) | Invalid parameters, unsupported asset, server error | Check `getMessage()` for anchor error details; do not retry 400s without fixing the request |
 | `SEP24TransactionNotFoundException` | 404 | Transaction ID unknown or not owned by this user | Only thrown by `transaction()`, not by `transactions()` |
 
 ```php
@@ -924,12 +924,12 @@ try {
     echo "Need to re-authenticate: " . $e->getMessage() . PHP_EOL;
 
 } catch (RequestErrorException $e) {
-    // HTTP 400 — bad parameters, unsupported asset, etc.
+    // Bad parameters, unsupported asset, etc.; code 0: no connection
     echo "Request error (" . $e->getCode() . "): " . $e->getMessage() . PHP_EOL;
 
 } catch (GuzzleException $e) {
-    // Network-level error
-    echo "Network error: " . $e->getMessage() . PHP_EOL;
+    // HTTP error without an error text from the anchor
+    echo "HTTP error: " . $e->getMessage() . PHP_EOL;
 
 } catch (\Exception $e) {
     echo "Unexpected error: " . $e->getMessage() . PHP_EOL;

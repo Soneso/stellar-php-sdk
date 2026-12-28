@@ -13,7 +13,7 @@ declare(strict_types=1);
 
 use Soneso\StellarSDK\Soroban\SorobanServer;
 
-// HTTPS required — HTTP URLs throw InvalidArgumentException
+// HTTPS required except on localhost, other HTTP URLs throw InvalidArgumentException
 $server = new SorobanServer('https://soroban-testnet.stellar.org');
 
 // Optional: enable PSR-3 request/response logging for debugging
@@ -297,7 +297,7 @@ use Soneso\StellarSDK\Soroban\Requests\PaginationOptions;
 $server = new SorobanServer('https://soroban-testnet.stellar.org');
 
 $request = new GetTransactionsRequest(
-    startLedger: 500000,
+    startLedger: $server->getLatestLedger()->sequence - 1000,
     paginationOptions: new PaginationOptions(limit: 10)
 );
 
@@ -330,7 +330,7 @@ if ($response->cursor !== null) {
 
 ### getEvents
 
-Query contract events emitted within a ledger range. Supports filtering by event type, contract ID, and topic segments. Maximum 24 hours of recent ledger data.
+Query contract events emitted within a ledger range. Supports filtering by event type, contract ID, and topic segments. The RPC server keeps only recent ledgers (`ledgerRetentionWindow` in `getHealth()`).
 
 ```php
 use Soneso\StellarSDK\Soroban\SorobanServer;
@@ -345,10 +345,10 @@ use Soneso\StellarSDK\Xdr\XdrSCVal;
 $server = new SorobanServer('https://soroban-testnet.stellar.org');
 $contractId = 'CABC...'; // Your contract ID
 
-// Build topic filter: match any first segment, "transfer" as second segment
+// Build topic filter: match "transfer" as first segment, any further segments
 $topicFilter = new TopicFilter([
-    '*',                                              // Wildcard first segment
-    XdrSCVal::forSymbol('transfer')->toBase64Xdr()    // Exact match second segment
+    XdrSCVal::forSymbol('transfer')->toBase64Xdr(),   // Exact match first segment
+    '**'                                              // Wildcard for all further segments
 ]);
 
 $eventFilter = new EventFilter(
@@ -384,10 +384,9 @@ if ($eventsResponse->events !== null) {
 
 The `EventFilter` type field accepts:
 - `"contract"` -- events emitted by contract code
-- `"system"` -- system-level events (e.g., TTL extensions)
-- `"diagnostic"` -- diagnostic events (includes internal host function calls)
+- `"system"` -- system-level events (e.g., contract code updates)
 
-Up to 5 filters per request. Up to 5 contract IDs per filter. Topic filters use `"*"` as wildcard for segment matching and base64-encoded `XdrSCVal` for exact segment matching.
+Up to 5 filters per request. Up to 5 contract IDs per filter. Topic filters use `"*"` as wildcard for one segment, `"**"` at the end for all further segments, and base64-encoded `XdrSCVal` for exact segment matching.
 
 ## Complete Soroban Transaction Flow
 

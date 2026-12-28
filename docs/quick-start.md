@@ -164,12 +164,7 @@ $transaction->sign($alice, Network::testnet());
 
 // 7. Submit to network
 $response = $sdk->submitTransaction($transaction);
-
-if ($response->isSuccessful()) {
-    echo "Payment successful! Transaction: " . $response->getHash() . PHP_EOL;
-} else {
-    echo "Payment failed." . PHP_EOL;
-}
+echo "Payment successful! Transaction: " . $response->getHash() . PHP_EOL;
 
 // 8. Check Bob's new balance
 $bobAccount = $sdk->requestAccount($bob->getAccountId());

@@ -223,7 +223,7 @@ $operation = (new ManageBuyOfferOperationBuilder(
 
 ### Create Passive Sell Offer
 
-Creates a passive sell offer that does not act on existing matching offers. Uses `Price` object directly.
+Creates a passive sell offer that does not match existing offers at the same price. Uses `Price` object directly.
 
 ```php
 use Soneso\StellarSDK\CreatePassiveSellOfferOperationBuilder;
@@ -263,7 +263,7 @@ $operation = (new SetOptionsOperationBuilder())
     ->setLowThreshold(1)
     ->setMediumThreshold(2)
     ->setHighThreshold(3)
-    ->setMasterKeyWeight(1)
+    ->setMasterKeyWeight(3)
     ->build();
 
 // Add a signer
@@ -597,7 +597,7 @@ use Soneso\StellarSDK\InvokeContractHostFunction;
 use Soneso\StellarSDK\Xdr\XdrSCVal;
 
 $invokeFunction = new InvokeContractHostFunction(
-    $contractId,                       // hex contract ID
+    $contractId,                       // contract ID (C... or hex)
     'transfer',                        // function name
     [                                  // arguments as XdrSCVal
         XdrSCVal::forAddress($fromAddress->toXdr()),
@@ -652,7 +652,7 @@ Common transaction-level errors returned after submission:
 - `tx_too_early` / `tx_too_late` -- outside time bounds
 - `tx_bad_seq` -- sequence number mismatch
 - `tx_bad_auth` -- invalid or missing signatures
-- `tx_insufficient_balance` -- not enough XLM for fees
+- `tx_insufficient_balance` -- not enough XLM for fee + reserves
 - `tx_insufficient_fee` -- fee below network minimum
 - `tx_no_source_account` -- source account does not exist
 
@@ -666,17 +666,12 @@ $sdk = StellarSDK::getTestNetInstance();
 
 try {
     $response = $sdk->submitTransaction($transaction);
-    if ($response->isSuccessful()) {
-        $txHash = $response->getHash();
-    } else {
-        $resultCodes = $response->getExtras()->getResultCodes();
-        $txCode = $resultCodes->getTransactionResultCode();
-        $opCodes = $resultCodes->getOperationsResultCodes();
-        // Handle specific operation failures
-    }
+    $txHash = $response->getHash();
 } catch (HorizonRequestException $e) {
+    // Failed transaction, or timeout, rate limit, server error (no result codes)
     $statusCode = $e->getStatusCode();
-    $horizonError = $e->getHorizonErrorResponse();
-    // Handle HTTP-level errors (timeout, rate limit, server error)
+    $extras = $e->getHorizonErrorResponse()?->getExtras();
+    $txCode = $extras?->getResultCodesTransaction();
+    $opCodes = $extras?->getResultCodesOperation();
 }
 ```

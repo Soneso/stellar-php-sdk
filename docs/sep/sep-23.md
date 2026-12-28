@@ -145,7 +145,7 @@ $paymentOp = (new PaymentOperationBuilder(
     $muxedDestination->getAccountId(), // Can use M-address directly
     Asset::native(),
     '10.0'
-))->build();
+))->setMuxedSourceAccount($muxedSource)->build();
 
 // Note: The source account for signing must be the underlying G-address
 $sdk = StellarSDK::getTestNetInstance();

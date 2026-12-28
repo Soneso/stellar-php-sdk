@@ -312,15 +312,7 @@ try {
     if ($response->getSubmitTransactionResponse() !== null) {
         // Submitted directly to Stellar network
         $txResponse = $response->getSubmitTransactionResponse();
-        if ($txResponse->isSuccessful()) {
-            echo "Transaction successful! Hash: " . $txResponse->getHash() . PHP_EOL;
-        } else {
-            $codes = $txResponse->getExtras()->getResultCodes();
-            echo "Failed: " . $codes->getTransactionResultCode() . PHP_EOL;
-            foreach ($codes->getOperationsResultCodes() as $i => $opCode) {
-                echo "  Operation {$i}: {$opCode}" . PHP_EOL;
-            }
-        }
+        echo "Transaction successful! Hash: " . $txResponse->getHash() . PHP_EOL;
     } elseif ($response->getCallBackResponse() !== null) {
         // Submitted to callback URL
         $httpResponse = $response->getCallBackResponse();
@@ -329,7 +321,15 @@ try {
     }
 
 } catch (HorizonRequestException $e) {
+    // Transaction failed, or network or Horizon server error
     echo "Horizon error: " . $e->getMessage() . PHP_EOL;
+    $extras = $e->getHorizonErrorResponse()?->getExtras();
+    if ($extras?->getResultCodesTransaction() !== null) {
+        echo "Transaction failed: " . $extras->getResultCodesTransaction() . PHP_EOL;
+        foreach ($extras->getResultCodesOperation() ?? [] as $i => $opCode) {
+            echo "  Operation {$i}: {$opCode}" . PHP_EOL;
+        }
+    }
 } catch (\GuzzleHttp\Exception\GuzzleException $e) {
     echo "HTTP error posting to callback: " . $e->getMessage() . PHP_EOL;
 } catch (\InvalidArgumentException $e) {
@@ -389,13 +389,8 @@ if ($txResponse !== null) {
     $txResponse->isSuccessful();      // bool
     $txResponse->getHash();           // string: transaction hash
     $txResponse->getLedger();         // int
-    $txResponse->getEnvelopeXdr();    // string: signed envelope XDR
-    $txResponse->getResultXdr();      // string: result XDR
-    $extras = $txResponse->getExtras();
-    if ($extras !== null) {
-        $extras->getResultCodes()->getTransactionResultCode(); // e.g. "tx_failed"
-        $extras->getResultCodes()->getOperationsResultCodes(); // array of op codes
-    }
+    $txResponse->getEnvelopeXdrBase64(); // string: signed envelope XDR
+    $txResponse->getResultXdrBase64(); // string: result XDR
 }
 
 // Callback URL submission path:

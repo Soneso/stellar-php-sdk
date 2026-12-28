@@ -479,7 +479,7 @@ try {
     echo 'Invalid arguments: ' . $e->getMessage() . PHP_EOL;
 
 } catch (ContractChallengeRequestErrorResponse $e) {
-    // GET challenge failed — bad account, rate limit, server error
+    // Challenge request rejected by the server, no connection, or an invalid response
     // $e->getHttpStatusCode() returns ?int
     echo 'Challenge request failed (HTTP ' . $e->getHttpStatusCode() . '): ' . $e->getMessage() . PHP_EOL;
 
@@ -564,7 +564,7 @@ try {
 | Exception class | Trigger | Security level |
 |-----------------|---------|----------------|
 | `InvalidArgumentException` (PHP built-in) | Non-C... account, clientDomain without signing means, bad constructor params | Fix calling code |
-| `ContractChallengeRequestErrorResponse` | GET challenge failed (bad account, rate limit, server error); `getHttpStatusCode()` available | Operational |
+| `ContractChallengeRequestErrorResponse` | Challenge request rejected by the server, no connection, or an invalid response; `getHttpStatusCode()` available | Operational |
 | `ContractChallengeValidationErrorSubInvocationsFound` | Challenge has sub-invocations that could authorize unintended contract ops | **CRITICAL** — abort, do not sign |
 | `ContractChallengeValidationErrorInvalidContractAddress` | Entry contract address ≠ `WEB_AUTH_CONTRACT_ID` | **CRITICAL** — substitution attack |
 | `ContractChallengeValidationErrorInvalidServerSignature` | Server entry not signed by expected `SIGNING_KEY` | **CRITICAL** — possible MITM |
@@ -772,7 +772,7 @@ $webAuth->jwtToken($contractId, [$signer]);
 
 ```php
 // WRONG: pubnet WebAuthForContracts against a testnet anchor
-$webAuth = new WebAuthForContracts($endpoint, $contractId, $signingKey, $domain, Network::public());
+$webAuth = new WebAuthForContracts($endpoint, $contractId, $signingKey, $domain, Network::public(), sorobanRpcUrl: $rpcUrl);
 // → ContractChallengeValidationErrorInvalidServerSignature or InvalidNetworkPassphrase
 
 // CORRECT: match the network to the anchor's actual network
@@ -784,7 +784,7 @@ $webAuth = new WebAuthForContracts($endpoint, $contractId, $signingKey, $domain,
 ```php
 // WRONG: confusing webAuthContractId (C...) and serverSigningKey (G...)
 new WebAuthForContracts($endpoint, $serverSigningKey, $webAuthContractId, $domain, $network);
-// → InvalidArgumentException: "webAuthContractId must be a contract address starting with 'C'"
+// → InvalidArgumentException: "webAuthContractId must be a valid contract address (C...)"
 
 // CORRECT: webAuthContractId (C...) comes before serverSigningKey (G...)
 new WebAuthForContracts($endpoint, $webAuthContractId, $serverSigningKey, $domain, $network);

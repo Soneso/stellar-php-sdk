@@ -205,6 +205,7 @@ use Soneso\StellarSDK\SEP\Derivation\WordList;
 
 // Restore from existing Japanese mnemonic (all-zeros entropy, equivalent to English Test 5)
 $words = 'あいこくしん あいこくしん あいこくしん あいこくしん あいこくしん あいこくしん あいこくしん あいこくしん あいこくしん あいこくしん あいこくしん あおぞら';
+$words = Normalizer::normalize($words, Normalizer::FORM_KD);
 $mnemonic = Mnemonic::mnemonicFromWords($words, WordList::LANGUAGE_JAPANESE);
 
 $keyPair = KeyPair::fromMnemonic($mnemonic, 0);
@@ -213,7 +214,7 @@ echo "Account: " . $keyPair->getAccountId() . PHP_EOL;
 // BIP-39 uses the actual words (not entropy) to derive the seed
 ```
 
-> **Note:** When restoring from non-English mnemonics, the words must match the exact encoding used by the SDK's BIP-39 wordlists. Some languages like Korean and Japanese may use different Unicode normalization forms (NFD vs NFC), which can cause validation failures with copy-pasted text.
+> **Note:** The SDK's word lists use the Unicode normalization form NFKD. Words in another form, such as copied Japanese or Korean text, are unknown words for the SDK. The class `Normalizer` belongs to the PHP extension `intl`.
 
 ### Advanced: direct HDNode usage
 
@@ -321,7 +322,7 @@ Convert a space-separated word string back to a Mnemonic object:
 use Soneso\StellarSDK\Crypto\KeyPair;
 use Soneso\StellarSDK\SEP\Derivation\Mnemonic;
 
-$words = 'illness beef work lemon dove route health way penalty sort merge purchase';
+$words = 'illness spike retreat truth genius clock brain pass fit cave bargain toe';
 
 try {
     // Third parameter enables checksum verification (default: true)
@@ -434,7 +435,7 @@ See the [official SEP-05 test vectors](https://github.com/stellar/stellar-protoc
 
 ## Related SEPs
 
-- [SEP-30 Account Recovery](sep-30.md) - Uses mnemonics for account recovery flows
+- [SEP-30 Account Recovery](sep-30.md) - Recovers an account whose key or mnemonic is lost
 
 ---
 
