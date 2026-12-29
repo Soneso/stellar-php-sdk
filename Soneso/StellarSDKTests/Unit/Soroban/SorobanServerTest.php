@@ -15,6 +15,7 @@ use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
 use Soneso\StellarSDK\Crypto\StrKey;
 use Soneso\StellarSDK\Soroban\Address;
+use Soneso\StellarSDK\Soroban\Exceptions\SorobanRpcException;
 use Soneso\StellarSDK\Soroban\Requests\GetEventsRequest;
 use Soneso\StellarSDK\Soroban\Requests\GetLedgersRequest;
 use Soneso\StellarSDK\Soroban\Requests\GetTransactionsRequest;
@@ -32,6 +33,7 @@ use Soneso\StellarSDK\Soroban\Responses\GetTransactionsResponse;
 use Soneso\StellarSDK\Soroban\Responses\GetVersionInfoResponse;
 use Soneso\StellarSDK\Soroban\Responses\SendTransactionResponse;
 use Soneso\StellarSDK\Soroban\Responses\SimulateTransactionResponse;
+use Soneso\StellarSDK\Soroban\Responses\SorobanRpcErrorResponse;
 use Soneso\StellarSDK\Soroban\SorobanServer;
 use Soneso\StellarSDK\Transaction;
 use Soneso\StellarSDK\Network;
@@ -989,6 +991,74 @@ class SorobanServerTest extends TestCase
         $this->assertIsArray($response->error->getData());
     }
 
+    public static function ledgerEntryReaders(): array
+    {
+        $ref = XdrContractExecutable::forExternalRef(
+            Address::fromContractId(self::TEST_OWNER_CONTRACT_ID_HEX)->toXdr(), self::TEST_EXECUTABLE_TAG);
+        return [
+            'getAccount' => ['getAccount', [self::TEST_ACCOUNT_ID]],
+            'getContractData' => ['getContractData',
+                [self::TEST_CONTRACT_ID, XdrSCVal::forSymbol('key'), XdrContractDataDurability::PERSISTENT()]],
+            'loadContractCodeForWasmId' => ['loadContractCodeForWasmId', [self::TEST_WASM_ID]],
+            'loadContractCodeForContractId' => ['loadContractCodeForContractId', [self::TEST_CONTRACT_ID]],
+            'loadContractCodeForContractId, code read' => ['loadContractCodeForContractId', [self::TEST_CONTRACT_ID],
+                XdrContractExecutable::forWasmId(self::TEST_WASM_ID)],
+            'loadContractCodeForContractId, tag read' => ['loadContractCodeForContractId', [self::TEST_CONTRACT_ID], $ref],
+            'loadContractInfoForWasmId' => ['loadContractInfoForWasmId', [self::TEST_WASM_ID]],
+            'loadContractInfoForContractId' => ['loadContractInfoForContractId', [self::TEST_CONTRACT_ID]],
+            'loadWasmIdForExternalRef' => ['loadWasmIdForExternalRef', [$ref->externalRef]],
+        ];
+    }
+
+    /**
+     * @param array<mixed> $arguments
+     * @param XdrContractExecutable|null $instance the executable of a contract instance that is read before the error
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('ledgerEntryReaders')]
+    public function testLedgerEntryReadersThrowTheRpcError(string $method, array $arguments, ?XdrContractExecutable $instance = null): void
+    {
+        $instanceReads = $instance === null ? [] : [$this->ledgerEntryResponse($this->instanceEntryData($instance))];
+        $requestHistory = [];
+        $server = $this->createMockedSorobanServer([...$instanceReads, $this->rpcErrorResponse()], $requestHistory);
+
+        try {
+            $server->$method(...$arguments);
+            $this->fail($method . ' did not throw');
+        } catch (SorobanRpcException $e) {
+            $this->assertSame(-32603, $e->getCode());
+            $this->assertSame('JSON-RPC error -32603: could not obtain ledger entries', $e->getMessage());
+            $this->assertSame(-32603, $e->getError()->getCode());
+            $this->assertSame('could not obtain ledger entries', $e->getError()->getMessage());
+        }
+        $this->assertCount(count($instanceReads) + 1, $requestHistory);
+    }
+
+    public function testRpcExceptionWithoutAnErrorCodeHasTheCodeZero(): void
+    {
+        $error = SorobanRpcErrorResponse::fromJson(['error' => ['message' => 'unavailable']]);
+
+        $exception = new SorobanRpcException($error);
+
+        $this->assertSame(0, $exception->getCode());
+        $this->assertSame('JSON-RPC error null: unavailable', $exception->getMessage());
+        $this->assertSame($error, $exception->getError());
+    }
+
+    public function testGetLedgerEntriesReturnsTheRpcErrorInTheResponse(): void
+    {
+        $response = $this->createMockedSorobanServer([$this->rpcErrorResponse()])->getLedgerEntries(['AAAABgAAAAA=']);
+
+        $this->assertNull($response->entries);
+        $this->assertSame(-32603, $response->error?->getCode());
+        $this->assertSame('could not obtain ledger entries', $response->error->getMessage());
+    }
+
+    private function rpcErrorResponse(): Response
+    {
+        return new Response(200, [], json_encode(['jsonrpc' => '2.0', 'id' => 1,
+            'error' => ['code' => -32603, 'message' => 'could not obtain ledger entries']]));
+    }
+
     public function testHttpErrorResponse(): void
     {
         $this->expectException(GuzzleException::class);
@@ -1467,6 +1537,19 @@ class SorobanServerTest extends TestCase
 
         $this->assertNull($server->loadContractCodeForContractId(self::TEST_CONTRACT_ID));
         $this->assertCount(1, $requestHistory);
+    }
+
+    public function testContractInfoLoadersReturnNullWithoutCode(): void
+    {
+        $server = $this->createMockedSorobanServer([
+            $this->emptyLedgerEntriesResponse(),
+            $this->emptyLedgerEntriesResponse(),
+            $this->ledgerEntryResponse($this->instanceEntryData(XdrContractExecutable::forToken())),
+        ]);
+
+        $this->assertNull($server->loadContractInfoForWasmId(self::TEST_WASM_ID));
+        $this->assertNull($server->loadContractInfoForContractId(self::TEST_CONTRACT_ID));
+        $this->assertNull($server->loadContractInfoForContractId(self::TEST_CONTRACT_ID));
     }
 
     public static function invalidWasmIdProvider(): array
