@@ -151,13 +151,13 @@ class SorobanClientTest extends TestCase
         $client = SorobanClient::forSpecEntries($this->createSpecEntries(), $this->createClientOptions($keyPair, $server));
         $error = null;
         try {
-            if ($route === 'install') {
-                SorobanClient::install($this->createInstallRequest($keyPair, $server));
+            if ($route === 'install' || $route === 'forced install') {
+                SorobanClient::install($this->createInstallRequest($keyPair, $server), $route === 'forced install');
             } elseif ($route === 'deploy') {
                 SorobanClient::deploy(new DeployRequest(sourceAccountKeyPair: $keyPair, network: $this->testNetwork,
                     rpcUrl: self::TEST_RPC_URL, wasmHash: self::TEST_WASM_HASH, server: $server));
-            } elseif ($route === 'invokeMethod') {
-                $client->invokeMethod('hello');
+            } elseif ($route === 'invokeMethod' || $route === 'forced invokeMethod') {
+                $client->invokeMethod('hello', force: $route === 'forced invokeMethod');
             } elseif ($route === 'balance') {
                 SACClient::readOnlyForContractId(self::TEST_CONTRACT_ID, $this->testNetwork, self::TEST_RPC_URL,
                     server: $server)->balance(Address::fromAccountId(self::TEST_ACCOUNT_ID));
@@ -197,9 +197,10 @@ class SorobanClientTest extends TestCase
     {
         $captures = iterator_to_array(SimulationFailureFixtures::captures());
         foreach (['getSimulationData', 'isReadCall', 'sign', 'signAndSend', 'resimulate', 'install', 'deploy',
-                  'invokeMethod', 'balance', 'restoreFootprint', 'automatic restore'] as $route) {
+                  'invokeMethod', 'forced install', 'forced invokeMethod', 'balance', 'restoreFootprint',
+                  'automatic restore'] as $route) {
             $capture = $route === 'balance' ? 'asset header' :
-                (in_array($route, ['resimulate', 'invokeMethod', 'automatic restore'], true) ? 'registered signature' : 'constructor');
+                (in_array($route, ['resimulate', 'invokeMethod', 'forced invokeMethod', 'automatic restore'], true) ? 'registered signature' : 'constructor');
             yield $route => [$route, ...$captures[$capture . ' 30.0.1']];
         }
     }

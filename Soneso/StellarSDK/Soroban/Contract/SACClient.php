@@ -342,7 +342,7 @@ class SACClient
      * base address, and the transfer event carries its id.
      *
      * Invocation simulation failures are retained on the returned transaction and raised by
-     * AssembledTransaction::getSimulationData(), isReadCall() or sign() without force. Automatic restore simulation
+     * AssembledTransaction::getSimulationData(), isReadCall() or sign(), also with force. Automatic restore simulation
      * failures propagate immediately as SorobanSimulationException with structured data.
      *
      * @param Address $from the sender, an account (G...) or contract (C...) address
