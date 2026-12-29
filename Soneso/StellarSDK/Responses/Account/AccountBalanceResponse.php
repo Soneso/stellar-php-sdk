@@ -153,9 +153,9 @@ class AccountBalanceResponse
     /**
      * Gets whether this trustline is fully authorized by the issuer
      *
-     * Only relevant for issued assets with authorization required.
+     * True or false on every trustline, also when the issuer does not require authorization.
      *
-     * @return bool|null True if authorized, false if not, null if not applicable
+     * @return bool|null True if authorized, false if not, null on the native balance
      */
     public function getIsAuthorized(): ?bool
     {
@@ -165,9 +165,10 @@ class AccountBalanceResponse
     /**
      * Gets whether this trustline is authorized to maintain liabilities
      *
-     * When true, the account can maintain existing offers but not receive new funds.
+     * When true without a full authorization, the account can maintain existing offers but not receive new funds;
+     * a full authorization sets this too.
      *
-     * @return bool|null True if authorized to maintain liabilities, null if not applicable
+     * @return bool|null True if authorized to maintain liabilities, false if not, null on the native balance
      */
     public function getIsAuthorizedToMaintainLiabilities(): ?bool
     {
@@ -179,7 +180,7 @@ class AccountBalanceResponse
      *
      * When true, the issuer can clawback this asset from the account.
      *
-     * @return bool|null True if clawback enabled, null if not applicable
+     * @return bool|null True if clawback is enabled, null if it is not enabled
      */
     public function getIsClawbackEnabled(): ?bool
     {

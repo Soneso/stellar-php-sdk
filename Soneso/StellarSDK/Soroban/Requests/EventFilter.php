@@ -31,8 +31,8 @@ class EventFilter
     /**
      * Constructor.
      *
-     * @param string|null $type A comma separated list of event types (system, contract, or diagnostic)
-     *  used to filter events. If omitted, all event types are included.
+     * @param string|null $type The event types used to filter events: "system", "contract", or both separated
+     *  by a comma without spaces ("system,contract"). If omitted, all event types are included.
      * @param array<string>|null $contractIds List of contract ids to query for events.
      *  If omitted, return events for all contracts. Maximum 5 contract IDs are allowed per request.
      * @param TopicFilters|null $topics List of topic filters. If omitted, query for all events.

@@ -15,6 +15,7 @@ use Soneso\StellarSDK\Account;
 use Soneso\StellarSDK\Requests\RequestBuilder;
 use Soneso\StellarSDK\Util\UrlValidator;
 use Soneso\StellarSDK\Soroban\Exceptions\SorobanContractParserException;
+use Soneso\StellarSDK\Soroban\Exceptions\SorobanRpcException;
 use Soneso\StellarSDK\Soroban\Requests\GetEventsRequest;
 use Soneso\StellarSDK\Soroban\Requests\GetLedgersRequest;
 use Soneso\StellarSDK\Soroban\Requests\GetTransactionsRequest;
@@ -434,6 +435,7 @@ class SorobanServer
      * @param string $wasmId The hex-encoded wasm id (hash) of the contract code (64 hexadecimal characters)
      * @return XdrContractCodeEntry|null The contract code entry if found, null if not found
      * @throws InvalidArgumentException If $wasmId is not a 64-character hexadecimal string, before any request
+     * @throws SorobanRpcException If the RPC server answers with an error
      * @throws GuzzleException If the RPC request fails
      */
     public function loadContractCodeForWasmId(string $wasmId) : ?XdrContractCodeEntry {
@@ -442,14 +444,7 @@ class SorobanServer
         }
         $ledgerKey = new XdrLedgerKey(XdrLedgerEntryType::CONTRACT_CODE());
         $ledgerKey->contractCode = new XdrLedgerKeyContractCode((string)hex2bin($wasmId));
-        $ledgerEntries = $this->getLedgerEntries([$ledgerKey->toBase64Xdr()]);
-        if ($ledgerEntries->entries !== null && count($ledgerEntries->entries) > 0) {
-            $ledgerEntry = $ledgerEntries->entries[0];
-            if ($ledgerEntry instanceof LedgerEntry) {
-                return $ledgerEntry->getLedgerEntryDataXdr()->contractCode;
-            }
-        }
-        return null;
+        return $this->loadLedgerEntry($ledgerKey)?->getLedgerEntryDataXdr()->contractCode;
     }
 
     /**
@@ -466,6 +461,7 @@ class SorobanServer
      * request, or the instance carries an external reference whose owner is not a contract
      * address or whose tag entry does not hold a 32-byte wasm hash
      * @throws Exception If an external reference owner carries an unknown address type
+     * @throws SorobanRpcException If the RPC server answers with an error
      * @throws GuzzleException If the RPC request fails
      */
     public function loadContractCodeForContractId(string $contractId) : ?XdrContractCodeEntry {
@@ -476,26 +472,22 @@ class SorobanServer
             XdrSCVal::forLedgerKeyContractInstance(),
             XdrContractDataDurability::PERSISTENT());
 
-        $ledgerEntries = $this->getLedgerEntries([$ledgerKey->toBase64Xdr()]);
-        if ($ledgerEntries->entries !== null && count($ledgerEntries->entries) > 0) {
-            $ledgerEntryData = $ledgerEntries->entries[0]->getLedgerEntryDataXdr();
-            $executable = $ledgerEntryData->contractData?->val->instance?->executable;
-            if ($executable !== null) {
-                switch ($executable->type->value) {
-                    case XdrContractExecutableType::CONTRACT_EXECUTABLE_WASM:
-                        if ($executable->wasmIdHex !== null) {
-                            return $this->loadContractCodeForWasmId($executable->wasmIdHex);
+        $executable = $this->loadLedgerEntry($ledgerKey)?->getLedgerEntryDataXdr()->contractData?->val->instance?->executable;
+        if ($executable !== null) {
+            switch ($executable->type->value) {
+                case XdrContractExecutableType::CONTRACT_EXECUTABLE_WASM:
+                    if ($executable->wasmIdHex !== null) {
+                        return $this->loadContractCodeForWasmId($executable->wasmIdHex);
+                    }
+                    break;
+                case XdrContractExecutableType::CONTRACT_EXECUTABLE_EXTERNAL_REF:
+                    if ($executable->externalRef !== null) {
+                        $wasmId = $this->loadWasmIdForExternalRef($executable->externalRef);
+                        if ($wasmId !== null) {
+                            return $this->loadContractCodeForWasmId($wasmId);
                         }
-                        break;
-                    case XdrContractExecutableType::CONTRACT_EXECUTABLE_EXTERNAL_REF:
-                        if ($executable->externalRef !== null) {
-                            $wasmId = $this->loadWasmIdForExternalRef($executable->externalRef);
-                            if ($wasmId !== null) {
-                                return $this->loadContractCodeForWasmId($wasmId);
-                            }
-                        }
-                        break;
-                }
+                    }
+                    break;
             }
         }
         return null;
@@ -509,12 +501,14 @@ class SorobanServer
      * The contract spec can be used to introspect available functions and types.
      *
      * @param string $contractId The contract id of the deployed contract, as a "C..." strkey or 64 hexadecimal characters
-     * @return SorobanContractInfo|null The parsed contract information or null if contract not found
+     * @return SorobanContractInfo|null The parsed contract information, or null if the contract is not found or has no wasm,
+     * as a Stellar Asset Contract
      * @throws SorobanContractParserException If parsing the WASM bytecode fails
      * @throws InvalidArgumentException If the contract id is not a contract address, before any
      * request, or the instance carries an external reference whose owner is not a contract
      * address or whose tag entry does not hold a 32-byte wasm hash
      * @throws Exception If an external reference owner carries an unknown address type
+     * @throws SorobanRpcException If the RPC server answers with an error
      * @throws GuzzleException If the RPC request fails
      */
     public function loadContractInfoForContractId(string $contractId) :?SorobanContractInfo {
@@ -537,6 +531,7 @@ class SorobanServer
      * @return SorobanContractInfo|null The parsed contract information or null if contract not found
      * @throws InvalidArgumentException If $wasmId is not a 64-character hexadecimal string, before any request
      * @throws SorobanContractParserException If parsing the WASM bytecode fails
+     * @throws SorobanRpcException If the RPC server answers with an error
      * @throws GuzzleException If the RPC request fails
      */
     public function loadContractInfoForWasmId(string $wasmId) :?SorobanContractInfo {
@@ -565,6 +560,7 @@ class SorobanServer
      * @throws InvalidArgumentException If the owner is not a contract address, or the tag
      * entry exists but does not hold a 32-byte wasm hash
      * @throws Exception If the owner address carries an unknown address type
+     * @throws SorobanRpcException If the RPC server answers with an error
      * @throws GuzzleException If the RPC request fails
      */
     public function loadWasmIdForExternalRef(XdrContractExecutableExternalRef $ref): ?string {
@@ -605,6 +601,7 @@ class SorobanServer
      *
      * @param string $accountId The account id (G-prefixed address) to query
      * @return Account|null The account object with current sequence number, or null if not found
+     * @throws SorobanRpcException If the RPC server answers with an error
      * @throws GuzzleException If the RPC request fails
      */
     public function getAccount(string $accountId): ?Account {
@@ -612,16 +609,11 @@ class SorobanServer
         $ledgerKey->account = new XdrLedgerKeyAccount(
             new XdrAccountID($accountId)
         );
-        $ledgerEntries = $this->getLedgerEntries([$ledgerKey->toBase64Xdr()]);
-        if ($ledgerEntries->entries !== null && count($ledgerEntries->entries) > 0) {
-            $accountEntry = $ledgerEntries->entries[0]->getLedgerEntryDataXdr()->account;
-            if ($accountEntry !== null) {
-                $accountId = $accountEntry->getAccountID()->getAccountId();
-                $seqNr = $accountEntry->seqNum->sequenceNumber;
-                return new Account($accountId, $seqNr);
-            }
+        $accountEntry = $this->loadLedgerEntry($ledgerKey)?->getLedgerEntryDataXdr()->account;
+        if ($accountEntry === null) {
+            return null;
         }
-        return null;
+        return new Account($accountEntry->getAccountID()->getAccountId(), $accountEntry->seqNum->sequenceNumber);
     }
 
     /**
@@ -634,6 +626,7 @@ class SorobanServer
      * @return LedgerEntry|null Ledger Entry if found otherwise null.
      * @throws InvalidArgumentException if the owner is not a contract address or the key holds a
      * muxed address, before any request.
+     * @throws SorobanRpcException If the RPC server answers with an error
      * @throws GuzzleException if any request problem occurs.
      */
     public function getContractData(
@@ -650,11 +643,23 @@ class SorobanServer
             $durability,
         );
 
-        $ledgerEntries = $this->getLedgerEntries([$ledgerKey->toBase64Xdr()]);
-        if ($ledgerEntries->entries !== null && count($ledgerEntries->entries) > 0) {
-            return $ledgerEntries->entries[0];
+        return $this->loadLedgerEntry($ledgerKey);
+    }
+
+    /**
+     * Reads one ledger entry from the ledger.
+     *
+     * @param XdrLedgerKey $ledgerKey The ledger key of the entry
+     * @return LedgerEntry|null The ledger entry, or null if the ledger holds none for the key
+     * @throws SorobanRpcException If the RPC server answers with an error
+     * @throws GuzzleException If the RPC request fails
+     */
+    private function loadLedgerEntry(XdrLedgerKey $ledgerKey): ?LedgerEntry {
+        $response = $this->getLedgerEntries([$ledgerKey->toBase64Xdr()]);
+        if ($response->error !== null) {
+            throw new SorobanRpcException($response->error);
         }
-        return null;
+        return $response->entries[0] ?? null;
     }
 
     /**

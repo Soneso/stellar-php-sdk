@@ -324,7 +324,7 @@ class AssembledTransaction
      * The contract id must be a "C..." strkey or the contract hash as 64 hexadecimal characters.
      *
      * Invocation simulation failures are retained on the returned transaction and raised by
-     * getSimulationData(), isReadCall() or sign() without force. Automatic restore simulation
+     * getSimulationData(), isReadCall() or sign(), also with force. Automatic restore simulation
      * failures propagate immediately as SorobanSimulationException with structured data.
      *
      * @param AssembledTransactionOptions $options Configuration including contract id, method name, and arguments
@@ -354,7 +354,7 @@ class AssembledTransaction
      * An InvokeContractHostFunction must name a "C..." strkey or 64 hexadecimal characters.
      *
      * Invocation simulation failures are retained on the returned transaction and raised by
-     * getSimulationData(), isReadCall() or sign() without force. Automatic restore simulation
+     * getSimulationData(), isReadCall() or sign(), also with force. Automatic restore simulation
      * failures propagate immediately as SorobanSimulationException with structured data.
      *
      * @param InvokeHostFunctionOperation $operation The host function operation to include in the transaction
@@ -413,9 +413,10 @@ class AssembledTransaction
      * re-simulation and exposes the restore response through SorobanTransactionFailedException.
      *
      * Invocation simulation failures are retained in simulationResponse until getSimulationData(),
-     * isReadCall() or sign() reports them. sign() with force does so only while the simulation after
-     * signAuthEntriesFor() is due. Automatic restore simulation failures propagate immediately with
-     * their events and reported contract error.
+     * isReadCall() or sign() reports them. sign() with force does so only while the transaction holds no
+     * Soroban data of an earlier simulation, or while the simulation after signAuthEntriesFor() is due.
+     * Automatic restore simulation failures propagate immediately with their events and reported
+     * contract error.
      *
      * @param bool|null $restore Whether to automatically restore expired ledger entries. If null, uses the
      *                          restore setting from method options. If true, automatically handles archived
@@ -495,8 +496,8 @@ class AssembledTransaction
      * @param KeyPair|null $sourceAccountKeyPair The keypair with private key to sign with (overrides options)
      * @param bool $force Force signing and sending even if it is a read-only call (default: false)
      * @return GetTransactionResponse The final response, including status FAILED for an on-chain failure
-     * @throws SorobanSimulationException If simulation validation fails during signing when force is false, or
-     *  if the simulation that signAuthEntriesFor() requires fails
+     * @throws SorobanSimulationException If the simulation failed. With force only if the transaction holds no
+     *  Soroban data of an earlier simulation, or if the simulation that signAuthEntriesFor() requires fails
      * @throws SorobanRestoreRequiredException If signing without force finds archived state, or if the
      *  simulation that signAuthEntriesFor() requires does
      * @throws SorobanSignaturesRequiredException If account authorizations still need signatures
@@ -593,8 +594,8 @@ class AssembledTransaction
      * @param KeyPair|null $sourceAccountKeyPair The keypair with private key to sign with (overrides options)
      * @param bool $force Force signing even if it is a read-only call (default: false)
      * @return void Sets the $signed property to the signed transaction clone
-     * @throws SorobanSimulationException If simulation validation fails when force is false, or if the
-     *  simulation that signAuthEntriesFor() requires failed
+     * @throws SorobanSimulationException If the simulation failed. With force only if the transaction holds no
+     *  Soroban data of an earlier simulation, or if the simulation that signAuthEntriesFor() requires failed
      * @throws SorobanRestoreRequiredException If signing without force finds archived state, or if the
      *  simulation that signAuthEntriesFor() requires did
      * @throws SorobanSignaturesRequiredException If account authorizations still need signatures
@@ -629,6 +630,12 @@ class AssembledTransaction
             $this->getSimulationData();
             throw new Exception("The auth entries were signed with `signAuthEntriesFor` after the last simulation. " .
                 "Call `simulate` before `sign`, so that the resources cover the signature check.");
+        }
+
+        if ($this->simulationResponse !== null && self::simulationFailed($this->simulationResponse)
+            && $this->tx->getSorobanTransactionData() === null) {
+            // The network accepts no contract call without Soroban data. Throws the failure.
+            $this->getSimulationData();
         }
 
         $clonedTx = clone $this->tx;
