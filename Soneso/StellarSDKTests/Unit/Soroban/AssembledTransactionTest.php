@@ -87,6 +87,9 @@ class AssembledTransactionTest extends TestCase
     // Test account secret key for signing tests - corresponds to TEST_ACCOUNT_ID
     private const TEST_SECRET_KEY = "SAMKI63THJER2XVJA5LQXIPBWIV6FEFSS5ILURYGSCHFKZVDE5YVQWC7";
 
+    // A TransactionResult with the code txMALFORMED.
+    private const MALFORMED_RESULT_XDR = "AAAAAAAAAAD////wAAAAAA==";
+
     private KeyPair $testKeyPair;
     private KeyPair $testKeyPairWithSecret;
     private Network $testNetwork;
@@ -643,6 +646,85 @@ class AssembledTransactionTest extends TestCase
         $tx = $this->buildSimulationResponse(['result' => ['minResourceFee' => '100',
             'transactionData' => $this->createMockTransactionData()->toBase64Xdr()]]);
         $this->assertSame(XdrSCValType::SCV_VOID, $tx->getSimulationData()->returnedValue->type->getValue());
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('failedSimulations')]
+    public function testForcedSignAndSendReportsAFailedSimulationAndSendsNothing(array $simulation, string $message): void
+    {
+        $history = [];
+        $mock = new MockHandler([
+            $this->accountResponse(self::TEST_ACCOUNT_ID, 123),
+            new Response(200, [], json_encode($simulation, JSON_THROW_ON_ERROR)),
+            $this->createSendTransactionStatusResponse('ERROR', self::MALFORMED_RESULT_XDR),
+        ]);
+        $tx = AssembledTransaction::build($this->restoreOptions($mock, $history, new MethodOptions()));
+
+        try {
+            $tx->signAndSend(force: true);
+            $this->fail('Expected a simulation failure');
+        } catch (Exception $error) {
+            SimulationFailureFixtures::assertFailure($error, [], $tx->simulationResponse->resultError === null ? null
+                : [1, ContractErrorProvenance::HOST_ERROR, null], $message, $tx->simulationResponse->error);
+        }
+        $this->assertNull($tx->signed);
+        $this->assertSame(['getLedgerEntries', 'simulateTransaction'], $this->readOnlyRequestMethods($history));
+    }
+
+    public static function failedSimulations(): array
+    {
+        return [
+            'RPC error' => [['error' => ['code' => -32602, 'message' => 'Invalid params']],
+                'Transaction simulation failed: JSON-RPC error -32602: Invalid params'],
+            'contract error' => [['result' => ['error' => 'HostError: Error(Contract, #1)', 'latestLedger' => 1000]],
+                'Transaction simulation failed: HostError: Error(Contract, #1)'],
+            'no transaction data' => [['result' => ['latestLedger' => 1000]], 'Transaction simulation failed: '],
+        ];
+    }
+
+    public function testForcedSignRefusesTheSignerBeforeItReportsAFailedSimulation(): void
+    {
+        foreach ([true, false] as $readOnly) {
+            $history = [];
+            $mock = new MockHandler([...($readOnly ? [] : [$this->accountResponse(self::TEST_ACCOUNT_ID, 123)]),
+                new Response(200, [], json_encode(['error' => ['code' => -32602, 'message' => 'Invalid params']]))]);
+            $tx = AssembledTransaction::build($this->readOnlyTestOptions(self::TEST_ACCOUNT_ID, $mock, $history, $readOnly));
+            try {
+                $tx->sign(force: true);
+                $this->fail('Expected a refusal of the signer');
+            } catch (Exception $error) {
+                $this->assertSame($readOnly ? $this->readOnlyRefusalMessage(self::TEST_ACCOUNT_ID)
+                    : 'Source account keypair has no private key, but needed for signing.', $error->getMessage());
+            }
+        }
+    }
+
+    #[\PHPUnit\Framework\Attributes\TestWith(['read call'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['restore preamble'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['failed second simulation'])]
+    public function testForcedSignAndSendSendsATransactionWithSorobanData(string $case): void
+    {
+        $history = [];
+        $data = $this->sorobanData(11085, [self::ZERO_ACCOUNT_ID]);
+        $failsAgain = $case === 'failed second simulation';
+        $mock = new MockHandler([
+            $this->accountResponse(self::TEST_ACCOUNT_ID, 123),
+            $this->simulation($data, restorePreamble: $case === 'restore preamble'),
+            ...($failsAgain ? [new Response(200, [], json_encode(['result' => ['error' => 'HostError: Error(Contract, #1)']]))] : []),
+            $this->createSendTransactionStatusResponse('PENDING'),
+            $this->createGetTransactionSuccessResponse(),
+        ]);
+        $tx = AssembledTransaction::build($this->restoreOptions($mock, $history, new MethodOptions(restore: false)));
+        if ($failsAgain) {
+            $tx->simulate();
+        }
+
+        $response = $tx->signAndSend(force: true);
+
+        $this->assertSame(GetTransactionResponse::STATUS_SUCCESS, $response->status);
+        $this->assertSame(0, $mock->count());
+        $sent = $this->requestedTransaction($history, $failsAgain ? 3 : 2);
+        $this->assertCount(1, $sent->getSignatures());
+        $this->assertSame($data->toBase64Xdr(), $sent->getSorobanTransactionData()?->toBase64Xdr());
     }
 
     private function buildSimulationResponse(array|string|\Throwable $response): AssembledTransaction
