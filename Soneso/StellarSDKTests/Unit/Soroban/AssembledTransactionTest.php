@@ -35,6 +35,7 @@ use Soneso\StellarSDK\Soroban\Contract\ClientOptions;
 use Soneso\StellarSDK\Soroban\Contract\MethodOptions;
 use Soneso\StellarSDK\Soroban\Contract\SimulateHostFunctionResult;
 use Soneso\StellarSDK\Soroban\Exceptions\SorobanRestoreRequiredException;
+use Soneso\StellarSDK\Soroban\Exceptions\SorobanRpcException;
 use Soneso\StellarSDK\Soroban\Exceptions\SorobanSendTransactionException;
 use Soneso\StellarSDK\Soroban\Exceptions\SorobanTransactionFailedException;
 use Soneso\StellarSDK\Soroban\Exceptions\SorobanTransactionPendingException;
@@ -1755,6 +1756,22 @@ class AssembledTransactionTest extends TestCase
         $this->assertSame(self::ZERO_ACCOUNT_ID, $key->account->accountID->getAccountId());
         $this->assertNotNull($tx->tx);
         $this->assertSame('124', $tx->tx->getSequenceNumber()->toString());
+    }
+
+    public function testBuildThrowsTheRpcErrorOfTheAccountRequest(): void
+    {
+        $history = [];
+        $mock = new MockHandler([new Response(200, [], json_encode(['jsonrpc' => '2.0', 'id' => 1,
+            'error' => ['code' => -32001, 'message' => 'request exceeded processing limit threshold']]))]);
+
+        try {
+            AssembledTransaction::build($this->readOnlyTestOptions(self::TEST_ACCOUNT_ID, $mock, $history, false));
+            $this->fail('build did not throw');
+        } catch (Exception $e) {
+            $this->assertInstanceOf(SorobanRpcException::class, $e);
+            $this->assertSame('JSON-RPC error -32001: request exceeded processing limit threshold', $e->getMessage());
+        }
+        $this->assertSame(['getLedgerEntries'], $this->readOnlyRequestMethods($history));
     }
 
     private function readOnlyRefusalMessage(string $accountId): string

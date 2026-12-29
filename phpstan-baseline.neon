@@ -3877,12 +3877,6 @@ parameters:
 			path: Soneso/StellarSDK/Soroban/SorobanAuthorizedInvocation.php
 
 		-
-			message: '#^Instanceof between Soneso\\StellarSDK\\Soroban\\Responses\\LedgerEntry and Soneso\\StellarSDK\\Soroban\\Responses\\LedgerEntry will always evaluate to true\.$#'
-			identifier: instanceof.alwaysTrue
-			count: 1
-			path: Soneso/StellarSDK/Soroban/SorobanServer.php
-
-		-
 			message: '#^Method Soneso\\StellarSDK\\Soroban\\SorobanServer\:\:prepareRequest\(\) has parameter \$params with no value type specified in iterable type array\.$#'
 			identifier: missingType.iterableValue
 			count: 1
