@@ -3,8 +3,8 @@
 **Status:** ✅ Supported  
 **SEP Version:** 3.4.1  
 **SEP Status:** Active  
-**SDK Version:** 1.20.0  
-**Generated:** 2026-12-10 11:52 UTC  
+**SDK Version:** 1.21.0  
+**Generated:** 2026-12-29 13:08 UTC  
 **Spec:** [https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0010.md](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0010.md)
 
 ## Overall Coverage

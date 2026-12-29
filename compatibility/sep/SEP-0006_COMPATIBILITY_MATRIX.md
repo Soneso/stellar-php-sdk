@@ -3,29 +3,31 @@
 **Status:** ✅ Supported  
 **SEP Version:** 4.3.0  
 **SEP Status:** Active (Interactive components are deprecated in favor of SEP-24)  
-**SDK Version:** 1.20.0  
-**Generated:** 2026-12-10 11:52 UTC  
+**SDK Version:** 1.21.0  
+**Generated:** 2026-12-29 13:08 UTC  
 **Spec:** [https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0006.md](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0006.md)
 
 ## Overall Coverage
 
-**Total Coverage:** 100.0% (100/100 fields)
+**Total Coverage:** 100.0% (108/108 fields)
 
-- ✅ **Implemented:** 100/100
-- ❌ **Not Implemented:** 0/100
+- ✅ **Implemented:** 108/108
+- ❌ **Not Implemented:** 0/108
 
 ## Coverage by Section
 
 | Section | Coverage | Implemented | Total |
 |---------|----------|-------------|-------|
 | Deposit Endpoints | 100.0% | 2 | 2 |
-| Deposit Request Parameters | 100.0% | 15 | 15 |
+| Deposit Request Parameters | 100.0% | 16 | 16 |
 | Deposit Response Fields | 100.0% | 8 | 8 |
 | Withdraw Endpoints | 100.0% | 2 | 2 |
-| Withdraw Request Parameters | 100.0% | 17 | 17 |
+| Withdraw Request Parameters | 100.0% | 18 | 18 |
 | Withdraw Response Fields | 100.0% | 10 | 10 |
+| Deposit Exchange Request Parameters | 100.0% | 1 | 1 |
+| Withdraw Exchange Request Parameters | 100.0% | 1 | 1 |
 | Info Endpoint | 100.0% | 1 | 1 |
-| Info Response Fields | 100.0% | 8 | 8 |
+| Info Response Fields | 100.0% | 12 | 12 |
 | Fee Endpoint | 100.0% | 1 | 1 |
 | Transaction Endpoints | 100.0% | 3 | 3 |
 | Transaction Fields | 100.0% | 33 | 33 |
@@ -47,10 +49,11 @@ Parameters for GET /deposit
 |---------|--------|-------|
 | `asset_code` | ✅ Supported | `Required. DepositRequest.$assetCode` |
 | `account` | ✅ Supported | `Required. DepositRequest.$account` |
+| `funding_method` | ✅ Supported | `Required. DepositRequest.$fundingMethod` |
 | `memo_type` | ✅ Supported | `DepositRequest.$memoType` |
 | `memo` | ✅ Supported | `DepositRequest.$memo` |
 | `email_address` | ✅ Supported | `DepositRequest.$emailAddress` |
-| `type` | ✅ Supported | `DepositRequest.$type` |
+| `type` | ✅ Supported | `DepositRequest.$type` — SEP-6 marks this parameter as deprecated in favor of `funding_method`. |
 | `wallet_name` | ✅ Supported | `DepositRequest.$walletName` |
 | `wallet_url` | ✅ Supported | `DepositRequest.$walletUrl` |
 | `lang` | ✅ Supported | `DepositRequest.$lang` |
@@ -92,7 +95,8 @@ Parameters for GET /withdraw
 | Feature | Status | Notes |
 |---------|--------|-------|
 | `asset_code` | ✅ Supported | `Required. WithdrawRequest.$assetCode` |
-| `type` | ✅ Supported | `Required. WithdrawRequest.$type` |
+| `funding_method` | ✅ Supported | `Required. WithdrawRequest.$fundingMethod` |
+| `type` | ✅ Supported | `WithdrawRequest.$type` — SEP-6 marks this parameter as deprecated in favor of `funding_method`. |
 | `dest` | ✅ Supported | `WithdrawRequest.$dest` |
 | `dest_extra` | ✅ Supported | `WithdrawRequest.$destExtra` |
 | `account` | ✅ Supported | `WithdrawRequest.$account` |
@@ -126,6 +130,22 @@ Fields returned by GET /withdraw
 | `fee_percent` | ✅ Supported | `WithdrawResponse.$feePercent` |
 | `extra_info` | ✅ Supported | `WithdrawResponse.$extraInfo` |
 
+## Deposit Exchange Request Parameters
+
+The funding_method parameter of GET /deposit-exchange
+
+| Feature | Status | Notes |
+|---------|--------|-------|
+| `funding_method` | ✅ Supported | `Required. DepositExchangeRequest.$fundingMethod` |
+
+## Withdraw Exchange Request Parameters
+
+The funding_method parameter of GET /withdraw-exchange
+
+| Feature | Status | Notes |
+|---------|--------|-------|
+| `funding_method` | ✅ Supported | `Required. WithdrawExchangeRequest.$fundingMethod` |
+
 ## Info Endpoint
 
 Anchor capabilities and asset information
@@ -148,6 +168,10 @@ Fields returned by GET /info
 | `transactions` | ✅ Supported | `InfoResponse.$transactionsInfo` |
 | `transaction` | ✅ Supported | `InfoResponse.$transactionInfo` |
 | `features` | ✅ Supported | `InfoResponse.$featureFlags` |
+| `funding_methods` | ✅ Supported | `Required. DepositAsset.$fundingMethods` |
+| `funding_methods` | ✅ Supported | `Required. DepositExchangeAsset.$fundingMethods` |
+| `funding_methods` | ✅ Supported | `Required. WithdrawAsset.$fundingMethods` |
+| `funding_methods` | ✅ Supported | `Required. WithdrawExchangeAsset.$fundingMethods` |
 
 ## Fee Endpoint
 
