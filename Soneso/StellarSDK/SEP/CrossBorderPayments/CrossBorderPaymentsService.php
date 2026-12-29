@@ -78,6 +78,9 @@ class CrossBorderPaymentsService
     public function info(string $jwt, ?string $lang = null) : SEP31InfoResponse {
 
         $url = $this->buildServiceUrl("info");
+        if ($lang) {
+            $url .= '?lang=' . urlencode($lang);
+        }
 
         $response = $this->httpClient->get($url,
             [RequestOptions::HEADERS => $this->buildHeaders($jwt), 'http_errors' => false]);
