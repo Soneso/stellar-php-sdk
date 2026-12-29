@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - If you call `simulate()` on a contract call that the SDK has already simulated, the fee is the one from `MethodOptions` plus the resource fee of the new simulation. In 1.20.0, the new resource fee was added to the previous one, so the transaction offered a higher fee than it needed.
 - `TransferServerService::patchTransaction()`, the SEP-6 update for anchors that still use the deprecated `fields` of `/info`, sends its request to `/transactions/:id` and puts the values into the object `transaction`, as SEP-6 defines. In 1.20.0, the request went to `/transaction/:id`, with the values directly in the body.
 - SEP-10: `WebAuth::jwtToken()` logs in at the domain you passed to `WebAuth::fromDomain()`, also when the server serves several domains or when you sign the login request with `authorizationSigner`. In 1.20.0, the request named this domain only if you passed it a second time, as `homeDomain`. Without it, a login could fail in these two cases, with `ChallengeValidationErrorInvalidHomeDomain` or `ChallengeRequestErrorResponse`.
+- SEP-6 and SEP-31: `TransferServerService::transaction()` and `CrossBorderPaymentsService::info()` send the language you pass as `lang`. In 1.20.0, they left it out, so the anchor answered in its default language.
 
 ## [1.20.0] - 2026-12-10
 

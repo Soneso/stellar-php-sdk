@@ -519,6 +519,10 @@ class TransferServerService
             $queryParameters += ["external_transaction_id" => $request->externalTransactionId];
         }
 
+        if ($request->lang) {
+            $queryParameters += ["lang" => $request->lang];
+        }
+
         $requestBuilder = $requestBuilder->forQueryParameters($queryParameters);
         return $requestBuilder->execute();
     }

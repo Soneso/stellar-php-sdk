@@ -13,6 +13,7 @@ use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
 use Soneso\StellarSDK\SEP\CrossBorderPayments\CrossBorderPaymentsService;
@@ -117,6 +118,20 @@ class CrossBorderPaymentsTest extends TestCase
         $usdc = $assets['USDC'];
         $this->assertNotNull($usdc);
         $this->assertNull($usdc->fundingMethods);
+    }
+
+    #[TestWith(['pt-BR', '?lang=pt-BR'])]
+    #[TestWith(['a&b', '?lang=a%26b'])]
+    #[TestWith(['', ''])]
+    #[TestWith([null, ''])]
+    public function testGetInfoLanguageQuery(?string $lang, string $suffix): void {
+        $mock = new MockHandler([new Response(200, [], $this->infoResponse)]);
+        $httpClient = new Client(['handler' => HandlerStack::create($mock)]);
+        $service = new CrossBorderPaymentsService($this->serviceAddress, $httpClient);
+
+        $service->info($this->jwtToken, $lang);
+
+        $this->assertSame("$this->serviceAddress/info$suffix", (string) $mock->getLastRequest()->getUri());
     }
 
     public function testPostTransactions(): void {

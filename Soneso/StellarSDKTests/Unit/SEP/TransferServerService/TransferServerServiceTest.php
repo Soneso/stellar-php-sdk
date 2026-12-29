@@ -1154,6 +1154,25 @@ class TransferServerServiceTest extends TestCase
     }
 
 
+    #[TestWith(['pt-BR', '&lang=pt-BR'])]
+    #[TestWith(['a&b', '&lang=a%26b'])]
+    #[TestWith(['', ''])]
+    #[TestWith([null, ''])]
+    public function testGetTransactionLanguageQuery(?string $lang, string $suffix): void
+    {
+        $mock = new MockHandler([new Response(200, [], $this->requestTransaction())]);
+        $service = new TransferServerService($this->serviceAddress);
+        $service->setMockHandlerStack(HandlerStack::create($mock));
+        $request = new AnchorTransactionRequest();
+        $request->id = '82fhs729f63dh0v4';
+        $request->lang = $lang;
+
+        $service->transaction($request);
+
+        $this->assertSame("$this->serviceAddress/transaction?id=82fhs729f63dh0v4$suffix",
+            (string) $mock->getLastRequest()->getUri());
+    }
+
     public function testPatchTransaction(): void
     {
         $transferService = new TransferServerService($this->serviceAddress);
