@@ -211,7 +211,7 @@ class OffersRequestBuilder  extends RequestBuilder
      * For example:
      *
      * $sdk = StellarSDK::getTestNetInstance();
-     * $sdk->offers()->forAccount("GCDNJUBQSX7AJWLJACMJ7I4BC3Z47BQUTMHEICZLE6MU4KQBRYG5JY6B")->cursor("now")->stream(function(OfferResponse $offer) {
+     * $sdk->offers()->forAccount("GCDNJUBQSX7AJWLJACMJ7I4BC3Z47BQUTMHEICZLE6MU4KQBRYG5JY6B")->stream(function(OfferResponse $offer) {
      * printf('Offer id %s' . PHP_EOL, $offer->getOfferId());
      * });
      *
