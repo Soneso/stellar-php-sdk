@@ -120,7 +120,7 @@ jwtToken(
     string   $clientAccountId,           // G... or M... account address
     array    $signers,                   // array<KeyPair> — must include private keys
     int|string|null $memo = null,        // ID memo for shared accounts (G... accounts only)
-    ?string  $homeDomain = null,         // override home domain when server serves multiple
+    ?string  $homeDomain = null,         // only for another domain than that of fromDomain() or the constructor
     ?string  $clientDomain = null,       // wallet domain for client attribution
     ?KeyPair $clientDomainKeyPair = null, // wallet signing keypair (if local)
     ?callable $clientDomainSigningCallback = null, // callback for remote signing
@@ -336,7 +336,7 @@ $webAuth->jwtToken($accountId, [$keyPair], clientDomain: 'mywallet.com');
 
 ## Multiple Home Domains
 
-When an anchor's auth server handles multiple home domains, use `$homeDomain` to specify which domain the challenge should be issued for.
+The SDK requests the challenge for the domain you passed to `fromDomain()` or the constructor. When the authentication server serves multiple domains and you log in at another one, name it in `$homeDomain`.
 
 ```php
 <?php declare(strict_types=1);
@@ -368,7 +368,7 @@ Returned from the challenge endpoint (GET). Contains the base64-encoded transact
 | Method | Return type | Description |
 |--------|-------------|-------------|
 | `getTransaction()` | `?string` | Base64-encoded XDR transaction envelope, or null when the response holds none |
-| `setTransaction(string $tx)` | `void` | Setter |
+| `setTransaction(string $transaction)` | `void` | Setter |
 
 ### SubmitCompletedChallengeResponse
 
@@ -420,7 +420,7 @@ try {
     echo 'Invalid arguments: ' . $e->getMessage() . PHP_EOL;
 
 } catch (ChallengeRequestErrorResponse $e) {
-    // Server rejected the challenge GET request (rate limit, bad account, server error)
+    // Challenge request rejected by the server, no connection, or an invalid response
     echo 'Challenge request failed: ' . $e->getMessage() . PHP_EOL;
 
 } catch (ChallengeValidationErrorInvalidSeqNr $e) {
@@ -486,7 +486,7 @@ try {
 | Exception class | Trigger | Action |
 |-----------------|---------|--------|
 | `InvalidArgumentException` (PHP built-in) | Bad parameters: memo + M... account, or `clientDomain` without signing means | Fix calling code |
-| `ChallengeRequestErrorResponse` | Server rejected challenge GET (bad account, rate limit, etc.) | Check account format, respect rate limits |
+| `ChallengeRequestErrorResponse` | Challenge request rejected by the server, no connection, or an invalid response | Check account format, respect rate limits |
 | `ChallengeValidationErrorInvalidSeqNr` | Challenge sequence number != 0 | **Security risk** — abort |
 | `ChallengeValidationErrorInvalidSignature` | No valid server signature, or more than 20 signatures after signing | Verify stellar.toml `SIGNING_KEY` |
 | `ChallengeValidationErrorInvalidTimeBounds` | Challenge time window has passed or not started | Retry — get a fresh challenge |

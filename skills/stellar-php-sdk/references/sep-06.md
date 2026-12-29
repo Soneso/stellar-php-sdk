@@ -61,7 +61,7 @@ The constructor strips trailing slashes from `$serviceAddress`. You can pass a c
 
 ## Info Endpoint
 
-Query anchor capabilities before initiating deposits or withdrawals. All fields in response objects are `null` when not provided by the anchor.
+Query anchor capabilities before initiating deposits or withdrawals. `InfoResponse` properties are `null` when the anchor does not provide them.
 
 ```php
 <?php declare(strict_types=1);
@@ -101,7 +101,7 @@ $transferService = TransferServerService::fromDomain('testanchor.stellar.org');
 $info = $transferService->info();
 
 // --- Deposit assets (keyed by asset code string) ---
-foreach ($info->depositAssets as $code => $asset) {
+foreach ($info->depositAssets ?? [] as $code => $asset) {
     // $asset is DepositAsset
     echo "$code enabled: " . ($asset->enabled ? 'yes' : 'no') . PHP_EOL;
     echo "  auth required: " . ($asset->authenticationRequired ? 'yes' : 'no') . PHP_EOL;
@@ -109,6 +109,7 @@ foreach ($info->depositAssets as $code => $asset) {
     echo "  fee percent: " . ($asset->feePercent ?? 'none') . PHP_EOL;
     echo "  min: " . ($asset->minAmount ?? 'none') . PHP_EOL;
     echo "  max: " . ($asset->maxAmount ?? 'none') . PHP_EOL;
+    echo "  funding methods: " . implode(', ', $asset->fundingMethods ?? []) . PHP_EOL; // e.g. SEPA, SWIFT, cash
 
     // Deprecated fields array (keyed by field name, values are AnchorField)
     if ($asset->fields) {
@@ -123,13 +124,14 @@ foreach ($info->depositAssets as $code => $asset) {
 }
 
 // --- Withdraw assets ---
-foreach ($info->withdrawAssets as $code => $asset) {
+foreach ($info->withdrawAssets ?? [] as $code => $asset) {
     // $asset is WithdrawAsset
     echo "$code withdraw enabled: " . ($asset->enabled ? 'yes' : 'no') . PHP_EOL;
     echo "  fee fixed: " . ($asset->feeFixed ?? 'none') . PHP_EOL;
     echo "  min: " . ($asset->minAmount ?? 'none') . PHP_EOL;
+    echo "  funding methods: " . implode(', ', $asset->fundingMethods ?? []) . PHP_EOL; // e.g. bank_account, cash
 
-    // types: keyed by type name (e.g. 'bank_account', 'cash')
+    // types: deprecated, keyed by type name (e.g. 'bank_account', 'cash')
     // each value is array<string, AnchorField>|null
     if ($asset->types) {
         foreach ($asset->types as $typeName => $fields) {
@@ -186,13 +188,14 @@ if ($info->featureFlags) {
 | `$feePercent` | `float\|null` | Percentage fee in percentage points |
 | `$minAmount` | `float\|null` | Minimum deposit amount |
 | `$maxAmount` | `float\|null` | Maximum deposit amount |
+| `$fundingMethods` | `array<string>\|null` | Values for `fundingMethod` in the requests |
 | `$fields` | `array<string, AnchorField>\|null` | Deprecated: field requirements |
 
 **WithdrawAsset** and **WithdrawExchangeAsset** share the same fields, but instead of `$fields` they have:
 
 | Property | Type | Description |
 |----------|------|-------------|
-| `$types` | `array<string, array<string, AnchorField>\|null>\|null` | Withdrawal methods with field requirements |
+| `$types` | `array<string, array<string, AnchorField>\|null>\|null` | Deprecated: withdrawal methods with field requirements |
 
 **AnchorField** (individual field descriptor):
 
@@ -206,7 +209,7 @@ if ($info->featureFlags) {
 
 ## Deposit Flow
 
-A deposit is where the user sends an external asset (cash, BTC, bank transfer) to the anchor, and the anchor sends equivalent Stellar tokens to the user's account. Call `info()` first to check the asset's `minAmount`/`maxAmount` and whether `type` is required by the anchor.
+A deposit is where the user sends an external asset (cash, BTC, bank transfer) to the anchor, and the anchor sends equivalent Stellar tokens to the user's account. Call `info()` first to check the asset's `minAmount`/`maxAmount` and `fundingMethods`. SEP-06 requires a funding method in all deposit, withdraw and exchange requests: pass one of the asset's `fundingMethods` as `fundingMethod`. `type` is deprecated in its favor.
 
 ### DepositRequest constructor
 
@@ -219,7 +222,7 @@ new DepositRequest(
     ?string $memoType = null,
     ?string $memo = null,
     ?string $emailAddress = null,
-    ?string $type = null,
+    ?string $type = null,            // deprecated
     ?string $walletName = null,      // deprecated
     ?string $walletUrl = null,       // deprecated
     ?string $lang = null,
@@ -231,6 +234,7 @@ new DepositRequest(
     ?string $locationId = null,
     ?array $extraFields = null,
     ?string $jwt = null,
+    ?string $fundingMethod = null,   // one of the asset's fundingMethods
 )
 ```
 
@@ -241,9 +245,6 @@ new DepositRequest(
 
 use Soneso\StellarSDK\SEP\TransferServerService\DepositRequest;
 use Soneso\StellarSDK\SEP\TransferServerService\TransferServerService;
-use Soneso\StellarSDK\SEP\TransferServerService\AuthenticationRequiredException;
-use Soneso\StellarSDK\SEP\TransferServerService\CustomerInformationNeededException;
-use Soneso\StellarSDK\SEP\TransferServerService\CustomerInformationStatusException;
 
 $transferService = TransferServerService::fromDomain('testanchor.stellar.org');
 
@@ -251,75 +252,56 @@ $request = new DepositRequest(
     assetCode: 'USD',
     account: 'GCQTGZQTVZ...',  // Stellar account to receive tokens (G... or M... muxed)
     jwt: $jwtToken,
+    fundingMethod: 'SEPA',
 );
 
-try {
-    $response = $transferService->deposit($request);
+$response = $transferService->deposit($request);
 
-    // $response is DepositResponse
-    // how: deprecated terse instructions string
-    if ($response->how) {
-        echo 'How: ' . $response->how . PHP_EOL;
+// $response is DepositResponse
+
+// instructions: structured key-value deposit instructions
+// keys are SEP-9 field names; values are DepositInstruction objects
+if (isset($response->instructions)) {
+    foreach ($response->instructions as $key => $instruction) {
+        // $instruction->value: the field value (e.g. bank account number)
+        // $instruction->description: human-readable label
+        echo "$key: " . $instruction->value . ' (' . $instruction->description . ')' . PHP_EOL;
     }
+}
 
-    // instructions: structured key-value deposit instructions (preferred over 'how')
-    // keys are SEP-9 field names; values are DepositInstruction objects
-    if ($response->instructions) {
-        foreach ($response->instructions as $key => $instruction) {
-            // $instruction->value: the field value (e.g. bank account number)
-            // $instruction->description: human-readable label
-            echo "$key: " . $instruction->value . ' (' . $instruction->description . ')' . PHP_EOL;
-        }
-    }
+// id: anchor's transaction ID for status polling
+if ($response->id) {
+    echo 'Transaction ID: ' . $response->id . PHP_EOL;
+}
 
-    // id: anchor's transaction ID for status polling
-    if ($response->id) {
-        echo 'Transaction ID: ' . $response->id . PHP_EOL;
-    }
+// eta: estimated seconds to credit
+if (isset($response->eta)) {
+    echo 'ETA: ' . $response->eta . 's' . PHP_EOL;
+}
 
-    // eta: estimated seconds to credit (uninitialized when absent — use isset())
-    if (isset($response->eta)) {
-        echo 'ETA: ' . $response->eta . 's' . PHP_EOL;
-    }
+// feeFixed / feePercent
+if ($response->feeFixed !== null) {
+    echo 'Fee (fixed): ' . $response->feeFixed . PHP_EOL;
+}
+if ($response->feePercent !== null) {
+    echo 'Fee (%): ' . $response->feePercent . PHP_EOL;
+}
 
-    // feeFixed / feePercent
-    if ($response->feeFixed !== null) {
-        echo 'Fee (fixed): ' . $response->feeFixed . PHP_EOL;
-    }
-    if ($response->feePercent !== null) {
-        echo 'Fee (%): ' . $response->feePercent . PHP_EOL;
-    }
+// minAmount / maxAmount
+if ($response->minAmount !== null) {
+    echo 'Min: ' . $response->minAmount . PHP_EOL;
+}
+if ($response->maxAmount !== null) {
+    echo 'Max: ' . $response->maxAmount . PHP_EOL;
+}
 
-    // minAmount / maxAmount
-    if ($response->minAmount !== null) {
-        echo 'Min: ' . $response->minAmount . PHP_EOL;
-    }
-    if ($response->maxAmount !== null) {
-        echo 'Max: ' . $response->maxAmount . PHP_EOL;
-    }
-
-    // extraInfo: optional additional message
-    if ($response->extraInfo?->message) {
-        echo 'Note: ' . $response->extraInfo->message . PHP_EOL;
-    }
-
-} catch (AuthenticationRequiredException $e) {
-    // No JWT or invalid JWT — authenticate via SEP-10 first
-    echo 'Auth required' . PHP_EOL;
-
-} catch (CustomerInformationNeededException $e) {
-    // $e->response is CustomerInformationNeededResponse
-    // $e->response->fields is array<string> of SEP-12 field names to submit
-    echo 'KYC required: ' . implode(', ', $e->response->fields) . PHP_EOL;
-
-} catch (CustomerInformationStatusException $e) {
-    // $e->response is CustomerInformationStatusResponse
-    // $e->response->status: 'pending' or 'denied'
-    // $e->response->moreInfoUrl: ?string
-    // $e->response->eta: ?int (seconds)
-    echo 'KYC status: ' . $e->response->status . PHP_EOL;
+// extraInfo: optional additional message
+if ($response->extraInfo?->message) {
+    echo 'Note: ' . $response->extraInfo->message . PHP_EOL;
 }
 ```
+
+An anchor that needs customer data asks for it through the status of the transaction, see [Customer data for a transaction](#customer-data-for-a-transaction). Afterwards, at status `pending_user_transfer_start`, the transaction holds the deposit `instructions`, see [Single Transaction Status](#single-transaction-status).
 
 ### Deposit request with all options
 
@@ -337,7 +319,7 @@ $request = new DepositRequest(
     memoType: 'id',                               // text, id, or hash
     memo: '12345',
     emailAddress: 'user@example.com',
-    type: 'SEPA',                                 // deposit method (SEPA, SWIFT, bank_account, cash, etc.)
+    fundingMethod: 'SEPA',                        // deposit method
     lang: 'en',                                   // ISO 639-1 language code
     onChangeCallback: 'https://wallet.example.com/callback',
     amount: '500.00',                             // helps anchor determine KYC needs
@@ -393,7 +375,7 @@ new DepositExchangeRequest(
     ?string $memoType = null,
     ?string $memo = null,
     ?string $emailAddress = null,
-    ?string $type = null,              // Deposit method
+    ?string $type = null,              // deprecated
     ?string $walletName = null,        // deprecated
     ?string $walletUrl = null,         // deprecated
     ?string $lang = null,
@@ -404,6 +386,7 @@ new DepositExchangeRequest(
     ?string $locationId = null,
     ?array $extraFields = null,
     ?string $jwt = null,
+    ?string $fundingMethod = null,     // one of the asset's fundingMethods
 )
 ```
 
@@ -422,7 +405,7 @@ $request = new DepositExchangeRequest(
     amount: '480.00',                  // in source asset (BRL)
     account: 'GCQTGZQTVZ...',
     quoteId: '282837',                 // SEP-38 quote ID (locks exchange rate)
-    type: 'bank_account',
+    fundingMethod: 'cash',
     jwt: $jwtToken,
 );
 
@@ -430,7 +413,7 @@ $request = new DepositExchangeRequest(
 $response = $transferService->depositExchange($request);
 
 echo 'Transaction ID: ' . $response->id . PHP_EOL;
-if ($response->instructions) {
+if (isset($response->instructions)) {
     foreach ($response->instructions as $key => $instruction) {
         echo "$key: " . $instruction->value . PHP_EOL;
     }
@@ -452,7 +435,7 @@ Required positional parameters: `$assetCode`, `$type`. All others are optional.
 ```php
 new WithdrawRequest(
     string $assetCode,
-    string $type,                      // crypto, bank_account, cash, mobile, bill_payment, etc.
+    string $type,                      // deprecated but mandatory: crypto, bank_account, cash, mobile, bill_payment, etc.
     ?string $dest = null,              // deprecated: destination account/address
     ?string $destExtra = null,         // deprecated: routing number, BIC, etc.
     ?string $account = null,           // source Stellar account
@@ -470,6 +453,7 @@ new WithdrawRequest(
     ?string $locationId = null,
     ?array $extraFields = null,
     ?string $jwt = null,
+    ?string $fundingMethod = null,     // one of the asset's fundingMethods
 )
 ```
 
@@ -480,59 +464,52 @@ new WithdrawRequest(
 
 use Soneso\StellarSDK\SEP\TransferServerService\WithdrawRequest;
 use Soneso\StellarSDK\SEP\TransferServerService\TransferServerService;
-use Soneso\StellarSDK\SEP\TransferServerService\CustomerInformationNeededException;
-use Soneso\StellarSDK\SEP\TransferServerService\CustomerInformationStatusException;
 
 $transferService = TransferServerService::fromDomain('testanchor.stellar.org');
 
 $request = new WithdrawRequest(
     assetCode: 'USDC',
     type: 'bank_account',
+    fundingMethod: 'bank_account',
     account: 'GCQTGZQTVZ...',  // source Stellar account
     amount: '500.00',
     jwt: $jwtToken,
 );
 
-try {
-    $response = $transferService->withdraw($request);
+$response = $transferService->withdraw($request);
 
-    // $response is WithdrawResponse
+// $response is WithdrawResponse
 
-    // accountId: anchor's Stellar account to send tokens to
-    if ($response->accountId) {
-        echo 'Send payment to: ' . $response->accountId . PHP_EOL;
-    }
+// accountId: anchor's Stellar account to send tokens to
+if ($response->accountId) {
+    echo 'Send payment to: ' . $response->accountId . PHP_EOL;
+}
 
-    // memo / memoType: include in the Stellar payment
-    if ($response->memoType && $response->memo) {
-        echo 'Memo (' . $response->memoType . '): ' . $response->memo . PHP_EOL;
-    }
+// memo / memoType: include in the Stellar payment
+if ($response->memoType && $response->memo) {
+    echo 'Memo (' . $response->memoType . '): ' . $response->memo . PHP_EOL;
+}
 
-    // id: anchor transaction ID for status polling
-    if ($response->id) {
-        echo 'Transaction ID: ' . $response->id . PHP_EOL;
-    }
+// id: anchor transaction ID for status polling
+if ($response->id) {
+    echo 'Transaction ID: ' . $response->id . PHP_EOL;
+}
 
-    // eta, feeFixed, feePercent, minAmount, maxAmount same as DepositResponse
-    if (isset($response->eta)) {
-        echo 'ETA: ' . $response->eta . 's' . PHP_EOL;
-    }
-    if ($response->feeFixed !== null) {
-        echo 'Fee: ' . $response->feeFixed . PHP_EOL;
-    }
+// eta, feeFixed, feePercent, minAmount, maxAmount same as DepositResponse
+if (isset($response->eta)) {
+    echo 'ETA: ' . $response->eta . 's' . PHP_EOL;
+}
+if ($response->feeFixed !== null) {
+    echo 'Fee: ' . $response->feeFixed . PHP_EOL;
+}
 
-    // extraInfo->message
-    if ($response->extraInfo?->message) {
-        echo 'Note: ' . $response->extraInfo->message . PHP_EOL;
-    }
-
-} catch (CustomerInformationNeededException $e) {
-    echo 'KYC required: ' . implode(', ', $e->response->fields) . PHP_EOL;
-
-} catch (CustomerInformationStatusException $e) {
-    echo 'KYC status: ' . $e->response->status . PHP_EOL;
+// extraInfo->message
+if ($response->extraInfo?->message) {
+    echo 'Note: ' . $response->extraInfo->message . PHP_EOL;
 }
 ```
+
+The anchor asks for customer data as for a deposit, see [Customer data for a transaction](#customer-data-for-a-transaction). Afterwards, at status `pending_user_transfer_start`, the transaction holds the account and memo for the payment (`withdrawAnchorAccount`, `withdrawMemo`, `withdrawMemoType`), see [Single Transaction Status](#single-transaction-status).
 
 ### Withdraw request with all options
 
@@ -547,6 +524,7 @@ $transferService = TransferServerService::fromDomain('testanchor.stellar.org');
 $request = new WithdrawRequest(
     assetCode: 'USDC',
     type: 'bank_account',
+    fundingMethod: 'bank_account',
     account: 'GCQTGZQTVZ...',
     lang: 'en',
     onChangeCallback: 'https://wallet.example.com/callback',
@@ -593,7 +571,7 @@ new WithdrawExchangeRequest(
     string $sourceAsset,               // on-chain Stellar asset code to withdraw
     string $destinationAsset,          // off-chain asset in SEP-38 format (e.g. 'iso4217:NGN')
     string $amount,                    // amount in source asset
-    string $type,                      // withdrawal method: bank_account, cash, crypto, etc.
+    string $type,                      // deprecated but mandatory: bank_account, cash, crypto, etc.
     ?string $dest = null,              // deprecated
     ?string $destExtra = null,         // deprecated
     ?string $quoteId = null,           // SEP-38 quote ID
@@ -611,6 +589,7 @@ new WithdrawExchangeRequest(
     ?string $locationId = null,
     ?array $extraFields = null,
     ?string $jwt = null,
+    ?string $fundingMethod = null,     // one of the asset's fundingMethods
 )
 ```
 
@@ -628,6 +607,7 @@ $request = new WithdrawExchangeRequest(
     destinationAsset: 'iso4217:NGN',   // SEP-38 format for off-chain
     amount: '100.00',                  // in source asset (USDC)
     type: 'bank_account',
+    fundingMethod: 'bank_account',
     quoteId: '282838',                 // SEP-38 quote ID
     account: 'GCQTGZQTVZ...',
     jwt: $jwtToken,
@@ -903,7 +883,9 @@ $tx->claimableBalanceId;    // ?string — Claimable Balance ID for deposit (if 
 
 ## Patch Transaction
 
-When a transaction reaches `pending_transaction_info_update` status, use PATCH to supply the requested fields.
+When the status is `pending_customer_info_update`, the anchor needs other customer data. Get the fields and submit them via SEP-12 with the transaction ID, see [Customer data for a transaction](#customer-data-for-a-transaction).
+
+When the status is `pending_transaction_info_update`, send the missing values with `patchTransaction()`. This status comes from anchors that still use the deprecated `fields` of `/info`.
 
 ### PatchTransactionRequest constructor
 
@@ -965,7 +947,7 @@ if ($tx->status === 'pending_transaction_info_update') {
 
 ## Error Handling
 
-Three domain-specific exceptions plus standard HTTP exceptions. `transaction()` also throws `InvalidArgumentException` for a response without a `transaction` object.
+If the anchor refuses a deposit or withdrawal with status 403 and a `type` from the table below, the SDK throws the exception named there. Every other 4xx or 5xx answer leads to a `GuzzleException`. `transaction()` also throws `InvalidArgumentException` for a response without a `transaction` object.
 
 ```php
 <?php declare(strict_types=1);
@@ -973,48 +955,21 @@ Three domain-specific exceptions plus standard HTTP exceptions. `transaction()` 
 use Soneso\StellarSDK\SEP\TransferServerService\DepositRequest;
 use Soneso\StellarSDK\SEP\TransferServerService\TransferServerService;
 use Soneso\StellarSDK\SEP\TransferServerService\AuthenticationRequiredException;
-use Soneso\StellarSDK\SEP\TransferServerService\CustomerInformationNeededException;
-use Soneso\StellarSDK\SEP\TransferServerService\CustomerInformationStatusException;
 use GuzzleHttp\Exception\GuzzleException;
 
-$transferService = TransferServerService::fromDomain('testanchor.stellar.org');
-
 try {
+    $transferService = TransferServerService::fromDomain('testanchor.stellar.org');
     $request = new DepositRequest(
         assetCode: 'USD',
         account: 'GCQTGZQTVZ...',
         jwt: $jwtToken,
+        fundingMethod: 'SEPA',
     );
     $response = $transferService->deposit($request);
 
 } catch (AuthenticationRequiredException $e) {
-    // HTTP 403 with type=authentication_required
-    // The endpoint requires a JWT but none was provided (or it was invalid)
-    // Solution: authenticate via SEP-10 first and pass the token in the request
-    echo 'Auth required — get a JWT via SEP-10' . PHP_EOL;
-
-} catch (CustomerInformationNeededException $e) {
-    // HTTP 403 with type=non_interactive_customer_info_needed
-    // $e->response is CustomerInformationNeededResponse
-    // $e->response->fields is array<string> listing the SEP-12 field names needed
-    echo 'KYC fields required: ' . implode(', ', $e->response->fields) . PHP_EOL;
-    // Submit the listed fields via SEP-12 PUT /customer, then retry
-
-} catch (CustomerInformationStatusException $e) {
-    // HTTP 403 with type=customer_info_status
-    // $e->response is CustomerInformationStatusResponse
-    $status = $e->response->status; // 'pending' or 'denied'
-    if ($status === 'denied') {
-        echo 'KYC denied.' . PHP_EOL;
-        if ($e->response->moreInfoUrl) {
-            echo 'Details: ' . $e->response->moreInfoUrl . PHP_EOL;
-        }
-    } elseif ($status === 'pending') {
-        echo 'KYC under review.' . PHP_EOL;
-        if ($e->response->eta !== null) {
-            echo 'ETA: ' . $e->response->eta . 's' . PHP_EOL;
-        }
-    }
+    // JWT missing or invalid: authenticate via SEP-10 and pass the token in the request
+    echo 'Auth required' . PHP_EOL;
 
 } catch (GuzzleException $e) {
     // Network/HTTP error (timeout, server error, etc.)
@@ -1028,20 +983,12 @@ try {
 
 ### Exception reference
 
-| Exception | When thrown | `$e->response` type |
-|-----------|-------------|---------------------|
-| `AuthenticationRequiredException` | No/invalid JWT token | none |
-| `CustomerInformationNeededException` | KYC data required | `CustomerInformationNeededResponse` |
-| `CustomerInformationStatusException` | KYC pending or denied | `CustomerInformationStatusResponse` |
+| Exception | When thrown | `$e->response` |
+|-----------|-------------|----------------|
+| `AuthenticationRequiredException` | 403 with `type` `authentication_required`: missing or invalid JWT | none |
+| `CustomerInformationNeededException` | 403 with `type` `non_interactive_customer_info_needed`, from anchors that follow SEP-06 before v4.0.0 | `$fields: array<string>`, SEP-12 field names to submit |
+| `CustomerInformationStatusException` | 403 with `type` `customer_info_status`, from anchors that follow SEP-06 before v4.0.0 | `$status: string` (`'pending'` or `'denied'`), `$moreInfoUrl: ?string`, `$eta: ?int` (seconds) |
 | `InvalidArgumentException` | `transaction()` response without a `transaction` object | none |
-
-**CustomerInformationNeededResponse:**
-- `$fields: array<string>` — list of SEP-12 field names to submit
-
-**CustomerInformationStatusResponse:**
-- `$status: string` — `'pending'` or `'denied'`
-- `$moreInfoUrl: ?string`
-- `$eta: ?int` — estimated seconds until status update
 
 ---
 
@@ -1051,21 +998,45 @@ try {
 |--------|---------|
 | `incomplete` | Missing required info; user action needed (non-interactive) |
 | `pending_user_transfer_start` | Waiting for user to send funds to anchor |
-| `pending_user_transfer_complete` | User sent funds; anchor processing |
+| `pending_user_transfer_complete` | Stellar payment received, off-chain funds ready for pickup (withdrawals only) |
 | `pending_external` | Waiting on external system (bank, crypto network) |
 | `pending_anchor` | Anchor is processing |
 | `pending_stellar` | Stellar transaction pending |
 | `pending_trust` | User must add trustline for the asset |
-| `pending_customer_info_update` | Anchor needs more KYC info via SEP-12 |
+| `pending_customer_info_update` | Anchor needs more KYC info via SEP-12, see [below](#customer-data-for-a-transaction) |
 | `pending_transaction_info_update` | Anchor needs more transaction info — check `requiredInfoUpdates`, then PATCH |
+| `pending_user` | User must take additional action before the deposit or withdrawal can complete |
 | `on_hold` | On hold (e.g., compliance review) |
 | `completed` | Successfully completed |
 | `refunded` | Refunded to user |
 | `expired` | Timed out without completion |
-| `no_market` | No market available for conversion |
+| `no_market` | No satisfactory asset/XLM market was available to create the account (deposits only) |
 | `too_small` | Amount below minimum |
 | `too_large` | Amount exceeds maximum |
 | `error` | Unrecoverable error |
+
+### Customer data for a transaction
+
+When the status is `incomplete` or `pending_customer_info_update`, ask SEP-12 for the fields of this transaction:
+
+```php
+<?php declare(strict_types=1);
+
+use Soneso\StellarSDK\SEP\KYCService\GetCustomerInfoRequest;
+use Soneso\StellarSDK\SEP\KYCService\KYCService;
+
+$kycRequest = new GetCustomerInfoRequest();
+$kycRequest->transactionId = $response->id; // from the deposit or withdraw response
+$kycRequest->type = 'sep6';                 // required with transactionId
+$kycRequest->jwt = $jwtToken;
+
+$customer = KYCService::fromDomain('testanchor.stellar.org')->getCustomerInfo($kycRequest);
+foreach ($customer->getFields() ?? [] as $name => $field) {
+    echo "$name: " . $field->getDescription() . PHP_EOL;
+}
+```
+
+Submit the values with `putCustomerInfo()`, with the same `transactionId` and `type` ([SEP-12](sep-12.md#put-customer-info)), then go on polling `transaction()`.
 
 ---
 
@@ -1088,11 +1059,11 @@ $anchor = $response->accountId;
 ```php
 // WRONG: treating each type value as AnchorField
 foreach ($asset->types as $typeName => $field) {
-    echo $field->description; // TypeError — $field is array or null, not AnchorField
+    echo $field->description; // PHP warning and null: $field is array or null, not AnchorField
 }
 
 // CORRECT: each type value is an array of AnchorField objects (or null)
-foreach ($asset->types as $typeName => $fields) {
+foreach ($asset->types ?? [] as $typeName => $fields) {
     if ($fields) {
         foreach ($fields as $fieldName => $field) {
             echo $field->description . PHP_EOL; // AnchorField
@@ -1121,10 +1092,10 @@ The `amount` parameter on `DepositRequest` and `WithdrawRequest` is typed `?stri
 
 ```php
 // WRONG: float
-$request = new DepositRequest(assetCode: 'USD', account: $acct, amount: 100.0);
+$request = new DepositRequest(assetCode: 'USD', account: $acct, fundingMethod: 'SEPA', amount: 100.0);
 
 // CORRECT: string
-$request = new DepositRequest(assetCode: 'USD', account: $acct, amount: '100.00');
+$request = new DepositRequest(assetCode: 'USD', account: $acct, fundingMethod: 'SEPA', amount: '100.00');
 ```
 
 Note: `FeeRequest::$amount` IS typed `float` — that is correct for fee queries only.
@@ -1147,26 +1118,6 @@ $usdDeposit = $info->depositAssets['USD'] ?? null;
 if ($usdDeposit && $usdDeposit->enabled) { ... }
 ```
 
-**WRONG: accessing `DepositResponse` properties without `isset()` check**
-
-`DepositResponse::$how`, `$eta`, and `$instructions` have no default value — they are uninitialized (not `null`) when absent from the anchor's JSON response. Accessing them directly throws a fatal error:
-
-```php
-// WRONG: throws "Typed property must not be accessed before initialization"
-echo $response->how;          // Fatal error if anchor didn't return 'how'
-echo $response->instructions; // Fatal error if anchor didn't return 'instructions'
-
-// CORRECT: use isset() before accessing $how, $eta, $instructions
-if (isset($response->how)) {
-    echo $response->how;
-}
-if (isset($response->instructions)) {
-    foreach ($response->instructions as $name => $instruction) { ... }
-}
-```
-
-Note: `$id`, `$minAmount`, `$maxAmount`, `$feeFixed`, `$feePercent`, `$extraInfo` all have `= null` defaults and are safe to access directly. `WithdrawResponse` properties are also all safe (all have `= null` defaults).
-
 **WRONG: checking `patchTransaction()` response as a typed SDK object**
 
 `patchTransaction()` returns `Psr\Http\Message\ResponseInterface`, not an SDK response class:
@@ -1187,23 +1138,23 @@ Both fields must be set together. Setting one without the other may be rejected 
 ```php
 // WRONG: only one set
 $request = new WithdrawRequest(assetCode: 'USDC', type: 'bank_account',
-    refundMemo: 'ref-123');
+    fundingMethod: 'bank_account', refundMemo: 'ref-123');
 
 // CORRECT: set both
 $request = new WithdrawRequest(assetCode: 'USDC', type: 'bank_account',
-    refundMemo: 'ref-123', refundMemoType: 'text');
+    fundingMethod: 'bank_account', refundMemo: 'ref-123', refundMemoType: 'text');
 ```
 
-**WRONG: using `funding_method` instead of `type`**
+**WRONG: using `funding_method` as the argument name**
 
-The SEP-06 spec introduced `funding_method` as the successor to `type` (v4.3.0). The SDK currently supports `$type`; `funding_method` may be added in a future release. Only `$type` exists:
+`funding_method` is the query parameter. The PHP argument is `fundingMethod`:
 
 ```php
-// WRONG: no such parameter — funding_method does not exist in the SDK
-$request = new DepositRequest(assetCode: 'USD', account: $acct, funding_method: 'bank_account');
+// WRONG: unknown named parameter
+$request = new DepositRequest(assetCode: 'USD', account: $acct, funding_method: 'SEPA');
 
-// CORRECT: use $type
-$request = new DepositRequest(assetCode: 'USD', account: $acct, type: 'bank_account');
+// CORRECT: camelCase argument
+$request = new DepositRequest(assetCode: 'USD', account: $acct, fundingMethod: 'SEPA');
 ```
 
 **WRONG: using getters on `AnchorTransactionResponse` / `AnchorTransactionsResponse`**
@@ -1238,6 +1189,7 @@ $request = new WithdrawExchangeRequest(
     destinationAsset: 'iso4217:NGN', // off-chain asset to receive
     amount: '100.00',
     type: 'bank_account',
+    fundingMethod: 'bank_account',
     jwt: $jwtToken,
 );
 ```
@@ -1248,6 +1200,6 @@ $request = new WithdrawExchangeRequest(
 
 - [SEP-01](sep-01.md) — Stellar TOML (service discovery, provides `TRANSFER_SERVER`)
 - [SEP-10](sep-10.md) — Web Authentication (required for most SEP-06 operations)
-- [SEP-12](sep-12.md) — KYC API (submit customer info when `CustomerInformationNeededException` is thrown)
+- [SEP-12](sep-12.md) — KYC API (submit the customer data that a transaction needs)
 - [SEP-24](sep-24.md) — Interactive deposits/withdrawals (alternative approach with web popup)
 - [SEP-38](sep-38.md) — Anchor RFQ API (quotes used with deposit-exchange and withdraw-exchange)

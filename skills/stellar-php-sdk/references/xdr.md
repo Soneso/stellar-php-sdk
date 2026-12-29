@@ -4,7 +4,7 @@
 
 XDR (External Data Representation) is the binary serialization format used by Stellar for all on-chain data: transactions, operations, ledger entries, and smart contract values. The PHP SDK provides a class for every XDR type under `Soneso\StellarSDK\Xdr\`.
 
-Every XDR class also supports the SEP-51 JSON form for human-readable interchange via `toJson()` / `fromJson()` (and the lower-level `toJsonValue()` / `fromJsonValue()` pair). See [sep-51.md](./sep-51.md) for the full encoding rules; the `## JSON Encoding (SEP-51)` section below covers the round-trip pattern.
+The XDR type classes also support the SEP-51 JSON form for human-readable interchange via `toJson()` / `fromJson()` (and the lower-level `toJsonValue()` / `fromJsonValue()` pair). See [sep-51.md](./sep-51.md) for the full encoding rules; the `## JSON Encoding (SEP-51)` section below covers the round-trip pattern.
 
 ## Transaction Envelope Encoding
 
@@ -91,7 +91,7 @@ if ($xdrEnvelope->getV1() !== null) {
 
 ## JSON Encoding (SEP-51)
 
-Every XDR class exposes the four SEP-51 methods alongside the binary base64 pair. JSON is human-readable and useful for debugging, logging, and tooling that needs structural visibility into transaction internals.
+The XDR type classes expose the four SEP-51 methods alongside the binary base64 pair. JSON is human-readable and useful for debugging, logging, and tooling that needs structural visibility into transaction internals.
 
 ```php
 <?php declare(strict_types=1);

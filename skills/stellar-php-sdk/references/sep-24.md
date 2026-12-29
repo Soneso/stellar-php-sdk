@@ -408,7 +408,7 @@ $response = $service->withdraw($request);
 echo "Open: " . $response->url . PHP_EOL;
 echo "Transaction ID: " . $response->id . PHP_EOL;
 // After user completes the form, poll the transaction endpoint.
-// When status is "pending_user_transfer_start", send the Stellar payment.
+// When status is "pending_user_transfer_start" and withdrawMemo is set, send the Stellar payment.
 ```
 
 ### Withdrawal with refund memo
@@ -456,7 +456,7 @@ $response = $service->withdraw($request);
 
 ### Completing a withdrawal: sending the Stellar payment
 
-After the user completes the interactive flow, poll for `pending_user_transfer_start` status, then send the Stellar payment.
+After the user completes the interactive flow, poll until the status is `pending_user_transfer_start` and `withdrawMemo` is set, then send the Stellar payment.
 
 ```php
 <?php declare(strict_types=1);
@@ -480,10 +480,11 @@ $txRequest->id = $transactionId;
 $txResponse = $service->transaction($txRequest);
 $tx = $txResponse->transaction;
 
-if ($tx->status === "pending_user_transfer_start") {
+// withdrawMemo is null while the anchor is not ready for the payment, for example before KYC is complete
+if ($tx->status === "pending_user_transfer_start" && $tx->withdrawMemo !== null) {
     // Read withdrawal payment details from the transaction
     $anchorAccount = $tx->withdrawAnchorAccount;  // Anchor's Stellar account to pay
-    $memo = $tx->withdrawMemo;                     // Memo to include; null if KYC not done
+    $memo = $tx->withdrawMemo;                     // Memo to include
     $memoType = $tx->withdrawMemoType;             // "text", "id", or "hash"
     $amount = $tx->amountIn;                       // Amount to send
 
@@ -495,14 +496,16 @@ if ($tx->status === "pending_user_transfer_start") {
 
     $paymentOp = (new PaymentOperationBuilder($anchorAccount, $asset, $amount))->build();
 
-    // Attach the memo the anchor specified
-    $memoObj = Memo::text($memo); // adjust for memoType as needed
+    $txBuilder = (new TransactionBuilder($sourceAccount))->addOperation($paymentOp);
 
-    $transaction = (new TransactionBuilder($sourceAccount))
-        ->addOperation($paymentOp)
-        ->addMemo($memoObj)
-        ->build();
+    // Attach the memo with its type
+    $txBuilder->addMemo(match ($memoType) {
+        "text" => Memo::text($memo),
+        "id"   => Memo::id($memo), // no (int) cast: it changes ids above PHP_INT_MAX
+        "hash" => Memo::hash(base64_decode($memo, true)), // hash memos arrive base64-encoded
+    });
 
+    $transaction = $txBuilder->build();
     $transaction->sign($sourceKeyPair, Network::testnet());
     $sdk->submitTransaction($transaction);
 }
@@ -578,7 +581,7 @@ for ($attempt = 0; $attempt < $maxAttempts; $attempt++) {
     }
 
     if ($tx->status === "pending_user_transfer_start") {
-        // User must send the Stellar payment now (for withdrawals)
+        // Deposit: the user sends the funds now. Withdrawal: send the Stellar payment, if withdrawMemo is set
         break;
     }
 
@@ -672,6 +675,7 @@ The `SEP24Transaction` object is returned inside `SEP24TransactionResponse->tran
 | `$amountInAsset` | `amount_in_asset` | `string\|null` | SEP-38 format asset received (e.g. `"iso4217:USD"` or `"stellar:USDC:G..."`) |
 | `$amountOut` | `amount_out` | `string\|null` | Amount sent to user (up to 7 decimals, as string) |
 | `$amountOutAsset` | `amount_out_asset` | `string\|null` | SEP-38 format asset sent to user |
+| `$feeDetails` | `fee_details` | `SEP24FeeDetails\|null` | Fee charged by anchor: `$total` (string), `$asset` (SEP-38 format), `$breakdown` (`array<SEP24FeeDetailsBreakdown>\|null`, each with `$name`, `$amount`, `$description`). Replaces the deprecated `$amountFee` and `$amountFeeAsset` |
 | `$amountFee` | `amount_fee` | `string\|null` | Fee charged by anchor (as string) |
 | `$amountFeeAsset` | `amount_fee_asset` | `string\|null` | SEP-38 format asset for fee |
 | `$quoteId` | `quote_id` | `string\|null` | SEP-38 quote ID used when creating this transaction |
@@ -741,13 +745,10 @@ if ($tx->userActionRequiredBy !== null) {
     echo "Action required by: " . $tx->userActionRequiredBy . PHP_EOL;
 }
 
-// Withdrawal payment instructions
-if ($tx->kind === "withdrawal" && $tx->status === "pending_user_transfer_start") {
-    // withdrawMemo may be null if KYC is not yet complete
+// Withdrawal payment instructions; withdrawMemo may be null if KYC is not yet complete
+if ($tx->kind === "withdrawal" && $tx->status === "pending_user_transfer_start" && $tx->withdrawMemo !== null) {
     echo "Send " . $tx->amountIn . " to " . $tx->withdrawAnchorAccount . PHP_EOL;
-    if ($tx->withdrawMemo !== null) {
-        echo "Memo: " . $tx->withdrawMemo . " (" . $tx->withdrawMemoType . ")" . PHP_EOL;
-    }
+    echo "Memo: " . $tx->withdrawMemo . " (" . $tx->withdrawMemoType . ")" . PHP_EOL;
 }
 
 // Deposit claimable balance
@@ -766,7 +767,7 @@ The `$status` field on `SEP24Transaction`:
 |--------|-------------|
 | `incomplete` | User has not completed the interactive flow yet |
 | `pending_user_transfer_start` | Waiting for user to send funds (deposit: external; withdrawal: Stellar payment) |
-| `pending_user_transfer_complete` | Stellar payment received; off-chain processing pending |
+| `pending_user_transfer_complete` | Stellar payment received, off-chain funds ready for pickup |
 | `pending_external` | Waiting for off-chain confirmation (bank transfer, etc.) |
 | `pending_anchor` | Anchor is processing the transaction |
 | `on_hold` | Transaction held pending compliance review |
@@ -774,9 +775,9 @@ The `$status` field on `SEP24Transaction`:
 | `pending_trust` | User must add a trustline for the asset before funds can be sent |
 | `pending_user` | User must take an action; see `$message` or `$moreInfoUrl` |
 | `completed` | Transaction finished successfully |
-| `refunded` | Transaction was fully or partially refunded; see `$refunds` |
+| `refunded` | Transaction was fully refunded; see `$refunds` |
 | `expired` | Transaction expired before completion |
-| `no_market` | No market available for the asset pair (SEP-38 exchange) |
+| `no_market` | No satisfactory asset/XLM market was available to create the account (deposits only) |
 | `too_small` | Amount is below the anchor's minimum threshold |
 | `too_large` | Amount exceeds the anchor's maximum threshold |
 | `error` | Transaction failed due to an error |
@@ -894,7 +895,7 @@ All three exceptions extend `Exception` from `Soneso\StellarSDK\SEP\Interactive`
 | Exception | HTTP status | Trigger | Action |
 |-----------|-------------|---------|--------|
 | `SEP24AuthenticationRequiredException` | 403 | JWT missing, expired, or invalid | Re-authenticate with SEP-10/45 and retry |
-| `RequestErrorException` | 400 / 5xx | Invalid parameters, unsupported asset, server error | Check `getMessage()` for anchor error details; do not retry 400s without fixing the request |
+| `RequestErrorException` | 400 / 5xx (code 0: no connection) | Invalid parameters, unsupported asset, server error | Check `getMessage()` for anchor error details; do not retry 400s without fixing the request |
 | `SEP24TransactionNotFoundException` | 404 | Transaction ID unknown or not owned by this user | Only thrown by `transaction()`, not by `transactions()` |
 
 ```php
@@ -923,12 +924,12 @@ try {
     echo "Need to re-authenticate: " . $e->getMessage() . PHP_EOL;
 
 } catch (RequestErrorException $e) {
-    // HTTP 400 — bad parameters, unsupported asset, etc.
+    // Bad parameters, unsupported asset, etc.; code 0: no connection
     echo "Request error (" . $e->getCode() . "): " . $e->getMessage() . PHP_EOL;
 
 } catch (GuzzleException $e) {
-    // Network-level error
-    echo "Network error: " . $e->getMessage() . PHP_EOL;
+    // HTTP error without an error text from the anchor
+    echo "HTTP error: " . $e->getMessage() . PHP_EOL;
 
 } catch (\Exception $e) {
     echo "Unexpected error: " . $e->getMessage() . PHP_EOL;

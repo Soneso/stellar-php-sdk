@@ -28,7 +28,7 @@ GuzzleHttp\Exception\GuzzleException  # Network/HTTP transport failures
 
 ### HorizonRequestException
 
-Every failed Horizon request throws `HorizonRequestException`. It wraps Guzzle exceptions and provides structured error details.
+Every failed Horizon request except a stream throws `HorizonRequestException`; a stream throws the Guzzle exception itself. `HorizonRequestException` wraps Guzzle exceptions and provides structured error details.
 
 ```php
 <?php declare(strict_types=1);
@@ -69,7 +69,7 @@ try {
 
 | Status | Meaning | Typical Cause |
 |--------|---------|---------------|
-| 400 | Bad Request | Malformed transaction, invalid parameters |
+| 400 | Bad Request | Failed or malformed transaction, invalid parameters |
 | 404 | Not Found | Account/transaction/resource does not exist |
 | 429 | Too Many Requests | Rate limit exceeded; check `getRetryAfter()` |
 | 500 | Internal Server Error | Horizon server issue |
@@ -90,23 +90,10 @@ $sdk = StellarSDK::getTestNetInstance();
 // Assume $transaction is a signed Transaction object
 try {
     $response = $sdk->submitTransaction($transaction);
-
-    if ($response->isSuccessful()) {
-        $hash = $response->getHash();
-        // Transaction confirmed in ledger
-    } else {
-        // Transaction included but operations failed
-        $extras = $response->getExtras();
-        if ($extras !== null) {
-            $resultCodes = $extras->getResultCodes();
-            if ($resultCodes !== null) {
-                $txCode = $resultCodes->getTransactionResultCode();
-                $opCodes = $resultCodes->getOperationsResultCodes();
-            }
-        }
-    }
+    $hash = $response->getHash();
+    // Transaction confirmed in ledger
 } catch (HorizonRequestException $e) {
-    // HTTP-level failure (400, 504, etc.)
+    // Failed transaction (400) or HTTP-level failure (504, etc.)
     $errorResponse = $e->getHorizonErrorResponse();
     if ($errorResponse !== null) {
         $extras = $errorResponse->getExtras();
@@ -157,7 +144,7 @@ use Soneso\StellarSDK\Exceptions\HorizonRequestException;
 
 /**
  * Submits a transaction with automatic retry on tx_bad_seq errors.
- * The $buildTransaction callable receives an account and returns a signed Transaction.
+ * The $buildTransaction callable receives an account and returns an unsigned Transaction.
  *
  * @param StellarSDK $sdk Horizon client
  * @param string $sourceAccountId G-address of the source account
@@ -179,22 +166,7 @@ function submitWithSequenceRetry(
             $account = $sdk->requestAccount($sourceAccountId);
             $transaction = $buildTransaction($account);
             $transaction->sign($signer, Network::testnet());
-            $response = $sdk->submitTransaction($transaction);
-
-            if ($response->isSuccessful()) {
-                return $response;
-            }
-
-            $txCode = $response->getExtras()
-                ?->getResultCodes()
-                ?->getTransactionResultCode();
-
-            if ($txCode === 'tx_bad_seq') {
-                $attempt++;
-                continue;
-            }
-
-            throw new \RuntimeException("Transaction failed: " . ($txCode ?? 'unknown'));
+            return $sdk->submitTransaction($transaction);
         } catch (HorizonRequestException $e) {
             $txCode = $e->getHorizonErrorResponse()
                 ?->getExtras()
@@ -388,7 +360,7 @@ use Soneso\StellarSDK\Soroban\Responses\GetTransactionResponse;
  * @param string $txHash Hex-encoded transaction hash
  * @param int $timeoutSeconds Maximum wait time
  * @param int $intervalSeconds Polling interval
- * @return GetTransactionResponse Terminal response (SUCCESS or FAILED)
+ * @return GetTransactionResponse Response with status SUCCESS
  */
 function pollTransaction(
     SorobanServer $server,
@@ -431,7 +403,9 @@ function pollTransaction(
 use GuzzleHttp\Client;
 use Soneso\StellarSDK\StellarSDK;
 
+// setHttpClient() replaces the client that holds the Horizon URL, so set base_uri here
 $httpClient = new Client([
+    'base_uri' => 'https://horizon-testnet.stellar.org',
     'timeout' => 30,            // Total request timeout in seconds
     'connect_timeout' => 10,    // Connection timeout in seconds
 ]);
@@ -458,7 +432,7 @@ try {
 
     if ($previous instanceof ConnectException) {
         // DNS resolution failure, connection refused, or network timeout
-        // Safe to retry -- the transaction was never received by Horizon
+        // Safe to resubmit the same signed transaction -- it is applied at most once
     }
 
     if ($e->getStatusCode() === 429) {
@@ -537,15 +511,19 @@ $server->setLogger($yourPsr3Logger); // any PSR-3 LoggerInterface
 <?php declare(strict_types=1);
 
 use Soneso\StellarSDK\AbstractTransaction;
+use Soneso\StellarSDK\FeeBumpTransaction;
 
 // Get the base64 XDR envelope for external inspection
 $envelopeXdr = $transaction->toEnvelopeXdrBase64();
 
 // Decode and inspect a transaction from XDR string
 $decoded = AbstractTransaction::fromEnvelopeBase64XdrString($envelopeXdr);
-$operations = $decoded->getOperations();
 $fee = $decoded->getFee();
-$sourceAccount = $decoded->getSourceAccount();
+
+// A fee bump wraps the transaction that holds the operations and the source account
+$innerTx = $decoded instanceof FeeBumpTransaction ? $decoded->getInnerTx() : $decoded;
+$operations = $innerTx->getOperations();
+$sourceAccount = $innerTx->getSourceAccount();
 
 foreach ($operations as $index => $op) {
     $opClass = get_class($op);
@@ -579,7 +557,7 @@ try {
 
 **Wrong network passphrase:** Signing with `Network::testnet()` for a mainnet transaction produces invalid signatures. Always match the Network to your Horizon/RPC endpoint.
 
-**Stale sequence numbers:** Building multiple transactions for the same account without submitting them sequentially causes `tx_bad_seq`. Always reload the account or increment the sequence number between builds.
+**Stale sequence numbers:** Submitting transactions of the same account out of order causes `tx_bad_seq`. `build()` increments the sequence number of the `Account` object, so reuse that object for the next transaction or reload the account after the submission.
 
 **Insufficient fee for Soroban:** Soroban transactions require a resource fee from simulation on top of the base fee. Always call `simulateTransaction()` first and apply `minResourceFee` via `$transaction->addResourceFee()`.
 

@@ -231,15 +231,13 @@ $txBuilder = (new TransactionBuilder($senderAccount))->addOperation($paymentOp);
 
 // Attach memo if the federation response includes one
 if ($fedResponse->getMemo() !== null) {
-    $memoType = $fedResponse->getMemoType();
-    if ($memoType === 'text') {
-        $txBuilder->addMemo(Memo::text($fedResponse->getMemo()));
-    } elseif ($memoType === 'id') {
-        $txBuilder->addMemo(Memo::id((int)$fedResponse->getMemo()));
-    } elseif ($memoType === 'hash') {
+    $txBuilder->addMemo(match ($fedResponse->getMemoType()) {
+        'text' => Memo::text($fedResponse->getMemo()),
+        // No (int) cast: it changes ids above PHP_INT_MAX
+        'id' => Memo::id($fedResponse->getMemo()),
         // hash memo is base64-encoded in the federation response
-        $txBuilder->addMemo(Memo::hash(base64_decode($fedResponse->getMemo())));
-    }
+        'hash' => Memo::hash(base64_decode($fedResponse->getMemo(), true)),
+    });
 }
 
 $transaction = $txBuilder->build();
@@ -420,7 +418,7 @@ try {
 | Exception | When thrown |
 |-----------|-------------|
 | `InvalidArgumentException` | Address does not contain `*` |
-| `Exception` | Domain's `stellar.toml` has no `FEDERATION_SERVER` |
+| `Exception` | Domain's `stellar.toml` cannot be loaded or has no `FEDERATION_SERVER` |
 | `HorizonRequestException` | Federation server returns an HTTP error (404, 500, etc.) |
 
 ## Common Pitfalls
@@ -433,9 +431,14 @@ $tx = (new TransactionBuilder($account))
     ->addOperation($paymentOp)
     ->build();
 
-// CORRECT: always check for and attach the federation memo
+// CORRECT: always check for and attach the federation memo with its type
+$txBuilder = (new TransactionBuilder($account))->addOperation($paymentOp);
 if ($fedResponse->getMemo() !== null) {
-    $txBuilder->addMemo(Memo::text($fedResponse->getMemo())); // adjust type as needed
+    $txBuilder->addMemo(match ($fedResponse->getMemoType()) {
+        'text' => Memo::text($fedResponse->getMemo()),
+        'id'   => Memo::id($fedResponse->getMemo()),
+        'hash' => Memo::hash(base64_decode($fedResponse->getMemo(), true)),
+    });
 }
 ```
 
@@ -446,7 +449,7 @@ if ($fedResponse->getMemo() !== null) {
 $txBuilder->addMemo(Memo::hash($fedResponse->getMemo()));
 
 // CORRECT: decode first; federation servers base64-encode hash memo values
-$txBuilder->addMemo(Memo::hash(base64_decode($fedResponse->getMemo())));
+$txBuilder->addMemo(Memo::hash(base64_decode($fedResponse->getMemo(), true)));
 ```
 
 **Using `resolveStellarAddress` for reverse lookups:**

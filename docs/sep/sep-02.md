@@ -21,12 +21,12 @@ When you resolve a Stellar address like `bob*example.com`, this happens:
 1. **Parse the address** - Split on `*` to get username (`bob`) and domain (`example.com`)
 2. **Fetch stellar.toml** - Download `https://example.com/.well-known/stellar.toml`
 3. **Find federation server** - Extract the `FEDERATION_SERVER` URL from the TOML
-4. **Query federation server** - Make GET request: `FEDERATION_SERVER/federation?q=bob*example.com&type=name`
+4. **Query federation server** - Make GET request: `FEDERATION_SERVER?q=bob*example.com&type=name`
 5. **Get account details** - Server returns account ID and optional memo
 
 The SDK handles this entire flow automatically with `Federation::resolveStellarAddress()`.
 
-**Note:** Federation servers may rate-limit requests. If you're making many lookups, consider caching responses appropriately (but remember that some services use ephemeral account IDs, so cache duration should be short).
+**Note:** Federation servers may rate-limit requests.
 
 ## Quick example
 
@@ -182,15 +182,13 @@ $txBuilder->addOperation($paymentOp);
 
 // Include memo if federation response requires it
 if ($response->getMemo() !== null) {
-    $memoType = $response->getMemoType();
-    if ($memoType === 'text') {
-        $txBuilder->addMemo(Memo::text($response->getMemo()));
-    } elseif ($memoType === 'id') {
-        $txBuilder->addMemo(Memo::id((int)$response->getMemo()));
-    } elseif ($memoType === 'hash') {
+    $txBuilder->addMemo(match ($response->getMemoType()) {
+        'text' => Memo::text($response->getMemo()),
+        // No (int) cast: it changes ids above PHP_INT_MAX
+        'id' => Memo::id($response->getMemo()),
         // Hash memo values are base64-encoded in federation responses
-        $txBuilder->addMemo(Memo::hash(base64_decode($response->getMemo())));
-    }
+        'hash' => Memo::hash(base64_decode($response->getMemo(), true)),
+    });
 }
 
 $transaction = $txBuilder->build();
@@ -246,7 +244,7 @@ try {
 | Exception | When Thrown |
 |-----------|-------------|
 | `InvalidArgumentException` | Address doesn't contain `*` character |
-| `Exception` | Domain's stellar.toml doesn't have `FEDERATION_SERVER` |
+| `Exception` | Domain's stellar.toml cannot be loaded or doesn't have `FEDERATION_SERVER` |
 | `HorizonRequestException` | Federation server returns HTTP error (404, 500, etc.) |
 
 ## Custom HTTP client
@@ -313,7 +311,7 @@ $requestBuilder = (new FederationRequestBuilder($httpClient, $federationServer))
 
 // Inspect the URL before executing (useful for debugging)
 echo "Request URL: " . $requestBuilder->buildUrl() . PHP_EOL;
-// https://stellarid.io/federation?type=name&q=bob*soneso.com
+// https://stellarid.io/federation?type=name&q=bob%2Asoneso.com
 
 $response = $requestBuilder->execute();
 echo "Account: " . $response->getAccountId() . PHP_EOL;

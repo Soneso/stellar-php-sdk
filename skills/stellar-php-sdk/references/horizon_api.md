@@ -26,6 +26,7 @@ All query methods are accessed via the `StellarSDK` instance, which returns type
 ### Get Account Details
 
 ```php
+use Soneso\StellarSDK\Asset;
 use Soneso\StellarSDK\StellarSDK;
 
 $sdk = StellarSDK::getTestNetInstance();
@@ -39,7 +40,7 @@ foreach ($balances as $balance) {
     if ($balance->getAssetType() === Asset::TYPE_NATIVE) {
         echo 'XLM: ' . $balance->getBalance() . PHP_EOL;
     } else {
-        echo $balance->getAssetCode() . ' (' . $balance->getAssetIssuer() . '): ' . $balance->getBalance() . PHP_EOL;
+        echo ($balance->getAssetCode() ?? 'pool shares') . ' (' . ($balance->getAssetIssuer() ?? $balance->getLiquidityPoolId()) . '): ' . $balance->getBalance() . PHP_EOL;
     }
 }
 
@@ -89,19 +90,7 @@ $dataValue = $sdk->accounts()->accountData($accountId, 'config_key');
 
 Account-specific transactions, operations, payments, effects, offers, and trades are accessed through their respective request builders with `forAccount()`.
 
-**IMPORTANT:** `execute()` returns a Page Response object, NOT an array. Use the getter method to extract the iterable collection. The collection implements `IteratorIterator` (works with `foreach`) but does NOT implement PHP's `Countable` interface. **NEVER use PHP's `count()` function on these collections** -- it will throw a `TypeError`. Instead, use the collection's own `->count()` method:
-
-```php
-// WRONG — throws TypeError: count() expects Countable|array
-$total = count($page->getTransactions());
-
-// CORRECT — use the collection's count() method
-$total = $page->getTransactions()->count();
-// or convert to array first
-$total = count($page->getTransactions()->toArray());
-```
-
-This applies to ALL iterable response collections: `TransactionsResponse`, `OperationsResponse`, `OffersResponse`, `TradesResponse`, `EffectsResponse`, `LedgersResponse`, `ClaimableBalancesResponse`, and `AccountSignersResponse`.
+**IMPORTANT:** `execute()` returns a Page Response object, NOT an array. Use the getter method to extract the iterable collection.
 
 ```php
 // Account transactions — execute() returns TransactionsPageResponse
@@ -129,7 +118,7 @@ foreach ($opsPage->getOperations() as $op) {
     } elseif ($op instanceof CreateAccountOperationResponse) {
         echo '  Created: ' . $op->getAccount() . ' with ' . $op->getStartingBalance() . ' XLM' . PHP_EOL;
     } elseif ($op instanceof ChangeTrustOperationResponse) {
-        echo '  Trustline: ' . $op->getAssetCode() . ' issuer ' . $op->getAssetIssuer() . PHP_EOL;
+        echo '  Trustline: ' . ($op->getAssetCode() ?? 'pool shares') . ' issuer ' . ($op->getAssetIssuer() ?? 'none') . PHP_EOL;
     }
 }
 
@@ -407,7 +396,6 @@ $offPage = $sdk->offers()
 foreach ($offPage->getOffers() as $offer) {
     echo 'Offer ' . $offer->getOfferId() . ': ' . $offer->getAmount() . ' @ ' . $offer->getPrice() . PHP_EOL;
 }
-// Count: use ->count() method, NOT count()
 $numOffers = $offPage->getOffers()->count();
 
 // Offers by seller
@@ -493,7 +481,6 @@ foreach ($orderBook->getBids() as $bid) {
     echo 'Bid: ' . $bid->getAmount() . ' @ ' . $bid->getPrice() . PHP_EOL;
 }
 
-// Check if asks exist (use ->count() method, not count())
 $asksCount = $orderBook->getAsks()->count();
 echo 'Number of ask price levels: ' . $asksCount . PHP_EOL;
 ```
@@ -505,10 +492,12 @@ echo 'Number of ask price levels: ' . $asksCount . PHP_EOL;
 `execute()` returns `ClaimableBalancesPageResponse`. Use `getClaimableBalances()` to extract the iterable collection.
 
 ```php
+use Soneso\StellarSDK\Asset;
+
 // Single balance by ID
 $balance = $sdk->requestClaimableBalance($balanceId);
 echo 'Amount: ' . $balance->getAmount() . PHP_EOL;
-echo 'Asset: ' . $balance->getAsset() . PHP_EOL;
+echo 'Asset: ' . Asset::canonicalForm($balance->getAsset()) . PHP_EOL;
 echo 'Balance ID: ' . $balance->getBalanceId() . PHP_EOL;
 
 // By claimant — returns ClaimableBalancesPageResponse
@@ -519,7 +508,6 @@ foreach ($cbPage->getClaimableBalances() as $cb) {
     echo 'Balance ID: ' . $cb->getBalanceId() . PHP_EOL;
     echo 'Amount: ' . $cb->getAmount() . PHP_EOL;
 }
-// Count: use ->count() method, NOT count()
 $numBalances = $cbPage->getClaimableBalances()->count();
 
 // By sponsor
@@ -705,26 +693,20 @@ When receiving HTTP 429, use exponential backoff before retrying.
 ```php
 use Soneso\StellarSDK\StellarSDK;
 use Soneso\StellarSDK\Exceptions\HorizonRequestException;
+use Soneso\StellarSDK\Responses\Transaction\SubmitAsyncTransactionResponse;
 
 $sdk = StellarSDK::getTestNetInstance();
 
 try {
     // Synchronous submission (waits for ledger inclusion)
     $response = $sdk->submitTransaction($transaction);
-
-    if ($response->isSuccessful()) {
-        $hash = $response->getHash();
-        $ledger = $response->getLedger();
-    } else {
-        $extras = $response->getExtras();
-        if ($extras !== null) {
-            $resultCodes = $extras->getResultCodes();
-            $txCode = $resultCodes->getTransactionResultCode();
-            $opCodes = $resultCodes->getOperationsResultCodes();
-        }
-    }
+    $hash = $response->getHash();
+    $ledger = $response->getLedger();
 } catch (HorizonRequestException $e) {
-    // Network or server error during submission
+    // Failed transaction, or network or server error (no result codes)
+    $extras = $e->getHorizonErrorResponse()?->getExtras();
+    $txCode = $extras?->getResultCodesTransaction();
+    $opCodes = $extras?->getResultCodesOperation();
 }
 
 // Async submission (returns immediately, does not wait for ingestion)

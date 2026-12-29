@@ -309,20 +309,22 @@ $asset = Asset::createFromCanonicalForm(
 $payment = (new PaymentOperationBuilder($stellarAccount, $asset, "100"))
     ->build();
 
-// Create the correct memo type based on anchor's response
-$memoObj = match($memoType) {
-    'id' => Memo::id((int)$memo),
-    'text' => Memo::text($memo),
-    'hash' => Memo::hash($memo),
-    default => throw new Exception("Unknown memo type: $memoType")
-};
+$txBuilder = (new TransactionBuilder($account))->addOperation($payment);
+
+// The memo is optional; if the anchor sent one, attach it with its type
+if ($memo !== null) {
+    $txBuilder->addMemo(match($memoType) {
+        // No (int) cast: it changes ids above PHP_INT_MAX
+        'id' => Memo::id($memo),
+        'text' => Memo::text($memo),
+        // Hash memos arrive base64-encoded
+        'hash' => Memo::hash(base64_decode($memo, true)),
+        default => throw new Exception("Unknown memo type: $memoType")
+    });
+}
 
 // Build and sign the transaction
-$transaction = (new TransactionBuilder($account))
-    ->addOperation($payment)
-    ->addMemo($memoObj)
-    ->build();
-
+$transaction = $txBuilder->build();
 $transaction->sign($senderKeyPair, Network::testnet());
 $submitResponse = $sdk->submitTransaction($transaction);
 
@@ -420,6 +422,7 @@ $getRequest = new GetCustomerInfoRequest();
 $getRequest->jwt = $jwtToken;
 $getRequest->id = $receiverId;
 $getRequest->transactionId = $transactionId; // Link to the transaction
+$getRequest->type = "sep31-receiver"; // Required with transactionId
 
 $customerInfo = $kycService->getCustomerInfo($getRequest);
 
@@ -432,6 +435,7 @@ if ($customerInfo->getStatus() === "NEEDS_INFO") {
     $updateRequest->jwt = $jwtToken;
     $updateRequest->id = $receiverId;
     $updateRequest->transactionId = $transactionId;
+    $updateRequest->type = "sep31-receiver";
     
     // Add the missing/corrected fields
     $updateRequest->customFields = [
@@ -473,6 +477,8 @@ When you receive callback POSTs, verify the signature. The anchor signs callback
 ```php
 <?php
 
+use Soneso\StellarSDK\Crypto\KeyPair;
+
 // In your callback endpoint handler:
 // The signature is in the 'Signature' or 'X-Stellar-Signature' header
 // Format: t=<timestamp>, s=<base64_signature>
@@ -490,13 +496,16 @@ if (time() - (int)$timestamp > 120) {
     exit('Request too old');
 }
 
-// The signed payload is: timestamp + "." + your_hostname + "." + request_body
+// The signed payload is: timestamp + "." + host of your callback URL + "." + request_body
 $body = file_get_contents('php://input');
-$payload = $timestamp . "." . $_SERVER['HTTP_HOST'] . "." . $body;
+$payload = $timestamp . ".myanchor.com." . $body;
 
 // Verify signature using anchor's SIGNING_KEY from their stellar.toml
-// Use Soneso\StellarSDK\Crypto\KeyPair::verifySignature() or sodium_crypto_sign_verify_detached()
-// Get the SIGNING_KEY from the anchor's stellar.toml file
+$signingKey = "GABC...";
+if (!KeyPair::fromAccountId($signingKey)->verifySignature($signature, $payload)) {
+    http_response_code(400);
+    exit("Invalid signature");
+}
 
 http_response_code(204); // Success - no content
 ```
@@ -603,9 +612,9 @@ $response = $service->postTransactions($request, $jwtToken);
 
 ## Funding Methods
 
-Some anchors support different payment rails (like SWIFT, SEPA, ACH) for delivering funds:
+Some anchors support different payment rails (like SWIFT, SEPA, ACH) for delivering funds.
 
-> **Note:** While the SDK fully supports specifying `fundingMethod` when creating transactions, the `funding_methods` array from the `/info` response is not currently exposed by the SDK. You'll need to consult the anchor's documentation or API directly to discover available funding methods.
+The asset in the `/info` response lists them in `$info->receiveAssets['USDC']->fundingMethods`, which is `null` when the anchor names none.
 
 ```php
 <?php

@@ -550,9 +550,42 @@ $tx->signAuthEntries(signerKeyPair: $bob);
 $response = $tx->signAndSend();
 ```
 
-A contract sender (C...) is authorized by the contract's own `__check_auth`. `sign()` does not block on its unsigned entry, and `signAuthEntries()` signs for accounts only. When the contract expects a signature value, complete its entry before `signAndSend()`. The entries are in `$tx->tx->getOperations()[0]->getAuth()`, and the contract's entry is the one whose `$entry->credentials->getAddressCredentials()` holds the contract's address. Simulation leaves the entry's signature expiration ledger at 0. Set `signatureExpirationLedger` on those credentials before you compute the signature payload, the SHA-256 hash of `$entry->buildPreimage(Network::testnet())->encode()`, because the preimage includes the expiration ledger. Obtain the value the wallet's `__check_auth` verifies for that payload, in the form the wallet contract defines, and write it to the credentials' `signature`. Then attach the completed entries with `$tx->tx->setSorobanAuth($entries)`.
+When the sender is a smart wallet (a contract account, `C...`), the wallet's contract checks the signature. Name the wallet and the key pair of its signer:
 
-The first simulation runs in recording mode and does not run `__check_auth`, so its resources and fee leave out the wallet's check and the ledger entries it reads. After attaching the completed entries, re-simulate in enforcing mode: pass `new SimulateTransactionRequest(transaction: $tx->tx, authMode: 'enforce')` to `SorobanServer::simulateTransaction()` and check that the response carries no `error` and no `resultError`. Apply its transaction data with `$tx->tx->setSorobanTransactionData($response->getTransactionData())` and replace the total fee with `$tx->tx->setFee($tx->options->methodOptions->fee + $response->getMinResourceFee())`; the signed authorization entries stay attached. Then sign and submit with `$tx->signAndSend()`. [Protocol 27 Credentials (CAP-71)](#protocol-27-credentials-cap-71) describes the enforcing re-simulation.
+```php
+$amount = SACClient::toBaseUnits('10.5');
+$tx = $sac->transfer(Address::fromContractId($walletId), $recipient, $amount);
+$tx->signAuthEntriesFor($walletId, $signerKeyPair);
+$response = $tx->signAndSend();
+```
+
+If the wallet needs several signatures, call `signAuthEntriesFor()` once for each key pair. `signAndSend()` simulates the call again before it sends it, because the first simulation does not run the wallet's signature check. If you use `sign()` and `send()` instead of `signAndSend()`, call `simulate()` after `signAuthEntriesFor()`.
+
+A key pair signs in the form that Stellar accounts use, a list of public keys with their signatures. If the wallet's contract checks another form, pass a callback that returns the signature in that form. The source code or the documentation of the wallet's contract shows it.
+
+The signature can also arrive in a later request, for example from a passkey in the browser. In the first request, the callback only hands out the hash to sign. Send the hash to the signer and store the unsigned authorization entry:
+
+```php
+$validUntilLedger = $server->getLatestLedger()->getSequence() + 720; // about one hour; after that, start again with a new hash
+$tx = $sac->transfer(Address::fromContractId($walletId), $recipient, $amount);
+$tx->signAuthEntriesFor($walletId, function (string $payload) use (&$hash): XdrSCVal {
+    $hash = $payload; // 32 bytes, the challenge for the browser
+    return XdrSCVal::forVoid(); // no signature yet
+}, $validUntilLedger);
+$entry = $tx->tx->getOperations()[0]->getAuth()[0]->toBase64Xdr(); // store it with $validUntilLedger and the transfer's arguments
+```
+
+The second request builds the same transfer again, takes over the stored entry, and adds the signature:
+
+```php
+$tx = $sac->transfer(Address::fromContractId($walletId), $recipient, $amount);
+$tx->tx->setSorobanAuth([SorobanAuthorizationEntry::fromBase64Xdr($entry)]);
+// $walletSignature: an XdrSCVal in the form that the wallet's contract checks
+$tx->signAuthEntriesFor($walletId, fn (): XdrSCVal => $walletSignature, $validUntilLedger);
+$response = $tx->signAndSend();
+```
+
+Use the same entry, `$validUntilLedger`, and transfer arguments in both requests. Otherwise the hash is another one, and the wallet refuses the signature.
 
 An issued asset's SAC is deployed once per network before its first use; see [Deploy Stellar Asset Contract (SAC)](#deploy-stellar-asset-contract-sac). The native asset's SAC exists on every network.
 
@@ -666,7 +699,7 @@ $futureContractId = Address::deriveContractId($deployer, $salt, Network::testnet
 
 ## AssembledTransaction
 
-Fine-grained control over the transaction lifecycle. Use `buildInvokeMethodTx()` instead of `invokeMethod()` when you need to inspect simulation results, add memos, or handle multi-signature workflows.
+Fine-grained control over the transaction lifecycle. Use `buildInvokeMethodTx()` instead of `invokeMethod()` when you need to inspect simulation results, change the transaction before its simulation, or handle multi-signature workflows.
 
 ### Building Without Submitting
 
@@ -676,6 +709,7 @@ Build a transaction to inspect it before submission.
 <?php
 use Soneso\StellarSDK\Crypto\KeyPair;
 use Soneso\StellarSDK\Network;
+use Soneso\StellarSDK\Soroban\Address;
 use Soneso\StellarSDK\Soroban\Contract\ClientOptions;
 use Soneso\StellarSDK\Soroban\Contract\SorobanClient;
 use Soneso\StellarSDK\Xdr\XdrSCVal;
@@ -688,7 +722,11 @@ $client = SorobanClient::forClientOptions(new ClientOptions(
 ));
 
 // Build without submitting
-$tx = $client->buildInvokeMethodTx('transfer', [XdrSCVal::forSymbol('test')]);
+$tx = $client->buildInvokeMethodTx('transfer', [
+    Address::fromAccountId('GAS352EOY437UJGADYGB4BQDMQ6YYMPP6C4XUZA2H5CDDRUSGYIKEQOJ')->toXdrSCVal(), // from
+    Address::fromAccountId('GB342ZKLPOH2VP2N5IUFKJ7E7LBGH5AY2FAI2I7MFPEAGFZCDVPFIHXC')->toXdrSCVal(), // to
+    XdrSCVal::forI128BigInt(1000)
+]);
 ```
 
 ### Accessing Simulation Results
@@ -721,12 +759,12 @@ if ($tx->isReadCall()) {
 
 ### Modifying Before Submission
 
-Skip automatic simulation to modify the transaction (e.g., add memo) before simulating.
+Skip automatic simulation to modify the transaction before simulating, for example to set a fixed time window.
 
 ```php
 <?php
-use Soneso\StellarSDK\Memo;
 use Soneso\StellarSDK\Soroban\Contract\MethodOptions;
+use Soneso\StellarSDK\TimeBounds;
 
 // Build without auto-simulation
 $tx = $client->buildInvokeMethodTx(
@@ -736,7 +774,7 @@ $tx = $client->buildInvokeMethodTx(
 );
 
 // Modify the raw transaction
-$tx->raw->addMemo(Memo::text('My memo'));
+$tx->raw->setTimeBounds(new TimeBounds($opensAt, $closesAt)); // two DateTime objects
 
 // Now simulate and submit
 $tx->simulate();
@@ -773,8 +811,12 @@ $client = SorobanClient::forClientOptions(new ClientOptions(
 $tx = $client->buildInvokeMethodTx('swap', [
     Address::fromAccountId($alice->getAccountId())->toXdrSCVal(),
     Address::fromAccountId($bob->getAccountId())->toXdrSCVal(),
-    XdrSCVal::forI128BigInt(1000),
-    XdrSCVal::forI128BigInt(500)
+    Address::fromContractId('CTOKEN1...')->toXdrSCVal(),
+    Address::fromContractId('CTOKEN2...')->toXdrSCVal(),
+    XdrSCVal::forI128BigInt(1000), // amount_a
+    XdrSCVal::forI128BigInt(450),  // min_b_for_a
+    XdrSCVal::forI128BigInt(500),  // amount_b
+    XdrSCVal::forI128BigInt(950)   // min_a_for_b
 ]);
 
 // Check who needs to sign (returns array of account IDs)
@@ -924,7 +966,7 @@ Rules enforced by the host and handled by the SDK builder:
 
 - Every delegate array must be sorted ascending by the XDR-encoded bytes of the delegate address, with no duplicates within one array. The builder sorts automatically and throws on duplicates — always construct trees through `withDelegates` rather than assembling the XDR by hand.
 - Every signer in the tree — top-level and delegates at any depth — signs the same payload, which is bound to the top-level credential address. Delegates carry no nonce and no expiration; only the top-level credentials do.
-- An account (`G...`) at the top level authenticates with the signatures of its own node, whatever the delegates carry. `AssembledTransaction::sign()` throws while that node is unsigned. A custom account contract (`C...`) may leave its top-level signature void when its `__check_auth` accepts the delegate signatures alone. Contract addresses never make `sign()` throw.
+- An account (`G...`) at the top level authenticates with the signatures of its own node, whatever the delegates carry. `AssembledTransaction::sign()` throws while that node is unsigned. A custom account contract (`C...`) may leave its top-level signature void when its `__check_auth` accepts the delegate signatures alone. A contract address without a signature never makes `sign()` throw.
 
 ```php
 <?php
@@ -996,7 +1038,7 @@ $delegated->sign(
 
 `WITH_DELEGATES` entries are never returned by simulation, so the delegated arm is always assembled client-side and submitted at the `SorobanServer` level. `ADDRESS_V2` entries come from a supporting RPC by default (`useUpgradedAuth`), or client-side from `SorobanCredentials::forAddressCredentialsV2` when converting an entry in place.
 
-After attaching the signed entries with `$transaction->setSorobanAuth(...)`, re-simulate in enforcing mode before submitting. The first (recording) simulation does not run the authorizing account's `__check_auth`, so it understates the resource fee and — for a custom (contract) account whose `__check_auth` reads storage or calls into delegates — omits the footprint entries that authorization touches. Re-simulate with the signed entry attached and `authMode` set to `enforce` (`new SimulateTransactionRequest(transaction: $transaction, authMode: 'enforce')`), then apply the returned data before signing: `$transaction->setSorobanTransactionData($response->getTransactionData())` and `$transaction->addResourceFee($response->getMinResourceFee())`. The already-signed auth is preserved.
+After attaching the signed entries with `$transaction->setSorobanAuth(...)`, re-simulate in enforcing mode before submitting. The first (recording) simulation does not run the authorizing account's `__check_auth`, so it plans too few resources. For a custom (contract) account whose `__check_auth` reads storage or calls into delegates, it also omits the footprint entries that authorization touches. Re-simulate with the signed entry attached and `authMode` set to `enforce` (`new SimulateTransactionRequest(transaction: $transaction, authMode: 'enforce')`), then apply the returned data before signing: `$transaction->setSorobanTransactionData($response->getTransactionData())` and `$transaction->addResourceFee($response->getMinResourceFee())`. The already-signed auth is preserved.
 
 When converting a simulated `ADDRESS` entry to `ADDRESS_V2` in place, reuse its nonce — `SorobanCredentials::forAddressCredentialsV2($credentials->getAddressCredentials())` carries the nonce over; a fresh nonce will not match the recorded footprint and then relies on the enforcing re-simulation above.
 
@@ -1073,8 +1115,8 @@ use Soneso\StellarSDK\MuxedContract;
 // Account address (G...)
 $account = Address::fromAccountId('GB3ARMCOZUG5BFMVS7WWR5AAV42FVQDLRCUOJRN5MDGSXMKUTSFF3VMX')->toXdrSCVal();
 
-// Contract address (C...) - use fromAnyId for strkey format
-$contract = Address::fromAnyId('CA3D5KRYM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY6YQGAXE')->toXdrSCVal();
+// Contract address (C...)
+$contract = Address::fromContractId('CA3D5KRYM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY6YQGAXE')->toXdrSCVal();
 
 // Stellar Asset Contract transfer recipient (MuxedAddress)
 $to = (new MuxedContract('CA3D5KRYM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY6YQGAXE', 123456))->toAddress()->toXdrSCVal();
@@ -1122,9 +1164,9 @@ $args = $spec->funcArgsToXdrSCValues('swap', [
     'token_a' => 'CTOKEN1...',
     'token_b' => 'CTOKEN2...',
     'amount_a' => 1000,       // Auto-converts to i128
-    'min_b_for_a' => 950,
+    'min_b_for_a' => 450,
     'amount_b' => 500,
-    'min_a_for_b' => 450
+    'min_a_for_b' => 950
 ]);
 
 // Explore contract functions
@@ -1291,25 +1333,39 @@ Access return values by their XDR type.
 
 ```php
 <?php
+use Soneso\StellarSDK\Xdr\XdrSCValType;
+
 $result = $client->invokeMethod('get_data', []);
 
-// Access by type property
-$count = $result->u32;
-$name = $result->str;
-$flag = $result->b;
-
-// BigInt conversion
-$bigValue = $result->toBigInt();
-echo gmp_strval($bigValue);
-
-// Iterate vector elements
-foreach ($result->vec as $item) {
-    echo $item->sym . "\n";
-}
-
-// Access map entries
-foreach ($result->map as $entry) {
-    echo $entry->key->sym . ": " . $entry->val->str . "\n";
+// Only the property of the value's own type is set, all others are null
+switch ($result->type->value) {
+    case XdrSCValType::SCV_U32:
+        $count = $result->u32;
+        break;
+    case XdrSCValType::SCV_STRING:
+        $name = $result->str;
+        break;
+    case XdrSCValType::SCV_BOOL:
+        $flag = $result->b;
+        break;
+    case XdrSCValType::SCV_U128:
+    case XdrSCValType::SCV_I128:
+    case XdrSCValType::SCV_U256:
+    case XdrSCValType::SCV_I256:
+        echo gmp_strval($result->toBigInt()) . "\n";
+        break;
+    case XdrSCValType::SCV_VEC:
+        // Elements are XdrSCVal too, here symbols
+        foreach ($result->vec ?? [] as $item) {
+            echo $item->sym . "\n";
+        }
+        break;
+    case XdrSCValType::SCV_MAP:
+        // Here with symbol keys and string values
+        foreach ($result->map ?? [] as $entry) {
+            echo $entry->key->sym . ": " . $entry->val->str . "\n";
+        }
+        break;
 }
 ```
 
@@ -1403,8 +1459,9 @@ use Soneso\StellarSDK\Soroban\SorobanServer;
 
 $server = new SorobanServer('https://soroban-testnet.stellar.org');
 
-// Get events starting from ledger 12345
-$response = $server->getEvents(new GetEventsRequest(startLedger: 12345));
+// Get events starting 1000 ledgers back
+$startLedger = $server->getLatestLedger()->sequence - 1000;
+$response = $server->getEvents(new GetEventsRequest(startLedger: $startLedger));
 
 foreach ($response->events as $event) {
     echo "Ledger: {$event->ledger}\n";
@@ -1433,10 +1490,10 @@ $server = new SorobanServer('https://soroban-testnet.stellar.org');
 // Contract ID must be C-prefixed strkey
 $contractId = 'CA3D5KRYM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY6YQGAXE';
 
-// Filter: any first topic, "transfer" as second topic
+// Filter: "transfer" as first topic, any further topics
 $topicFilter = new TopicFilter([
-    '*',  // Wildcard for first topic
-    XdrSCVal::forSymbol('transfer')->toBase64Xdr()
+    XdrSCVal::forSymbol('transfer')->toBase64Xdr(),
+    '**'  // Wildcard for all further topics
 ]);
 
 $eventFilter = new EventFilter(
@@ -1449,7 +1506,7 @@ $filters = new EventFilters();
 $filters->add($eventFilter);
 
 $response = $server->getEvents(new GetEventsRequest(
-    startLedger: 12345,
+    startLedger: $server->getLatestLedger()->sequence - 1000,
     filters: $filters
 ));
 
@@ -1521,16 +1578,16 @@ Handle failures after submission.
 
 ```php
 <?php
+use Soneso\StellarSDK\Soroban\Exceptions\SorobanTransactionPendingException;
 use Soneso\StellarSDK\Soroban\Responses\GetTransactionResponse;
 
 try {
     $response = $tx->signAndSend();
-    
-    if ($response->status === GetTransactionResponse::STATUS_FAILED) {
-        echo "Transaction failed: {$response->resultXdr}\n";
-    } elseif ($response->status === GetTransactionResponse::STATUS_SUCCESS) {
-        echo "Success!\n";
-    }
+    echo $response->status === GetTransactionResponse::STATUS_SUCCESS
+        ? "Success!\n" : "Transaction failed: {$response->resultXdr}\n";
+} catch (SorobanTransactionPendingException $e) {
+    // It can still succeed: don't send again, ask SorobanServer::getTransaction($hash) later
+    $hash = $e->getTransactionHash();
 } catch (\Exception $e) {
     echo "Submission error: {$e->getMessage()}\n";
 }
@@ -1554,7 +1611,7 @@ $result = $client->invokeMethod(
 
 ## Contract Bindings
 
-Generate type-safe PHP classes from contract specifications. This provides IDE autocompletion and compile-time type checking.
+Generate type-safe PHP classes from contract specifications. This provides IDE autocompletion and type checking.
 
 ### Generate Bindings
 
@@ -1642,7 +1699,7 @@ $tx->sign($keyPair, Network::testnet());
 // Submit
 $sendResponse = $server->sendTransaction($tx);
 
-// Poll for result
+// Get the result; repeat while the status is NOT_FOUND
 $txResponse = $server->getTransaction($sendResponse->hash);
 if ($txResponse->status === GetTransactionResponse::STATUS_SUCCESS) {
     $wasmHash = $txResponse->getWasmId();
@@ -1834,8 +1891,9 @@ use Soneso\StellarSDK\Soroban\SorobanContractParser;
 $bytecode = file_get_contents('contract.wasm');
 $contractInfo = SorobanContractParser::parseContractByteCode($bytecode);
 
-// Environment metadata (interface version)
-$envVersion = $contractInfo->envInterfaceVersion;
+// Environment metadata (protocol and pre-release version)
+$envProtocol = $contractInfo->envMetaProtocol;
+$envPreRelease = $contractInfo->envMetaPreRelease;
 
 // Contract spec (functions, structs, unions)
 foreach ($contractInfo->specEntries as $entry) {
@@ -1883,7 +1941,6 @@ if ($contractInfo !== null) {
 
 - [SorobanClientTest.php](https://github.com/Soneso/stellar-php-sdk/blob/main/Soneso/StellarSDKTests/Integration/SorobanClientTest.php) — High-level API tests
 - [SorobanAuthTest.php](https://github.com/Soneso/stellar-php-sdk/blob/main/Soneso/StellarSDKTests/Integration/SorobanAuthTest.php) — Authorization tests
-- [SorobanAtomicSwapTest.php](https://github.com/Soneso/stellar-php-sdk/blob/main/Soneso/StellarSDKTests/Integration/SorobanAtomicSwapTest.php) — Multi-party signing
 - [SorobanParserTest.php](https://github.com/Soneso/stellar-php-sdk/blob/main/Soneso/StellarSDKTests/Unit/Soroban/SorobanParserTest.php) — Contract parsing
 - [Soroban Docs](https://developers.stellar.org/docs/smart-contracts) — Protocol details
 - [Soroban Examples](https://github.com/stellar/soroban-examples) — Official example contracts

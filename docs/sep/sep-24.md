@@ -420,7 +420,7 @@ $url = $response->url;
 $transactionId = $response->id;
 
 // After completing the form, poll for status to get withdrawal instructions
-// When status is "pending_user_transfer_start", send the Stellar payment
+// When status is "pending_user_transfer_start" and withdrawMemo is set, send the Stellar payment
 ```
 
 ### Withdrawal with options
@@ -537,7 +537,7 @@ $response = $service->withdraw($request);
 
 ### Completing a withdrawal payment
 
-After the user completes the interactive flow, poll the transaction endpoint to get payment instructions. When the status is `pending_user_transfer_start`, send the Stellar payment:
+After the user completes the interactive flow, poll the transaction endpoint to get payment instructions. When the status is `pending_user_transfer_start` and `withdrawMemo` is set, send the Stellar payment:
 
 ```php
 <?php
@@ -562,7 +562,8 @@ $txRequest->id = $transactionId;
 $txResponse = $service->transaction($txRequest);
 $tx = $txResponse->transaction;
 
-if ($tx->status === "pending_user_transfer_start") {
+// withdrawMemo is null while the anchor is not ready for the payment, for example before KYC is complete
+if ($tx->status === "pending_user_transfer_start" && $tx->withdrawMemo !== null) {
     // User needs to send the Stellar payment
     $withdrawAccount = $tx->withdrawAnchorAccount;
     $withdrawMemo = $tx->withdrawMemo;
@@ -583,13 +584,18 @@ if ($tx->status === "pending_user_transfer_start") {
         $amount
     ))->build();
     
-    $memo = Memo::text($withdrawMemo); // Adjust based on withdrawMemoType
+    $txBuilder = (new TransactionBuilder($sourceAccount))->addOperation($paymentOp);
     
-    $transaction = (new TransactionBuilder($sourceAccount))
-        ->addOperation($paymentOp)
-        ->addMemo($memo)
-        ->build();
+    // Attach the memo with its type
+    $txBuilder->addMemo(match ($withdrawMemoType) {
+        "text" => Memo::text($withdrawMemo),
+        // No (int) cast: it changes ids above PHP_INT_MAX
+        "id" => Memo::id($withdrawMemo),
+        // Hash memos arrive base64-encoded
+        "hash" => Memo::hash(base64_decode($withdrawMemo, true)),
+    });
     
+    $transaction = $txBuilder->build();
     $transaction->sign($sourceKeyPair, Network::testnet());
     $sdk->submitTransaction($transaction);
 }
@@ -629,8 +635,9 @@ if ($tx->amountIn !== null) {
 if ($tx->amountOut !== null) {
     echo "Amount out: " . $tx->amountOut . "\n";
 }
-if ($tx->amountFee !== null) {
-    echo "Fee: " . $tx->amountFee . "\n";
+$fee = $tx->feeDetails->total ?? $tx->amountFee;
+if ($fee !== null) {
+    echo "Fee: " . $fee . "\n";
 }
 if ($tx->message !== null) {
     echo "Message: " . $tx->message . "\n";
@@ -761,6 +768,7 @@ The `SEP24Transaction` object contains detailed information about a transaction.
 | `amountInAsset` | string | Asset received (SEP-38 format) |
 | `amountOut` | string | Amount sent to user |
 | `amountOutAsset` | string | Asset sent (SEP-38 format) |
+| `feeDetails` | SEP24FeeDetails | Fee charged by anchor: `total`, `asset` (SEP-38 format) and optional `breakdown`. Replaces the deprecated `amountFee` and `amountFeeAsset` |
 | `amountFee` | string | Fee charged by anchor |
 | `amountFeeAsset` | string | Asset for fee calculation |
 | `quoteId` | string | SEP-38 quote ID if used |
@@ -822,8 +830,8 @@ if ($tx->kind === "deposit" && $tx->claimableBalanceId !== null) {
     echo "Claim balance: " . $tx->claimableBalanceId . "\n";
 }
 
-// For withdrawals in pending_user_transfer_start status
-if ($tx->kind === "withdrawal" && $tx->status === "pending_user_transfer_start") {
+// For withdrawals in pending_user_transfer_start status, once the anchor has set the memo
+if ($tx->kind === "withdrawal" && $tx->status === "pending_user_transfer_start" && $tx->withdrawMemo !== null) {
     echo "Send " . $tx->amountIn . " to " . $tx->withdrawAnchorAccount . "\n";
     echo "With memo: " . $tx->withdrawMemo . " (" . $tx->withdrawMemoType . ")\n";
 }
@@ -847,7 +855,7 @@ The `status` field indicates the current state of the transaction:
 | `completed` | Transaction finished successfully |
 | `refunded` | Transaction was refunded (see refunds object) |
 | `expired` | Transaction expired before completion |
-| `no_market` | No market available for the asset exchange |
+| `no_market` | No satisfactory asset/XLM market was available to create the account (deposits only) |
 | `too_small` | Amount below minimum threshold |
 | `too_large` | Amount above maximum threshold |
 | `error` | Transaction failed due to an error |
@@ -922,14 +930,14 @@ try {
     echo "Authentication required: " . $e->getMessage() . "\n";
     
 } catch (RequestErrorException $e) {
-    // HTTP 400 or other error: Invalid parameters, unsupported asset, etc.
+    // HTTP 400 or other error: Invalid parameters, unsupported asset, etc.; code 0: no connection
     // Check the error message for details from the anchor
     echo "Request error: " . $e->getMessage() . "\n";
     echo "HTTP code: " . $e->getCode() . "\n";
     
 } catch (GuzzleException $e) {
-    // Network or HTTP connection error
-    echo "Network error: " . $e->getMessage() . "\n";
+    // HTTP error without an error text from the anchor
+    echo "HTTP error: " . $e->getMessage() . "\n";
     
 } catch (\Exception $e) {
     // Other unexpected errors
@@ -1005,7 +1013,7 @@ function pollTransaction(
     InteractiveService $service,
     string $jwt,
     string $transactionId,
-    array $terminalStatuses = ['completed', 'refunded', 'expired', 'error']
+    array $terminalStatuses = ['completed', 'refunded', 'expired', 'no_market', 'too_small', 'too_large', 'error']
 ): ?object {
     $request = new SEP24TransactionRequest();
     $request->jwt = $jwt;

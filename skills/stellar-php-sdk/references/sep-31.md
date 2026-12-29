@@ -437,6 +437,8 @@ putTransactionCallback(string $id, string $callbackUrl, string $jwt): void
 The Receiving Anchor signs each callback POST with their `SIGNING_KEY`. Verify it:
 
 ```php
+use Soneso\StellarSDK\Crypto\KeyPair;
+
 // In your callback endpoint handler:
 $signatureHeader = $_SERVER['HTTP_SIGNATURE'] ?? $_SERVER['HTTP_X_STELLAR_SIGNATURE'] ?? '';
 
@@ -445,18 +447,22 @@ preg_match('/t=(\d+),\s*s=(.+)/', $signatureHeader, $matches);
 $timestamp = $matches[1] ?? null;
 $signature  = base64_decode($matches[2] ?? '');
 
-// Reject stale requests (older than 5 minutes)
-if ($timestamp === null || (time() - (int)$timestamp) > 300) {
+// Reject stale requests (older than 2 minutes)
+if ($timestamp === null || (time() - (int)$timestamp) > 120) {
     http_response_code(400);
     exit('Request too old or missing timestamp');
 }
 
-// Signed payload: timestamp + "." + request_hostname + "." + raw_request_body
+// Signed payload: timestamp + "." + host of your callback URL + "." + raw_request_body
 $body    = file_get_contents('php://input');
-$payload = $timestamp . '.' . $_SERVER['HTTP_HOST'] . '.' . $body;
+$payload = $timestamp . '.myanchor.com.' . $body;
 
 // Verify using the anchor's SIGNING_KEY from their stellar.toml
-// Use sodium_crypto_sign_verify_detached() or Soneso\StellarSDK\Crypto\KeyPair::verifySignature()
+$signingKey = 'GABC...';
+if (!KeyPair::fromAccountId($signingKey)->verifySignature($signature, $payload)) {
+    http_response_code(400);
+    exit('Invalid signature');
+}
 
 http_response_code(204); // Acknowledge receipt — no content
 ```
@@ -622,28 +628,22 @@ $asset = Asset::createNonNativeAsset(
 
 $paymentOp = (new PaymentOperationBuilder($stellarAccount, $asset, '100'))->build();
 
-// IMPORTANT: memo type from anchor determines which Memo factory to use
-$memoObj = match ($memoType) {
-    'id'   => Memo::id((int) $memo),
-    'text' => Memo::text($memo),
-    'hash' => Memo::hash($memo),
-    default => throw new Exception("Unknown memo type: $memoType"),
-};
+$txBuilder = (new TransactionBuilder($senderAccount))->addOperation($paymentOp);
 
-$transaction = (new TransactionBuilder($senderAccount))
-    ->addOperation($paymentOp)
-    ->addMemo($memoObj)
-    ->build();
-
-$transaction->sign($senderKeyPair, Network::testnet());
-$submitResponse = $sdk->submitTransaction($transaction);
-
-if ($submitResponse->isSuccessful()) {
-    echo 'Payment submitted: ' . $submitResponse->getHash() . PHP_EOL;
-} else {
-    $codes = $submitResponse->getExtras()->getResultCodes();
-    throw new Exception('Payment failed: ' . $codes->getTransactionResultCode());
+// The memo is optional; if the anchor sent one, its type determines the Memo factory
+if ($memo !== null) {
+    $txBuilder->addMemo(match ($memoType) {
+        'id'   => Memo::id($memo), // no (int) cast: it changes ids above PHP_INT_MAX
+        'text' => Memo::text($memo),
+        'hash' => Memo::hash(base64_decode($memo, true)), // hash memos arrive base64-encoded
+        default => throw new Exception("Unknown memo type: $memoType"),
+    });
 }
+
+$transaction = $txBuilder->build();
+$transaction->sign($senderKeyPair, Network::testnet());
+$submitResponse = $sdk->submitTransaction($transaction); // throws HorizonRequestException if the payment fails
+echo 'Payment submitted: ' . $submitResponse->getHash() . PHP_EOL;
 
 // Step 8: Track until completed
 do {
@@ -830,15 +830,15 @@ $tx->sign($senderKeyPair, Network::testnet());
 // No memo set — anchor cannot match the payment to your transaction
 
 // CORRECT: use stellarMemo + stellarMemoType exactly as provided
-$memoObj = match ($memoType) {
-    'id'   => Memo::id((int) $memo),
-    'text' => Memo::text($memo),
-    'hash' => Memo::hash($memo),
-};
-$transaction = (new TransactionBuilder($account))
-    ->addOperation($paymentOp)
-    ->addMemo($memoObj)  // required — do not omit
-    ->build();
+$txBuilder = (new TransactionBuilder($account))->addOperation($paymentOp);
+if ($memo !== null) { // null only when the anchor sent no memo
+    $txBuilder->addMemo(match ($memoType) {
+        'id'   => Memo::id($memo),
+        'text' => Memo::text($memo),
+        'hash' => Memo::hash(base64_decode($memo, true)),
+    });
+}
+$transaction = $txBuilder->build();
 ```
 
 **`stellarAccountId` may be null after POST — always check before sending payment:**
@@ -912,48 +912,3 @@ $service->patchTransaction($id, ['transaction' => ['key' => 'value']], $jwt);
 - [SEP-10](sep-10.md) — Web Authentication (provides the JWT required for all SEP-31 requests)
 - [SEP-12](sep-12.md) — KYC API (register sender and receiver before initiating transactions)
 - [SEP-38](sep-38.md) — Anchor RFQ API (get firm exchange rate quotes for `quote_id`)
-
-<!-- DISCREPANCIES FOUND:
-
-1. docs/sep/sep-31.md "Funding Methods" section states: "the funding_methods array from the
-   /info response is not currently exposed by the SDK." This is WRONG. The source file
-   SEP31ReceiveAssetInfo.php has a public $fundingMethods property (array<string>|null) and
-   fromJson() maps it from $json['funding_methods']. The field is fully exposed. The test
-   CrossBorderPaymentsTest::testGetInfo() verifies $usdc->fundingMethods correctly.
-
-2. docs/sep/sep-31.md "Deprecated: Updating Transaction Info" shows patchTransaction called with
-   a nested array ['transaction' => [...fields...]] passed directly as the $fields argument.
-   The source CrossBorderPaymentsService::patchTransaction() sends ['fields' => $fields] in the
-   request body. So the caller's $fields array is wrapped under the "fields" key. The test
-   verifies this: $jsonData['fields'] equals the exact $fields array passed in. This means the
-   docs example — passing ['transaction' => [...]] as $fields — produces the correct JSON
-   {"fields": {"transaction": {...}}}. The docs example IS correct, but the note says
-   "patchTransaction($id, ['transaction' => [...]], $jwt)" which produces the right output.
-   No real discrepancy here, but the wrapping behavior is subtle and worth documenting.
-
-3. docs/sep/sep-31.md shows SEP31TransactionInfoNeededException usage with
-   "foreach ($e->fields as $field => $info)" where $info is described as possibly being
-   an array with 'description'. The test confirms $e->fields is exactly the raw JSON
-   ['transaction' => ['xxx' => 'yyy']] passed by the server — the structure varies by anchor.
-   No SDK-level discrepancy but the docs example is reasonable.
-
-JUDGMENT CALLS MADE:
-
-1. The "PATCH /transactions" section explains that $fields is passed directly to patchTransaction()
-   and the SDK wraps it in {"fields": ...} automatically. This is a genuine pitfall since the docs
-   show the wrapped form inconsistently in different examples.
-
-2. Added a WRONG/CORRECT for the patchTransaction double-wrapping pitfall, which is a real trap
-   developers will hit if they read the raw SEP-31 spec (which shows "fields" at the top level)
-   and try to replicate that structure manually.
-
-3. The $lang parameter on info() is documented but not shown in most examples to keep them lean.
-
-4. SEP31ReceiveAssetInfo::$fields (deprecated inline fields from GET /info) is documented in the
-   response objects section but not emphasized since it is deprecated. Same for $senderSep12Type
-   and $receiverSep12Type.
-
-5. SEP31TransactionResponse::$refunded (deprecated bool) is listed in the response object table
-   for completeness but the preferred $refunds object is what the example code uses.
-
--->

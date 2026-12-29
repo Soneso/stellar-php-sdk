@@ -17,7 +17,7 @@ Install the SDK via Composer:
 composer require soneso/stellar-php-sdk
 ```
 
-**Requirements:** PHP 8.1 or higher (with `bcmath`, `gmp`, `mbstring` and `sodium` extensions). See [Getting Started](getting-started.md) for full requirements.
+**Requirements:** PHP 8.1 or higher (with `gmp`, `mbstring` and `sodium` extensions). See [Getting Started](getting-started.md) for full requirements.
 
 ## Your First KeyPair
 
@@ -164,12 +164,7 @@ $transaction->sign($alice, Network::testnet());
 
 // 7. Submit to network
 $response = $sdk->submitTransaction($transaction);
-
-if ($response->isSuccessful()) {
-    echo "Payment successful! Transaction: " . $response->getHash() . PHP_EOL;
-} else {
-    echo "Payment failed." . PHP_EOL;
-}
+echo "Payment successful! Transaction: " . $response->getHash() . PHP_EOL;
 
 // 8. Check Bob's new balance
 $bobAccount = $sdk->requestAccount($bob->getAccountId());

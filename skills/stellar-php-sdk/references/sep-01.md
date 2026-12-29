@@ -363,16 +363,6 @@ if ($info->transferServerSep24 === null) {
 $server = new InteractiveService($info->transferServerSep24);
 ```
 
-**Using PHP `count()` on collections:**
-
-```php
-// WRONG: Currencies/Principals/Validators do NOT implement Countable
-count($stellarToml->getCurrencies()); // TypeError or wrong result
-
-// CORRECT: use the ->count() method
-$stellarToml->getCurrencies()->count();
-```
-
 ## Typical Integration Pattern
 
 Most SEP integrations start with SEP-01 discovery, then SEP-10 authentication:

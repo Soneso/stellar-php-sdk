@@ -257,7 +257,7 @@ $uri = $uriScheme->generatePayOperationURI(
 );
 
 echo $uri . PHP_EOL;
-// Output: web+stellar:pay?destination=GDGUF4SC...&msg=Support%20our%20open%20source%20project%21
+// Output: web+stellar:pay?destination=GDGUF4SC...&msg=Support+our+open+source+project%21
 ```
 
 ## Signing URIs for origin verification
@@ -371,13 +371,8 @@ $response = $uriScheme->signAndSubmitTransaction(
 if ($response->getSubmitTransactionResponse() !== null) {
     // Transaction was submitted directly to the Stellar network
     $txResponse = $response->getSubmitTransactionResponse();
-    if ($txResponse->isSuccessful()) {
-        echo "Transaction successful!" . PHP_EOL;
-        echo "Hash: " . $txResponse->getHash() . PHP_EOL;
-    } else {
-        echo "Transaction failed" . PHP_EOL;
-        print_r($txResponse->getExtras()->getResultCodes());
-    }
+    echo "Transaction successful!" . PHP_EOL;
+    echo "Hash: " . $txResponse->getHash() . PHP_EOL;
 } elseif ($response->getCallBackResponse() !== null) {
     // Transaction was sent to the callback URL specified in the URI
     $httpResponse = $response->getCallBackResponse();
@@ -487,24 +482,16 @@ try {
     $uri = 'web+stellar:tx?xdr=AAAAAgAAAAD...';
     $keyPair = KeyPair::fromSeed('SD77EKZMYX5XBINENYKNELHRL5RKTR2OL37FMYIV2WUU5IHFD5PXLPTN');
     $response = $uriScheme->signAndSubmitTransaction($uri, $keyPair, Network::testnet());
-    
-    if ($response->getSubmitTransactionResponse() !== null) {
-        $txResponse = $response->getSubmitTransactionResponse();
-        if (!$txResponse->isSuccessful()) {
-            // Transaction was submitted but failed
-            $resultCodes = $txResponse->getExtras()->getResultCodes();
-            echo "Transaction failed: " . $resultCodes->getTransactionResultCode() . PHP_EOL;
-            
-            if ($resultCodes->getOperationsResultCodes() !== null) {
-                foreach ($resultCodes->getOperationsResultCodes() as $i => $opCode) {
-                    echo "  Operation {$i}: {$opCode}" . PHP_EOL;
-                }
-            }
+} catch (HorizonRequestException $e) {
+    // Transaction failed, or network or Horizon server error
+    echo "Horizon error: " . $e->getMessage() . PHP_EOL;
+    $extras = $e->getHorizonErrorResponse()?->getExtras();
+    if ($extras?->getResultCodesTransaction() !== null) {
+        echo "Transaction failed: " . $extras->getResultCodesTransaction() . PHP_EOL;
+        foreach ($extras->getResultCodesOperation() ?? [] as $i => $opCode) {
+            echo "  Operation {$i}: {$opCode}" . PHP_EOL;
         }
     }
-} catch (HorizonRequestException $e) {
-    // Network or Horizon server error
-    echo "Horizon error: " . $e->getMessage() . PHP_EOL;
 } catch (GuzzleException $e) {
     // HTTP error when submitting to callback URL
     echo "HTTP error: " . $e->getMessage() . PHP_EOL;

@@ -573,17 +573,9 @@ $kycService = KYCService::fromDomain('testanchor.stellar.org');
 
 $accountId = 'GXXXXXX...';
 
-// Returns Psr\Http\Message\ResponseInterface
+// Returns Psr\Http\Message\ResponseInterface, throws GuzzleHttp\Exception\ClientException on 401 or 404
 $response = $kycService->deleteCustomer($accountId, $jwtToken);
-
-switch ($response->getStatusCode()) {
-    case 200:
-        echo 'Customer data deleted' . PHP_EOL;
-        break;
-    case 404:
-        echo 'Customer not found' . PHP_EOL;
-        break;
-}
+echo 'Customer data deleted' . PHP_EOL;
 
 // For shared/omnibus accounts, include memo to identify the specific customer
 $response = $kycService->deleteCustomer(
@@ -673,7 +665,7 @@ try {
 }
 ```
 
-`putCustomerCallback()` and `deleteCustomer()` return `Psr\Http\Message\ResponseInterface` directly (they do not throw on 4xx — check `getStatusCode()` manually).
+`putCustomerCallback()` and `deleteCustomer()` return `Psr\Http\Message\ResponseInterface` directly and throw `ClientException` on 4xx.
 
 `postCustomerFile()` throws `GuzzleException` on failure, including HTTP 413 when the file exceeds the server's size limit.
 
@@ -773,9 +765,8 @@ $files = $response->files;       // array<CustomerFileResponse>
 **WRONG: idIssueDate and idExpirationDate expect DateTime objects, not strings**
 
 ```php
-// WRONG: string — PHP will create a DateTime from string silently in some contexts,
-// but the property is typed DateTime|null
-$personFields->idIssueDate = '2020-01-15';       // type mismatch
+// WRONG: string
+$personFields->idIssueDate = '2020-01-15';       // TypeError
 
 // CORRECT: DateTime object
 $personFields->idIssueDate = new DateTime('2020-01-15');
@@ -810,7 +801,7 @@ echo $response->getStatus(); // ACCEPTED, NEEDS_INFO, etc.
 
 ```php
 // WRONG: passing the anchor-assigned customer ID (UUID)
-$kycService->deleteCustomer($customerId, $jwtToken);  // 404
+$kycService->deleteCustomer($customerId, $jwtToken);  // InvalidArgumentException
 
 // CORRECT: first argument is the Stellar account ID (G... address)
 $kycService->deleteCustomer('GABC...stellarAccountId', $jwtToken);

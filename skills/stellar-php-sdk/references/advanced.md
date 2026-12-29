@@ -45,7 +45,7 @@ $tx = (new TransactionBuilder($sourceAccount))
 $tx->sign($primaryKeyPair, $network);
 $sdk->submitTransaction($tx);
 
-// Verify signers (getSigners() returns AccountSignersResponse — use ->count() not count())
+// Verify signers
 $acct = $sdk->requestAccount($primaryId);
 $signers = $acct->getSigners();
 echo 'Signer count: ' . $signers->count() . PHP_EOL;
@@ -242,7 +242,7 @@ $mAddress     = $muxedAccount->getAccountId(); // M... address
 
 echo 'Muxed Address: ' . $mAddress . PHP_EOL;
 echo 'Base Account: ' . $muxedAccount->getEd25519AccountId() . PHP_EOL;
-echo 'Mux ID: ' . $muxedAccount->getMuxedId() . PHP_EOL;
+echo 'Mux ID: ' . $muxedAccount->getIdAsString() . PHP_EOL;
 
 // Use muxed accounts as payment destinations
 // PaymentOperationBuilder accepts M... addresses
@@ -264,5 +264,5 @@ $asyncResponse = $sdk->submitAsyncTransaction($transaction);
 echo 'Hash: ' . $asyncResponse->hash . PHP_EOL;
 echo 'Status: ' . $asyncResponse->txStatus . PHP_EOL;
 // Possible statuses: PENDING, DUPLICATE, TRY_AGAIN_LATER, ERROR
-// Poll getTransaction() later to check final result
+// Poll requestTransaction() later to check final result
 ```

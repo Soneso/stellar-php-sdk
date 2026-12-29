@@ -3,16 +3,16 @@
 **Status:** ✅ Supported  
 **SEP Version:** 3.8.0  
 **SEP Status:** Active  
-**SDK Version:** 1.20.0  
-**Generated:** 2026-12-10 11:52 UTC  
+**SDK Version:** 1.21.0  
+**Generated:** 2026-12-29 13:08 UTC  
 **Spec:** [https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0024.md](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0024.md)
 
 ## Overall Coverage
 
-**Total Coverage:** 100.0% (82/82 fields)
+**Total Coverage:** 100.0% (89/89 fields)
 
-- ✅ **Implemented:** 82/82
-- ❌ **Not Implemented:** 0/82
+- ✅ **Implemented:** 89/89
+- ❌ **Not Implemented:** 0/89
 
 ## Coverage by Section
 
@@ -24,7 +24,9 @@
 | Interactive Response Fields | 100.0% | 3 | 3 |
 | Info Response Fields | 100.0% | 4 | 4 |
 | Transactions Request Parameters | 100.0% | 6 | 6 |
-| Transaction Fields | 100.0% | 30 | 30 |
+| Transaction Fields | 100.0% | 31 | 31 |
+| Fee Details Fields | 100.0% | 3 | 3 |
+| Fee Breakdown Fields | 100.0% | 3 | 3 |
 
 ## Service Endpoints
 
@@ -138,6 +140,7 @@ Fields in the SEP-24 transaction object
 | `amount_out_asset` | ✅ Supported | `SEP24Transaction.$amountOutAsset` |
 | `amount_fee` | ✅ Supported | `SEP24Transaction.$amountFee` |
 | `amount_fee_asset` | ✅ Supported | `SEP24Transaction.$amountFeeAsset` |
+| `fee_details` | ✅ Supported | `Required. SEP24Transaction.$feeDetails` |
 | `quote_id` | ✅ Supported | `SEP24Transaction.$quoteId` |
 | `started_at` | ✅ Supported | `Required. SEP24Transaction.$startedAt` |
 | `completed_at` | ✅ Supported | `SEP24Transaction.$completedAt` |
@@ -156,3 +159,23 @@ Fields in the SEP-24 transaction object
 | `withdraw_anchor_account` | ✅ Supported | `SEP24Transaction.$withdrawAnchorAccount` |
 | `withdraw_memo` | ✅ Supported | `SEP24Transaction.$withdrawMemo` |
 | `withdraw_memo_type` | ✅ Supported | `SEP24Transaction.$withdrawMemoType` |
+
+## Fee Details Fields
+
+SEP24FeeDetails properties
+
+| Feature | Status | Notes |
+|---------|--------|-------|
+| `total` | ✅ Supported | `Required. SEP24FeeDetails.$total` |
+| `asset` | ✅ Supported | `Required. SEP24FeeDetails.$asset` |
+| `breakdown` | ✅ Supported | `SEP24FeeDetails.$breakdown` |
+
+## Fee Breakdown Fields
+
+SEP24FeeDetailsBreakdown properties
+
+| Feature | Status | Notes |
+|---------|--------|-------|
+| `name` | ✅ Supported | `Required. SEP24FeeDetailsBreakdown.$name` |
+| `amount` | ✅ Supported | `Required. SEP24FeeDetailsBreakdown.$amount` |
+| `description` | ✅ Supported | `SEP24FeeDetailsBreakdown.$description` |

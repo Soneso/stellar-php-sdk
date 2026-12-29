@@ -4,8 +4,6 @@ Prove ownership of a Stellar private key by signing arbitrary messages.
 
 ## Overview
 
-> **Note:** SEP-53 is currently in Draft status (v0.0.1). The specification may evolve before reaching final status.
-
 SEP-53 defines how to sign and verify messages with Stellar keypairs. Use it when you need to:
 
 - Authenticate users by proving key ownership
@@ -132,7 +130,8 @@ A complete authentication flow where the server generates a challenge and the cl
 use Soneso\StellarSDK\Crypto\KeyPair;
 
 // === SERVER: Generate a challenge ===
-$challenge = "authenticate:" . bin2hex(random_bytes(16)) . ":" . time();
+$issuedAt = time();
+$challenge = "authenticate:" . bin2hex(random_bytes(16)) . ":" . $issuedAt;
 
 // === CLIENT: Sign the challenge ===
 $clientKeyPair = KeyPair::fromSeed("SXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX");
@@ -140,16 +139,16 @@ $signature = $clientKeyPair->signMessage($challenge);
 
 $response = [
     'account_id' => $clientKeyPair->getAccountId(),
-    'signature' => base64_encode($signature),
-    'challenge' => $challenge
+    'signature' => base64_encode($signature)
 ];
 
 // === SERVER: Verify the response ===
+// Delete the stored challenge with the first response, so it is valid only once
 $publicKey = KeyPair::fromAccountId($response['account_id']);
 $signature = base64_decode($response['signature']);
 
-if ($publicKey->verifyMessage($response['challenge'], $signature)) {
-    echo "User authenticated as " . $response['account_id'] . "\n";
+if (time() - $issuedAt <= 300 && $publicKey->verifyMessage($challenge, $signature)) {
+    echo "User holds the key of " . $response['account_id'] . "\n";
 } else {
     echo "Authentication failed\n";
 }

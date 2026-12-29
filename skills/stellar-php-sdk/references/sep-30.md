@@ -24,7 +24,7 @@
 ## How Recovery Works
 
 1. **Register**: Call `registerAccount()` with your account address, an identity (role + auth methods), and your SEP-10 JWT. The server returns a signer public key.
-2. **Add Signer**: Add the server's signer key to your Stellar account via `SetOptions` with weight=1. Set your account thresholds so the server alone cannot control the account.
+2. **Add Signer**: Add the server's signer key to your Stellar account via `SetOptions` with weight=1. With a single server, set the account thresholds to 1; this server then controls the account. With two servers, set them to 2; the servers can then recover the account only together.
 3. **Recovery**: If you lose your key, authenticate to the recovery server via alternate means (email, phone). The server issues you a JWT proving that identity.
 4. **Sign Transaction**: Build a transaction that adds your new key. Call `signTransaction()` with the recovery JWT. The server returns a base64 signature.
 5. **Attach Signature**: Decode the signature, create an `XdrDecoratedSignature`, and attach it to the transaction envelope.
@@ -144,13 +144,13 @@ $transaction = (new TransactionBuilder($account))
             ->setSigner($signerXdrKey, 1)  // weight=1
             ->build()
     )
-    // Optional: set thresholds so recovery server cannot act alone
-    // With threshold=2 and your key at weight=10, server (weight=1) cannot act alone
+    // A single server must reach the thresholds alone to recover the account.
+    // It can then sign every transaction and so controls the account.
     ->addOperation(
         (new SetOptionsOperationBuilder())
-            ->setHighThreshold(2)
-            ->setMediumThreshold(2)
-            ->setLowThreshold(2)
+            ->setHighThreshold(1)
+            ->setMediumThreshold(1)
+            ->setLowThreshold(1)
             ->build()
     )
     ->build();
@@ -177,7 +177,7 @@ $transaction = (new TransactionBuilder($account))
     ->addOperation((new SetOptionsOperationBuilder())->setSigner($signerXdrKey2, 1)->build())
     ->addOperation(
         (new SetOptionsOperationBuilder())
-            ->setHighThreshold(2)->setMediumThreshold(2)->setLowThreshold(2)
+            ->setMasterKeyWeight(10)->setHighThreshold(2)->setMediumThreshold(2)->setLowThreshold(2)
             ->build()
     )
     ->build();
@@ -246,8 +246,8 @@ $transaction->addSignature($decoratedSignature);
 // For multi-server recovery: repeat steps 4-5 for each server, then submit
 $sdk->submitTransaction($transaction);
 
-echo "Account recovered! New seed: " . $newKeyPair->getSecretSeed() . PHP_EOL;
-echo "Store this seed securely!" . PHP_EOL;
+echo "Account recovered! New key: " . $newKeyPair->getAccountId() . PHP_EOL;
+echo "Store its secret seed securely!" . PHP_EOL;
 ```
 
 Method signature:
