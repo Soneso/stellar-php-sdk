@@ -274,6 +274,8 @@ $response = $tx->signAndSend();
 
 `transfer()` and `transferAndSend()` take `GMP|int|string` base units (string: digits only) from 0 to 2^127 - 1 and validate amount and addresses before any request (`InvalidArgumentException`). A `from` account other than the source appears in `$tx->needsNonInvokerSigningBy()`; call `$tx->signAuthEntries($fromKeyPair)` before `$tx->signAndSend()` (see Multi-Auth Workflows). For a contract account (C...) as `from`, call `$tx->signAuthEntriesFor($walletId, $signer)` instead; `$signer` is a key pair, or a callback that returns the signature in the form that the contract checks. Reads never sign, send, or restore archived state: an archived entry makes a read throw `RuntimeException`.
 
+The signature can also arrive in a later request, for example from a passkey in the browser. First request: pass a `validUntilLedgerSeq` and a callback that keeps the hash and returns `XdrSCVal::forVoid()`, then store this ledger and the entry (`$tx->tx->getOperations()[0]->getAuth()[0]->toBase64Xdr()`). Second request: build the same transfer, set the stored entry with `$tx->tx->setSorobanAuth([SorobanAuthorizationEntry::fromBase64Xdr($entry)])`, and call `signAuthEntriesFor()` with the same ledger and a callback that returns the signature.
+
 **Trap: passing a decimal amount to `transfer()`.**
 
 ```php

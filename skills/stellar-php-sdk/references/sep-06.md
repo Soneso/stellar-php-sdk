@@ -209,7 +209,7 @@ if ($info->featureFlags) {
 
 ## Deposit Flow
 
-A deposit is where the user sends an external asset (cash, BTC, bank transfer) to the anchor, and the anchor sends equivalent Stellar tokens to the user's account. Call `info()` first to check the asset's `minAmount`/`maxAmount` and `fundingMethods`. SEP-06 requires a funding method in all deposit, withdraw and exchange requests, although the PHP argument `fundingMethod` is optional. Pass one of the asset's `fundingMethods` from `info()`. `type` is deprecated in its favor.
+A deposit is where the user sends an external asset (cash, BTC, bank transfer) to the anchor, and the anchor sends equivalent Stellar tokens to the user's account. Call `info()` first to check the asset's `minAmount`/`maxAmount` and `fundingMethods`. SEP-06 requires a funding method in all deposit, withdraw and exchange requests: pass one of the asset's `fundingMethods` as `fundingMethod`. `type` is deprecated in its favor.
 
 ### DepositRequest constructor
 
@@ -947,7 +947,7 @@ if ($tx->status === 'pending_transaction_info_update') {
 
 ## Error Handling
 
-The `type` in a 403 answer to a deposit or withdrawal leads to a specific exception, every other 4xx or 5xx answer to a `GuzzleException`. `transaction()` also throws `InvalidArgumentException` for a response without a `transaction` object.
+If the anchor refuses a deposit or withdrawal with status 403 and a `type` from the table below, the SDK throws the exception named there. Every other 4xx or 5xx answer leads to a `GuzzleException`. `transaction()` also throws `InvalidArgumentException` for a response without a `transaction` object.
 
 ```php
 <?php declare(strict_types=1);

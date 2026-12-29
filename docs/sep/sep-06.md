@@ -147,7 +147,7 @@ Request deposit instructions from the anchor by specifying the asset code and de
 
 > **Note:** The `account` parameter accepts both regular Stellar accounts (`G...`) and Soroban contract accounts (`C...`) per SEP-06 v4.3.0. Contract accounts can authenticate via SEP-45.
 
-> **Note:** SEP-06 requires a funding method in every deposit and withdrawal request, although the PHP argument `fundingMethod` is optional. Use one of the `fundingMethods` that the [info endpoint](#querying-anchor-info) lists for the asset. The `type` parameter is deprecated in its favor.
+> **Note:** Pass a `fundingMethod`: SEP-06 requires it in every deposit and withdrawal request. Use one of the `fundingMethods` that the [info endpoint](#querying-anchor-info) lists for the asset. The `type` parameter is deprecated in its favor.
 
 ```php
 <?php
@@ -609,7 +609,7 @@ if ($txResponse->transaction->status === "pending_transaction_info_update") {
 
 ## Error handling
 
-The `type` in a 403 answer to a deposit or withdrawal leads to a specific exception, every other 4xx or 5xx answer to a `GuzzleException`.
+If the anchor refuses a deposit or withdrawal with status 403 and a `type` from the table below, the SDK throws the exception named there. Every other 4xx or 5xx answer leads to a `GuzzleException`.
 
 ```php
 <?php

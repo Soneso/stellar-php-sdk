@@ -563,16 +563,16 @@ If the wallet needs several signatures, call `signAuthEntriesFor()` once for eac
 
 A key pair signs in the form that Stellar accounts use, a list of public keys with their signatures. If the wallet's contract checks another form, pass a callback that returns the signature in that form. The source code or the documentation of the wallet's contract shows it.
 
-The callback also covers a signature that arrives in a later request, for example from a passkey in the browser. The first request takes the hash to sign and stores the unsigned authorization entry:
+The signature can also arrive in a later request, for example from a passkey in the browser. In the first request, the callback only hands out the hash to sign. Send the hash to the signer and store the unsigned authorization entry:
 
 ```php
-$validUntilLedger = $server->getLatestLedger()->getSequence() + 720; // about one hour
+$validUntilLedger = $server->getLatestLedger()->getSequence() + 720; // about one hour; after that, start again with a new hash
 $tx = $sac->transfer(Address::fromContractId($walletId), $recipient, $amount);
 $tx->signAuthEntriesFor($walletId, function (string $payload) use (&$hash): XdrSCVal {
     $hash = $payload; // 32 bytes, the challenge for the browser
     return XdrSCVal::forVoid(); // no signature yet
 }, $validUntilLedger);
-$entry = $tx->tx->getOperations()[0]->getAuth()[0]->toBase64Xdr(); // store it with the ledger and the transfer's arguments
+$entry = $tx->tx->getOperations()[0]->getAuth()[0]->toBase64Xdr(); // store it with $validUntilLedger and the transfer's arguments
 ```
 
 The second request builds the same transfer again, takes over the stored entry, and adds the signature:
@@ -580,11 +580,12 @@ The second request builds the same transfer again, takes over the stored entry, 
 ```php
 $tx = $sac->transfer(Address::fromContractId($walletId), $recipient, $amount);
 $tx->tx->setSorobanAuth([SorobanAuthorizationEntry::fromBase64Xdr($entry)]);
+// $walletSignature: an XdrSCVal in the form that the wallet's contract checks
 $tx->signAuthEntriesFor($walletId, fn (): XdrSCVal => $walletSignature, $validUntilLedger);
 $response = $tx->signAndSend();
 ```
 
-The hash depends on this entry, the ledger, and the transfer, so both requests use the same ones.
+Use the same entry, `$validUntilLedger`, and transfer arguments in both requests. Otherwise the hash is another one, and the wallet refuses the signature.
 
 An issued asset's SAC is deployed once per network before its first use; see [Deploy Stellar Asset Contract (SAC)](#deploy-stellar-asset-contract-sac). The native asset's SAC exists on every network.
 
