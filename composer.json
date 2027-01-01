@@ -36,7 +36,6 @@
 	"require-dev" : {
 		"phpunit/phpunit" : "~10.0",
 		"phpdocumentor/shim": "^3.10",
-		"league/uri": "7.5.1",
 		"phpstan/phpstan": "^2.2"
 	},
 	"config": {

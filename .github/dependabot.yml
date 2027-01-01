@@ -12,17 +12,21 @@ updates:
       composer:
         patterns:
           - "*"
+    # Version ranges, because update-types needs the versions in composer.lock, which is not tracked.
+    # PHPUnit 11 requires PHP 8.2.
     ignore:
       - dependency-name: "guzzlehttp/guzzle"
-        update-types: ["version-update:semver-major"]
+        versions: [">= 8"]
       - dependency-name: "christian-riesen/base32"
-        update-types: ["version-update:semver-major"]
+        versions: [">= 2"]
       - dependency-name: "phpseclib/phpseclib"
-        update-types: ["version-update:semver-major"]
+        versions: [">= 4"]
       - dependency-name: "psr/log"
-        update-types: ["version-update:semver-major"]
+        versions: [">= 4"]
       - dependency-name: "yosymfony/toml"
-        update-types: ["version-update:semver-major"]
+        versions: [">= 2"]
+      - dependency-name: "phpunit/phpunit"
+        versions: [">= 11"]
   - package-ecosystem: bundler
     directory: /tools/xdr-generator
     schedule:
